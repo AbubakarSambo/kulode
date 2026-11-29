@@ -31,6 +31,7 @@ import { useStartImpersonation } from '@/hooks/useImpersonation'
 import { getPostAuthRoute } from '@/lib/authRouting'
 import { formatCurrency } from '@/lib/utils'
 import { GoLivePanel } from './GoLivePanel'
+import { DailyOrdersPanel } from './DailyOrdersPanel'
 import { PrinterDiagnosticsModal } from './PrinterDiagnosticsModal'
 import { toast } from 'sonner'
 import type { PlatformOrganizationDetails, PlatformOrganization, OrgModule, PosMode, UserRole, PlatformUserLookup } from '@/types'
@@ -819,6 +820,7 @@ export function AdminDashboardPage() {
         {/* POS TAB */}
         {activeTab === 'pos' && (
           <>
+            <DailyOrdersPanel />
             {isLoadingPosDashboard ? (
               <div className="flex items-center justify-center py-12">
                 <div className="flex flex-col items-center gap-3">

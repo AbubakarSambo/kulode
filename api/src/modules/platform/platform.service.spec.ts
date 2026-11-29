@@ -172,3 +172,69 @@ describe('PlatformService — multi-org admin', () => {
     });
   });
 });
+
+describe('PlatformService — daily orders', () => {
+  const prisma = { organization: { findMany: jest.fn() }, $queryRaw: jest.fn() };
+  const service = new PlatformService(prisma as unknown as PrismaService);
+  const originalDemoOrgIds = process.env.DEMO_ORG_IDS;
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    // 23:30 UTC on the 28th is already 00:30 on the 29th in Lagos.
+    jest.useFakeTimers().setSystemTime(new Date('2026-11-28T23:30:00.000Z'));
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+    if (originalDemoOrgIds === undefined) delete process.env.DEMO_ORG_IDS;
+    else process.env.DEMO_ORG_IDS = originalDemoOrgIds;
+  });
+
+  it('ends on the Lagos date and queries from Lagos midnight 30 days back', async () => {
+    prisma.organization.findMany.mockResolvedValue([{ id: 'org-1', name: 'Acme' }]);
+    prisma.$queryRaw.mockResolvedValue([]);
+
+    const result = await service.getDailyOrders('14');
+
+    expect(result.days).toHaveLength(14);
+    expect(result.days[0]).toBe('2026-11-16');
+    expect(result.days[13]).toBe('2026-11-29');
+    expect(prisma.$queryRaw.mock.calls[0]).toContainEqual(new Date('2026-10-30T23:00:00.000Z'));
+  });
+
+  it('zero-fills quiet days, keeps recently active orgs, drops dormant ones and totals each day', async () => {
+    prisma.organization.findMany.mockResolvedValue([
+      { id: 'busy', name: 'Busy' },
+      { id: 'stopped', name: 'Stopped' },
+      { id: 'dormant', name: 'Dormant' },
+    ]);
+    prisma.$queryRaw.mockResolvedValue([
+      { organizationId: 'busy', day: '2026-11-28', orderCount: 5 },
+      { organizationId: 'busy', day: '2026-11-29', orderCount: 2 },
+      // Inside the 30-day lookback but before the 8 days shown.
+      { organizationId: 'stopped', day: '2026-11-05', orderCount: 9 },
+    ]);
+
+    const result = await service.getDailyOrders('8');
+
+    expect(result.organizations).toEqual([
+      { id: 'busy', name: 'Busy', counts: [0, 0, 0, 0, 0, 0, 5, 2] },
+      { id: 'stopped', name: 'Stopped', counts: [0, 0, 0, 0, 0, 0, 0, 0] },
+    ]);
+    expect(result.totals).toEqual([0, 0, 0, 0, 0, 0, 5, 2]);
+  });
+
+  it('leaves out test accounts and demo orgs, and clamps the range', async () => {
+    process.env.DEMO_ORG_IDS = 'demo-1, demo-2';
+    prisma.organization.findMany.mockResolvedValue([]);
+
+    expect((await service.getDailyOrders('1000')).days).toHaveLength(90);
+    expect((await service.getDailyOrders('abc')).days).toHaveLength(14);
+    expect(prisma.organization.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ isTestAccount: false, id: { notIn: ['demo-1', 'demo-2'] } }),
+      }),
+    );
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
+  });
+});
