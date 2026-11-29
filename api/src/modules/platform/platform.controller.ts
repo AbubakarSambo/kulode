@@ -46,6 +46,14 @@ export class PlatformController {
     return this.platformService.getPosDashboard(startDate, endDate);
   }
 
+  @Get('daily-orders')
+  @ApiOperation({ summary: 'New orders per POS organization per day (Africa/Lagos)' })
+  @ApiResponse({ status: 200, description: 'Daily order counts, oldest day first; the last day is today' })
+  @ApiResponse({ status: 403, description: 'Not a platform admin' })
+  async getDailyOrders(@Query('days') days?: string) {
+    return this.platformService.getDailyOrders(days);
+  }
+
   @Get('organizations')
   @ApiOperation({ summary: 'Get paginated organizations with search and filters' })
   @ApiResponse({ status: 200, description: 'Paginated organizations list' })

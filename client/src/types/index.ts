@@ -913,6 +913,13 @@ export interface PlatformDashboard {
   }>
 }
 
+export interface PlatformDailyOrders {
+  /** YYYY-MM-DD in Africa/Lagos, oldest first. The last entry is today. */
+  days: string[]
+  totals: number[]
+  organizations: Array<{ id: string; name: string; counts: number[] }>
+}
+
 export interface PlatformPosDashboard {
   organizations: {
     total: number

@@ -983,6 +983,72 @@ export class PlatformService {
     };
   }
 
+  /**
+   * New orders per POS organization per calendar day (Africa/Lagos), for watching usage move day to
+   * day. The last entry in `days` is today, so its counts are still filling up. Cancelled and merged
+   * orders don't count, and neither do test accounts or the self-seeding demo orgs (DEMO_ORG_IDS).
+   * Orgs with an order in the last 30 days are listed even if every day shown is zero, so one that
+   * stops using the POS stays visible instead of dropping off.
+   */
+  async getDailyOrders(daysParam?: string) {
+    const days = Math.min(Math.max(Math.floor(Number(daysParam)) || 14, 8), 90);
+    const lookbackDays = Math.max(days, 30);
+    const dayMs = 24 * 60 * 60 * 1000;
+
+    // Lagos is UTC+1 all year (no daylight saving), so a fixed offset is safe.
+    const lagosOffsetMs = 60 * 60 * 1000;
+    const todayStartMs = Math.floor((Date.now() + lagosOffsetMs) / dayMs) * dayMs - lagosOffsetMs;
+    const dayKey = (daysAgo: number) =>
+      new Date(todayStartMs + lagosOffsetMs - daysAgo * dayMs).toISOString().slice(0, 10);
+    const dayKeys = Array.from({ length: days }, (_, i) => dayKey(days - 1 - i));
+    const since = new Date(todayStartMs - (lookbackDays - 1) * dayMs);
+
+    const demoOrgIds = (process.env.DEMO_ORG_IDS ?? '').split(',').map((v) => v.trim()).filter(Boolean);
+    const orgs = await this.prisma.organization.findMany({
+      where: {
+        enabledModules: { in: [OrgModule.POS, OrgModule.BOTH] },
+        isTestAccount: false,
+        id: { notIn: demoOrgIds },
+      },
+      select: { id: true, name: true },
+    });
+    const orgIds = orgs.map((o) => o.id);
+
+    const rows = orgIds.length
+      ? await this.prisma.$queryRaw<Array<{ organizationId: string; day: string; orderCount: number }>>`
+          SELECT organization_id AS "organizationId",
+                 to_char((created_at AT TIME ZONE 'UTC') AT TIME ZONE 'Africa/Lagos', 'YYYY-MM-DD') AS day,
+                 COUNT(*)::int AS "orderCount"
+          FROM orders
+          WHERE organization_id = ANY(${orgIds}::text[])
+            -- created_at holds UTC with no zone; convert the bound to match, whatever the session's zone.
+            AND created_at >= (${since}::timestamptz AT TIME ZONE 'UTC')
+            AND status NOT IN ('CANCELLED', 'MERGED')
+          GROUP BY 1, 2`
+      : [];
+
+    const countsByOrg = new Map<string, Map<string, number>>();
+    for (const row of rows) {
+      const byDay = countsByOrg.get(row.organizationId) ?? new Map<string, number>();
+      byDay.set(row.day, row.orderCount);
+      countsByOrg.set(row.organizationId, byDay);
+    }
+
+    const organizations = orgs
+      .filter((org) => countsByOrg.has(org.id))
+      .map((org) => ({
+        id: org.id,
+        name: org.name,
+        counts: dayKeys.map((day) => countsByOrg.get(org.id)?.get(day) ?? 0),
+      }));
+
+    return {
+      days: dayKeys,
+      totals: dayKeys.map((_, i) => organizations.reduce((sum, org) => sum + org.counts[i], 0)),
+      organizations,
+    };
+  }
+
   async getOrganizations(query: {
     search?: string;
     planTier?: PlanTier;
