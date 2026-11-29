@@ -2,6 +2,7 @@ import apiClient from './client'
 import type {
   PlatformDashboard,
   PlatformPosDashboard,
+  PlatformDailyOrders,
   ApiResponse,
   PlatformOrganizationsResponse,
   PlatformOrganizationDetails,
@@ -103,6 +104,13 @@ export const platformApi = {
   getPosDashboard: async (startDate?: string, endDate?: string): Promise<PlatformPosDashboard> => {
     const response = await apiClient.get<ApiResponse<PlatformPosDashboard>>('/platform/pos-dashboard', {
       params: { startDate, endDate },
+    })
+    return response.data.data
+  },
+
+  getDailyOrders: async (days: number): Promise<PlatformDailyOrders> => {
+    const response = await apiClient.get<ApiResponse<PlatformDailyOrders>>('/platform/daily-orders', {
+      params: { days },
     })
     return response.data.data
   },
