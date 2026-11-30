@@ -1480,7 +1480,10 @@ export class PlatformService {
         this.prisma.userOrganization.updateMany({ where: { userId, organizationId }, data: { roles } }),
       ]);
     } else {
-      const result = await this.prisma.userOrganization.updateMany({ where: { userId, organizationId }, data: { roles } });
+      const result = await this.prisma.userOrganization.updateMany({
+        where: { userId, organizationId },
+        data: { roles, ...(!canHoldPin(roles) && { pinHash: null, pinSetAt: null }) },
+      });
       if (result.count === 0) {
         throw new NotFoundException(`${user.firstName} isn't a member of ${organization.name}`);
       }
@@ -1523,7 +1526,10 @@ export class PlatformService {
         roles: roles && roles.length > 0 ? roles : user.roles,
         isDefault: false,
       },
-      update: roles && roles.length > 0 ? { roles } : {},
+      update:
+        roles && roles.length > 0
+          ? { roles, ...(!canHoldPin(roles) && { pinHash: null, pinSetAt: null }) }
+          : {},
     });
 
     return {

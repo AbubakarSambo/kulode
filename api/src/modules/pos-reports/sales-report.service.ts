@@ -117,7 +117,11 @@ export class SalesReportService {
         where: { organizationId, sellPrice: { not: null } },
         select: { id: true, department: true, isActive: true },
       }),
-      this.prisma.user.findMany({ where: { organizationId }, select: { id: true, firstName: true, lastName: true } }),
+      // Includes members from other orgs, who can sell and approve here too.
+      this.prisma.user.findMany({
+        where: { OR: [{ organizationId }, { organizationMemberships: { some: { organizationId } } }] },
+        select: { id: true, firstName: true, lastName: true },
+      }),
       this.prisma.orderItem.aggregate({
         _sum: { amount: true },
         where: { order: { organizationId, status: OrderStatus.CLOSED_PAID, closedAt: { gte: cmpPeriod.startDate, lte: cmpPeriod.endDate }, ...staffFilter } },

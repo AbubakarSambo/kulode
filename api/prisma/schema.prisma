@@ -562,6 +562,10 @@ model UserOrganization {
   organizationId String     @map("organization_id")
   roles          UserRole[] @default([STAFF])
   isDefault      Boolean    @default(false) @map("is_default")
+  // Approval PIN for this org, for a member whose home org is another one (home staff keep theirs
+  // on User). Only used to authorise voids/discounts here — it never signs anyone in.
+  pinHash        String?    @map("pin_hash")
+  pinSetAt       DateTime?  @map("pin_set_at")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")

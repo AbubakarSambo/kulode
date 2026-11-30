@@ -165,6 +165,16 @@ describe('PlatformService — multi-org admin', () => {
       expect(result.isDefault).toBe(false);
     });
 
+    it("clears a member's PIN when their new roles there cannot hold one", async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: 'user-1', organizationId: 'org-home', roles: ['MANAGER'] });
+      prisma.userOrganization.updateMany.mockResolvedValue({ count: 1 });
+      await service.updateMembershipRoles('user-1', 'org-1', ['STAFF']);
+      expect(prisma.userOrganization.updateMany).toHaveBeenCalledWith({
+        where: { userId: 'user-1', organizationId: 'org-1' },
+        data: { roles: ['STAFF'], pinHash: null, pinSetAt: null },
+      });
+    });
+
     it('404s when the user is not a member of that org', async () => {
       prisma.user.findUnique.mockResolvedValue({ id: 'user-1', firstName: 'Agishi', organizationId: 'org-home', roles: [] });
       prisma.userOrganization.updateMany.mockResolvedValue({ count: 0 });
