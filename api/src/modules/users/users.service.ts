@@ -517,10 +517,16 @@ export class UsersService {
    * signed-in tab being used to plant a PIN that could later approve voids and discounts.
    */
   async setOwnPin(userId: string, organizationId: string, dto: SetOwnPinDto) {
-    const user = await this.prisma.user.findFirst({ where: { id: userId, organizationId, isActive: true } });
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, isActive: true, ...this.inOrgWhere(organizationId) },
+      include: { organizationMemberships: { where: { organizationId }, select: { roles: true } } },
+    });
     if (!user) throw new NotFoundException('User not found');
-    if (!canHoldPin(user.roles)) {
-      throw new ForbiddenException(`A PIN can't be set for role(s) "${user.roles.join(', ')}"`);
+    // A member from another org gets a PIN for this org only, judged on the roles they hold here.
+    const isMember = user.organizationId !== organizationId;
+    const roles = isMember ? (user.organizationMemberships[0]?.roles ?? []) : user.roles;
+    if (!canHoldPin(roles)) {
+      throw new ForbiddenException(`A PIN can't be set for role(s) "${roles.join(', ')}"`);
     }
     // PIN-only floor staff have no password to re-confirm — their PIN stays with a manager.
     if (!user.passwordHash) {
@@ -531,26 +537,43 @@ export class UsersService {
       throw new ForbiddenException('Incorrect password');
     }
 
-    return this.savePin(userId, organizationId, dto.pin);
+    return this.savePin(userId, organizationId, dto.pin, isMember);
   }
 
-  private async savePin(id: string, organizationId: string, pin: string) {
+  private async savePin(id: string, organizationId: string, pin: string, isMember = false) {
     // Uniqueness is enforced here (not a DB constraint, since the PIN is stored hashed) so two
     // staff in the same org can never end up with the same code and get mistaken for each other.
-    const activeOrgUsers = await this.prisma.user.findMany({
-      where: { organizationId, isActive: true, pinHash: { not: null }, id: { not: id } },
-      select: { pinHash: true },
-    });
-    for (const other of activeOrgUsers) {
+    // Covers both home staff and members, since either kind of PIN can approve at this org's till.
+    const [homeStaff, members] = await Promise.all([
+      this.prisma.user.findMany({
+        where: { organizationId, isActive: true, pinHash: { not: null }, id: { not: id } },
+        select: { pinHash: true },
+      }),
+      this.prisma.userOrganization.findMany({
+        where: {
+          organizationId,
+          pinHash: { not: null },
+          userId: { not: id },
+          user: { isActive: true, organizationId: { not: organizationId } },
+        },
+        select: { pinHash: true },
+      }),
+    ]);
+    for (const other of [...homeStaff, ...members]) {
       if (other.pinHash && (await bcrypt.compare(pin, other.pinHash))) {
         throw new ConflictException('That PIN is already in use by another staff member — pick a different one');
       }
     }
 
-    await this.prisma.user.update({
-      where: { id },
-      data: { pinHash: await bcrypt.hash(pin, 10), pinSetAt: new Date() },
-    });
+    const data = { pinHash: await bcrypt.hash(pin, 10), pinSetAt: new Date() };
+    if (isMember) {
+      await this.prisma.userOrganization.update({
+        where: { userId_organizationId: { userId: id, organizationId } },
+        data,
+      });
+    } else {
+      await this.prisma.user.update({ where: { id }, data });
+    }
 
     return { message: 'PIN set' };
   }
