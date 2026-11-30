@@ -1,6 +1,6 @@
 import * as bcrypt from 'bcrypt';
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { OrdersService } from './orders.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { InventoryService } from '../inventory/inventory.service';
@@ -65,6 +65,7 @@ function createMockPrisma() {
     // setCustomer checks for redeemed-reward lines before moving an order to someone else.
     orderItem: { count: jest.fn().mockResolvedValue(0) },
     user: { findMany: jest.fn() },
+    userOrganization: { findMany: jest.fn().mockResolvedValue([]) },
     // Both `cancel` (direct $transaction) and `runIdempotent` (via closeWithPayment) drive
     // everything through this same tx mock, so assertions can check either surface.
     $transaction: jest.fn((callback: (tx: TxMock) => Promise<unknown>) => callback(tx)),
@@ -331,6 +332,36 @@ describe('OrdersService — status transitions across the waiter/cashier split',
       expect(prisma.order.update).toHaveBeenLastCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({ discountAppliedById: SUPERVISOR.id, discountApprovedById: null }),
+        }),
+      );
+    });
+  });
+
+  describe('approval by a member from another org', () => {
+    const CASHIER = { id: 'user-cashier-1', roles: ['CASHIER'] };
+
+    beforeEach(() => prisma.user.findMany.mockResolvedValue([]));
+
+    it("accepts the PIN a member set for this org and records them as the approver", async () => {
+      const pinHash = await bcrypt.hash('4321', 4);
+      prisma.userOrganization.findMany.mockResolvedValue([{ userId: 'user-member-1', pinHash }]);
+
+      await expect(service.resolveApprover(ORG_ID, CASHIER, '4321')).resolves.toBe('user-member-1');
+    });
+
+    it('only considers active members from elsewhere holding an approver role and PIN here', async () => {
+      prisma.userOrganization.findMany.mockResolvedValue([]);
+
+      await expect(service.resolveApprover(ORG_ID, CASHIER, '4321')).rejects.toThrow(ForbiddenException);
+      expect(prisma.userOrganization.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            organizationId: ORG_ID,
+            pinHash: { not: null },
+            roles: { hasSome: expect.arrayContaining(['SUPERVISOR', 'MANAGER']) },
+            userId: { not: CASHIER.id },
+            user: { isActive: true, organizationId: { not: ORG_ID } },
+          },
         }),
       );
     });

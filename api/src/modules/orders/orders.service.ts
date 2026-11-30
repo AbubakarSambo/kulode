@@ -1354,8 +1354,8 @@ export class OrdersService {
   /**
    * Returns whose authority a void/discount happens under. Supervisor and above approve their
    * own; anyone below (a cashier) must supply the PIN of an active supervisor/manager/admin in
-   * the same org. PINs are unique per org (UsersService.setPin), so a match identifies exactly
-   * one approver.
+   * this org, whether home staff or a member from another org. PINs are unique per org
+   * (UsersService.savePin), so a match identifies exactly one approver.
    */
   async resolveApprover(
     organizationId: string,
@@ -1381,16 +1381,31 @@ export class OrdersService {
       });
     }
 
-    const approvers = await this.prisma.user.findMany({
-      where: {
-        organizationId,
-        isActive: true,
-        pinHash: { not: null },
-        roles: { hasSome: APPROVER_PIN_ROLES },
-        id: { not: actor.id },
-      },
-      select: { id: true, pinHash: true },
-    });
+    const [homeStaff, members] = await Promise.all([
+      this.prisma.user.findMany({
+        where: {
+          organizationId,
+          isActive: true,
+          pinHash: { not: null },
+          roles: { hasSome: APPROVER_PIN_ROLES },
+          id: { not: actor.id },
+        },
+        select: { id: true, pinHash: true },
+      }),
+      // Members from another org, using the PIN and roles they hold here. Rows for a user's own
+      // home org are skipped: their roles and PIN live on the User row.
+      this.prisma.userOrganization.findMany({
+        where: {
+          organizationId,
+          pinHash: { not: null },
+          roles: { hasSome: APPROVER_PIN_ROLES },
+          userId: { not: actor.id },
+          user: { isActive: true, organizationId: { not: organizationId } },
+        },
+        select: { userId: true, pinHash: true },
+      }),
+    ]);
+    const approvers = [...homeStaff, ...members.map((m) => ({ id: m.userId, pinHash: m.pinHash }))];
     for (const approver of approvers) {
       if (approver.pinHash && (await bcrypt.compare(approverPin, approver.pinHash))) {
         this.approvalFailures.delete(actor.id);
