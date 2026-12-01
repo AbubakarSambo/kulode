@@ -424,9 +424,10 @@ function SyncedOrderView({ id }: { id: string }) {
   const [voidModalOpen, setVoidModalOpen] = useState(false)
   const [voidApproverPin, setVoidApproverPin] = useState('')
   const [voidReason, setVoidReason] = useState('')
-  // An item reduction waiting on a supervisor's PIN (only for roles that need approval).
+  // An item reduction waiting on a reason (and, for roles that need approval, a supervisor's PIN).
   const [pendingReduction, setPendingReduction] = useState<{ itemId: string; itemName: string; quantity: number } | null>(null)
   const [reductionApproverPin, setReductionApproverPin] = useState('')
+  const [reductionReason, setReductionReason] = useState('')
   const [reassignModalOpen, setReassignModalOpen] = useState(false)
   const [reassignCustomerId, setReassignCustomerId] = useState('')
   const [reassignReason, setReassignReason] = useState('')
@@ -704,11 +705,12 @@ function SyncedOrderView({ id }: { id: string }) {
   })
 
   const updateItemQuantity = useMutation({
-    mutationFn: ({ itemId, quantity, approverPin }: { itemId: string; quantity: number; approverPin?: string }) =>
-      ordersApi.updateItem(id, itemId, { quantity, ...(approverPin && { approverPin }) }),
+    mutationFn: ({ itemId, quantity, reason, approverPin }: { itemId: string; quantity: number; reason?: string; approverPin?: string }) =>
+      ordersApi.updateItem(id, itemId, { quantity, ...(reason && { reason }), ...(approverPin && { approverPin }) }),
     onSuccess: () => {
       setPendingReduction(null)
       setReductionApproverPin('')
+      setReductionReason('')
       queryClient.invalidateQueries({ queryKey: ['order', id] })
       queryClient.invalidateQueries({ queryKey: ['orders'] })
     },
@@ -1219,12 +1221,10 @@ function SyncedOrderView({ id }: { id: string }) {
                             disabled={updateItemQuantity.isPending}
                             onClick={() => {
                               const quantity = Number(item.quantity) <= 1 ? 0 : Number(item.quantity) - 1
-                              if (needsApproval) {
-                                // Already on a kitchen docket — a reduction is a partial void.
-                                setPendingReduction({ itemId: item.id, itemName: item.itemName, quantity })
-                              } else if (quantity > 0 || window.confirm('Remove this item from the order?')) {
-                                updateItemQuantity.mutate({ itemId: item.id, quantity })
-                              }
+                              // Already on a kitchen docket — a reduction is a partial void.
+                              setReductionReason('')
+                              setReductionApproverPin('')
+                              setPendingReduction({ itemId: item.id, itemName: item.itemName, quantity })
                             }}
                             className="flex h-7 w-7 items-center justify-center rounded-full bg-muted font-bold text-foreground disabled:opacity-50"
                           >
@@ -1959,15 +1959,28 @@ function SyncedOrderView({ id }: { id: string }) {
               : `Reduce ${pendingReduction?.itemName} to ${pendingReduction?.quantity}?`}{' '}
             The kitchen has already been sent this item.
           </p>
-          <ApproverPinField value={reductionApproverPin} onChange={setReductionApproverPin} />
+          <div>
+            <Label>Reason (required)</Label>
+            <Input
+              value={reductionReason}
+              onChange={(e) => setReductionReason(e.target.value)}
+              placeholder="e.g. Customer changed their mind, entered by mistake"
+              maxLength={500}
+            />
+          </div>
+          {needsApproval && <ApproverPinField value={reductionApproverPin} onChange={setReductionApproverPin} />}
           <Button
             variant="destructive"
             className="w-full"
             isLoading={updateItemQuantity.isPending}
-            disabled={!PIN_PATTERN.test(reductionApproverPin)}
+            disabled={!reductionReason.trim() || (needsApproval && !PIN_PATTERN.test(reductionApproverPin))}
             onClick={() =>
               pendingReduction &&
-              updateItemQuantity.mutate({ ...pendingReduction, approverPin: reductionApproverPin })
+              updateItemQuantity.mutate({
+                ...pendingReduction,
+                reason: reductionReason.trim(),
+                ...(needsApproval && { approverPin: reductionApproverPin }),
+              })
             }
           >
             {pendingReduction?.quantity === 0 ? 'Remove Item' : 'Reduce Item'}

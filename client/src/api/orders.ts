@@ -179,7 +179,7 @@ export const ordersApi = {
   updateItem: async (
     orderId: string,
     itemId: string,
-    data: { quantity: number; notes?: string; approverPin?: string },
+    data: { quantity: number; notes?: string; reason?: string; approverPin?: string },
   ): Promise<Order> => {
     const response = await apiClient.patch<ApiResponse<Order>>(`/orders/${orderId}/items/${itemId}`, data)
     return response.data.data

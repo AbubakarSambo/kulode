@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsNumber, IsOptional, IsString, Matches, Min } from 'class-validator';
+import { IsNumber, IsOptional, IsString, Matches, MaxLength, Min } from 'class-validator';
 import { PIN_REGEX } from '../../../common/pin';
 
 export class UpdateOrderItemDto {
@@ -12,6 +12,14 @@ export class UpdateOrderItemDto {
   @IsOptional()
   @IsString()
   notes?: string;
+
+  // Optional here so a till still running the previous app version can keep removing items; the
+  // current app always sends it.
+  @ApiPropertyOptional({ description: 'Why the item is being reduced or removed' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string;
 
   @ApiPropertyOptional({
     description: "A supervisor/manager's PIN — required when someone below supervisor reduces or removes an item (it's already on a kitchen docket)",
