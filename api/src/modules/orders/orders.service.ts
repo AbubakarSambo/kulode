@@ -735,11 +735,9 @@ export class OrdersService {
     // Increases and note edits don't.
     if (dto.quantity < toNumber(item.quantity)) {
       const approvedById = await this.resolveApprover(organizationId, actor, dto.approverPin);
-      if (approvedById !== actor.id) {
-        this.logger.log(
-          `Item reduction on order ${orderId}: ${item.itemName} ${toNumber(item.quantity)} → ${dto.quantity} by ${actor.id}, approved by ${approvedById}`,
-        );
-      }
+      this.logger.log(
+        `Item reduction on order ${orderId}: ${item.itemName} ${toNumber(item.quantity)} → ${dto.quantity} by ${actor.id}, approved by ${approvedById}, reason: ${JSON.stringify(dto.reason?.trim() ?? '')}`,
+      );
     }
 
     // 0 removes the line entirely — its amount just doesn't get added back in below.
