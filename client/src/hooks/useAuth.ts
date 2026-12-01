@@ -188,8 +188,10 @@ export function useSwitchOrganization() {
   const setAuth = useAuthStore((state) => state.setAuth)
 
   return useMutation({
-    mutationFn: (organizationId: string) => authApi.switchOrganization(organizationId),
-    onSuccess: (data) => {
+    // A bare id lands on the user's usual page; pass `to` to land somewhere specific instead
+    mutationFn: (target: string | { organizationId: string; to: string }) =>
+      authApi.switchOrganization(typeof target === 'string' ? target : target.organizationId),
+    onSuccess: (data, target) => {
       setAuth(data.user, data.accessToken)
       // Every org-scoped query (orders, menu, inventory, reports, ...) was cached under the
       // previous org — none of those cache keys are org-namespaced, so a stale cache hit here
@@ -197,7 +199,7 @@ export function useSwitchOrganization() {
       queryClient.clear()
       posthog.capture('organization_switched', { organizationId: data.user.organizationId })
       toast.success('Switched organization', { description: data.user.organizationName })
-      navigate(postAuthRoute(data.user))
+      navigate(typeof target === 'string' ? postAuthRoute(data.user) : target.to)
     },
     onError: (error: any) => {
       const message = error.response?.data?.message || 'Failed to switch organization'

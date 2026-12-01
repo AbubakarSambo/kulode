@@ -21,7 +21,7 @@ function createMockPrisma() {
       findUniqueOrThrow: jest.fn(),
       create: jest.fn(),
     },
-    orgSetup: { findFirst: jest.fn() },
+    orgSetup: { findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
     userOrganization: {
       findUnique: jest.fn(),
       findMany: jest.fn(),
@@ -436,9 +436,36 @@ describe('AuthService — switchOrganization', () => {
       expect.objectContaining({ where: { userId: 'user-1', organizationId: { not: 'org-1' } } }),
     );
     expect(result).toEqual([
-      { organizationId: 'org-1', organizationName: 'Acme Ltd', organizationSlug: 'acme-ltd', roles: ['SUPER_ADMIN'], isDefault: true },
-      { organizationId: 'org-2', organizationName: 'Second Branch', organizationSlug: 'second-branch', roles: ['MANAGER'], isDefault: false },
+      { organizationId: 'org-1', organizationName: 'Acme Ltd', organizationSlug: 'acme-ltd', roles: ['SUPER_ADMIN'], isDefault: true, hasSalesDashboard: true },
+      { organizationId: 'org-2', organizationName: 'Second Branch', organizationSlug: 'second-branch', roles: ['MANAGER'], isDefault: false, hasSalesDashboard: true },
     ]);
+  });
+
+  it('marks which businesses belong in the all-businesses view', async () => {
+    const member = (id: string, roles: string[], enabledModules = 'POS') => ({
+      organizationId: id,
+      roles,
+      organization: { id, name: id, slug: id, enabledModules },
+    });
+    prisma.user.findUnique.mockResolvedValue({
+      organizationId: 'owned',
+      roles: ['SUPER_ADMIN'],
+      organization: { id: 'owned', name: 'owned', slug: 'owned', enabledModules: 'BOTH' },
+    });
+    prisma.userOrganization.findMany.mockResolvedValue([
+      member('supervises', ['SUPERVISOR']),
+      member('waits-tables', ['WAITER']),
+      member('invoicing-only', ['ADMIN'], 'INVOICING'),
+      member('setting-up', ['ADMIN']),
+    ]);
+    prisma.orgSetup.findMany.mockResolvedValue([{ organizationId: 'setting-up' }]);
+
+    const result = await service.getMyOrganizations('user-1');
+
+    expect(prisma.orgSetup.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { managerId: 'user-1', accessEndedAt: null } }),
+    );
+    expect(result.filter((o) => o.hasSalesDashboard).map((o) => o.organizationId)).toEqual(['owned', 'supervises']);
   });
 });
 

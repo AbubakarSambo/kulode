@@ -144,6 +144,8 @@ export interface OrganizationMembership {
   organizationSlug: string
   roles: UserRole[]
   isDefault: boolean
+  // Belongs in the "All businesses" view: has a sales dashboard this user's role there can open
+  hasSalesDashboard?: boolean
 }
 
 export interface RegisterResponse {

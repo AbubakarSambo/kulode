@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, TrendingUp, TrendingDown, ArrowUpRight, ArrowDownRight, Users, Utensils, Share2 } from 'lucide-react'
 import { ReceiptTextIcon } from '@hugeicons/core-free-icons'
 import { AreaChart, Area, ResponsiveContainer, Tooltip, XAxis } from 'recharts'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Header } from '@/components/layout'
 import { Card, CardContent, CardHeader, CardTitle, DropdownPanel, DatePicker, EmptyState, Button } from '@/components/ui'
@@ -13,9 +13,13 @@ import { REPORT_PERIOD_OPTIONS as periodOptions } from '@/lib/reportPeriods'
 import { formatCurrency, formatPaymentMethod, normalizePhoneForWhatsApp, cn } from '@/lib/utils'
 
 export function PosDashboardPage() {
-  const [period, setPeriod] = useState<ReportPeriod>('TODAY')
-  const [startDate, setStartDate] = useState('')
-  const [endDate, setEndDate] = useState('')
+  // The "All businesses" page links here with the period it was showing
+  const [searchParams] = useSearchParams()
+  const [period, setPeriod] = useState<ReportPeriod>(
+    () => periodOptions.find((opt) => opt.value === searchParams.get('period'))?.value ?? 'TODAY',
+  )
+  const [startDate, setStartDate] = useState(() => searchParams.get('startDate') ?? '')
+  const [endDate, setEndDate] = useState(() => searchParams.get('endDate') ?? '')
   const [dropdownOpen, setDropdownOpen] = useState(false)
 
   const filters =
