@@ -27,6 +27,11 @@ export function previousComparableRange(startDate: Date, endDate: Date, now: Dat
   };
 }
 
+export function percentageChange(current: number, previous: number): number {
+  if (previous === 0) return current > 0 ? 100 : 0;
+  return Number((((current - previous) / previous) * 100).toFixed(2));
+}
+
 @Injectable()
 export class PosDashboardService {
   constructor(private prisma: PrismaService) {}
@@ -138,11 +143,6 @@ export class PosDashboardService {
       .reduce((sum, d) => sum + splitWalletDebit(Number(d.amount), Number(d.balanceBefore)).onCredit, 0);
   }
 
-  private calculatePercentageChange(current: number, previous: number): number {
-    if (previous === 0) return current > 0 ? 100 : 0;
-    return Number((((current - previous) / previous) * 100).toFixed(2));
-  }
-
   /**
    * The live "where are we today" figures for the strip above the POS pages: what's been paid
    * and what's still open, for the current business day of this branch (org). Both are order
@@ -194,13 +194,18 @@ export class PosDashboardService {
     };
   }
 
-  async getSummary(organizationId: string, filter: ReportFilterDto) {
+  /**
+   * The Sales card's figures for one org: money received, the change on the previous period, and
+   * the paid/owed/open breakdown. The single source for both the POS dashboard and the
+   * "All businesses" view, so the two can't disagree.
+   */
+  async getSalesBox(organizationId: string, filter: ReportFilterDto) {
     const { startDate, endDate } = await this.getDateRange(organizationId, filter);
     const prevRange = previousComparableRange(startDate, endDate, new Date());
 
     // Sales/byPaymentMethod are keyed off the *order's* closedAt (not the payment's own
     // paymentDate) and restricted to actually-closed orders — the same universe orderCount,
-    // topItems and topStaff use below. Otherwise a partial payment recorded against an order
+    // topItems and topStaff use. Otherwise a partial payment recorded against an order
     // that's still OPEN (or was later reopened, clearing closedAt) would inflate "Sales" for a
     // period that shows 0 orders, since payment.paymentDate and order.closedAt can diverge.
     const closedOrderFilter = {
@@ -214,7 +219,7 @@ export class PosDashboardService {
     ).map((p) => p.name);
     const notComplimentary = complimentaryNames.length > 0 ? { paymentMethod: { notIn: complimentaryNames } } : {};
 
-    const [sales, prevSales, orderCount, closedPaidAgg, closedUnpaidAgg, openAgg, byMethod, bySource, topItems, topStaff] = await Promise.all([
+    const [sales, prevSales, closedPaidAgg, closedUnpaidAgg, openAgg, byMethod] = await Promise.all([
       this.prisma.payment.aggregate({
         where: {
           organizationId,
@@ -233,13 +238,6 @@ export class PosDashboardService {
           order: { ...closedOrderFilter, closedAt: { gte: prevRange.startDate, lte: prevRange.endDate } },
         },
         _sum: { amount: true },
-      }),
-      this.prisma.order.count({
-        where: {
-          organizationId,
-          status: { in: ['CLOSED_PAID', 'CLOSED_UNPAID'] },
-          closedAt: { gte: startDate, lte: endDate },
-        },
       }),
       this.prisma.order.aggregate({
         where: { organizationId, status: OrderStatus.CLOSED_PAID, closedAt: { gte: startDate, lte: endDate } },
@@ -271,11 +269,84 @@ export class PosDashboardService {
         // Descending by total — the client reads index 0 as "Top Method", so order matters here.
         orderBy: { _sum: { amount: 'desc' } },
       }),
+    ]);
+
+    const [walletCredit, prevWalletCredit] = await Promise.all([
+      this.walletCreditForOrdersClosed(organizationId, startDate, endDate),
+      this.walletCreditForOrdersClosed(organizationId, prevRange.startDate, prevRange.endDate),
+    ]);
+
+    // "Sales" is money actually received. A wallet charge past the customer's balance is recorded
+    // as a full payment (the order closes paid), but the over-balance part is credit the customer
+    // still owes — so it comes out of Sales, in both periods so the % change compares like with like.
+    const complimentaryAgg =
+      complimentaryNames.length > 0
+        ? await this.prisma.payment.aggregate({
+            where: {
+              organizationId,
+              orderId: { not: null },
+              paymentMethod: { in: complimentaryNames },
+              order: { ...closedOrderFilter, closedAt: { gte: startDate, lte: endDate } },
+            },
+            _sum: { amount: true },
+            _count: true,
+          })
+        : null;
+
+    const totalSales = Number(sales._sum.amount || 0) - walletCredit;
+    const prevTotalSales = Number(prevSales._sum.amount || 0) - prevWalletCredit;
+
+    const closedPaidTotal = Number(closedPaidAgg._sum.total || 0);
+    const closedUnpaidTotal = Number(closedUnpaidAgg._sum.total || 0);
+    const closedUnpaidCollected = Number(closedUnpaidAgg._sum.amountPaid || 0);
+    const openTotal = Number(openAgg._sum.total || 0);
+
+    return {
+      period: { startDate, endDate },
+      sales: {
+        total: totalSales,
+        change: percentageChange(totalSales, prevTotalSales),
+        paymentCount: sales._count,
+      },
+      previousSalesTotal: prevTotalSales,
+      orderCount: closedPaidAgg._count + closedUnpaidAgg._count,
+      // Powers the composite Orders card: Total = closed (paid + unpaid) + currently-open, so a
+      // period with a lot of unpaid or still-open orders doesn't just look like "low sales."
+      orderBreakdown: {
+        total: closedPaidAgg._count + closedUnpaidAgg._count + openAgg._count,
+        closedPaid: { count: closedPaidAgg._count, amount: closedPaidTotal },
+        closedUnpaid: {
+          count: closedUnpaidAgg._count,
+          amount: closedUnpaidTotal,
+          outstanding: closedUnpaidTotal - closedUnpaidCollected,
+        },
+        // Paid orders that were charged to a wallet past its balance: they close as paid, but the
+        // customer still owes that part. Shown alongside "owed" so it isn't hidden.
+        walletCredit,
+        // Live snapshot, not period-scoped — see the query above.
+        open: { count: openAgg._count, amount: openTotal },
+      },
+      byPaymentMethod: byMethod.map((m) => ({
+        method: m.paymentMethod,
+        total: Number(m._sum.amount || 0),
+        count: m._count,
+      })),
+      // The Sales card's lines. Sales = paid + other: money actually received, so complimentary
+      // payments and the wallet-credit part of wallet charges are outside it. Counts are payments.
+      paymentBreakdown: this.buildPaymentBreakdown(byMethod, walletCredit, complimentaryAgg, closedUnpaidTotal - closedUnpaidCollected),
+    };
+  }
+
+  async getSummary(organizationId: string, filter: ReportFilterDto) {
+    const { previousSalesTotal: _previous, ...box } = await this.getSalesBox(organizationId, filter);
+    const { startDate, endDate } = box.period;
+
+    const [bySource, topItems, topStaff] = await Promise.all([
       // order.source, not payment.paymentMethod — a sale's "source" (dine-in/takeaway/delivery/
       // etc.) is an attribute of the order itself, not of how it was paid for.
       this.prisma.order.groupBy({
         by: ['source'],
-        where: { organizationId, ...closedOrderFilter, closedAt: { gte: startDate, lte: endDate } },
+        where: { organizationId, status: { in: [OrderStatus.CLOSED_PAID, OrderStatus.CLOSED_UNPAID] }, closedAt: { gte: startDate, lte: endDate } },
         _sum: { total: true },
         _count: true,
         orderBy: { _sum: { total: 'desc' } },
@@ -319,69 +390,9 @@ export class PosDashboardService {
       `,
     ]);
 
-    const [walletCredit, prevWalletCredit] = await Promise.all([
-      this.walletCreditForOrdersClosed(organizationId, startDate, endDate),
-      this.walletCreditForOrdersClosed(organizationId, prevRange.startDate, prevRange.endDate),
-    ]);
-
-    // "Sales" is money actually received. A wallet charge past the customer's balance is recorded
-    // as a full payment (the order closes paid), but the over-balance part is credit the customer
-    // still owes — so it comes out of Sales, in both periods so the % change compares like with like.
-    const complimentaryAgg =
-      complimentaryNames.length > 0
-        ? await this.prisma.payment.aggregate({
-            where: {
-              organizationId,
-              orderId: { not: null },
-              paymentMethod: { in: complimentaryNames },
-              order: { ...closedOrderFilter, closedAt: { gte: startDate, lte: endDate } },
-            },
-            _sum: { amount: true },
-            _count: true,
-          })
-        : null;
-
-    const totalSales = Number(sales._sum.amount || 0) - walletCredit;
-    const prevTotalSales = Number(prevSales._sum.amount || 0) - prevWalletCredit;
-
-    const closedPaidTotal = Number(closedPaidAgg._sum.total || 0);
-    const closedUnpaidTotal = Number(closedUnpaidAgg._sum.total || 0);
-    const closedUnpaidCollected = Number(closedUnpaidAgg._sum.amountPaid || 0);
-    const openTotal = Number(openAgg._sum.total || 0);
-
     return {
-      period: { startDate, endDate },
-      sales: {
-        total: totalSales,
-        change: this.calculatePercentageChange(totalSales, prevTotalSales),
-        paymentCount: sales._count,
-      },
-      orderCount,
-      avgOrderValue: orderCount > 0 ? totalSales / orderCount : 0,
-      // Powers the composite Orders card: Total = closed (paid + unpaid) + currently-open, so a
-      // period with a lot of unpaid or still-open orders doesn't just look like "low sales."
-      orderBreakdown: {
-        total: closedPaidAgg._count + closedUnpaidAgg._count + openAgg._count,
-        closedPaid: { count: closedPaidAgg._count, amount: closedPaidTotal },
-        closedUnpaid: {
-          count: closedUnpaidAgg._count,
-          amount: closedUnpaidTotal,
-          outstanding: closedUnpaidTotal - closedUnpaidCollected,
-        },
-        // Paid orders that were charged to a wallet past its balance: they close as paid, but the
-        // customer still owes that part. Shown alongside "owed" so it isn't hidden.
-        walletCredit,
-        // Live snapshot, not period-scoped — see the query above.
-        open: { count: openAgg._count, amount: openTotal },
-      },
-      byPaymentMethod: byMethod.map((m) => ({
-        method: m.paymentMethod,
-        total: Number(m._sum.amount || 0),
-        count: m._count,
-      })),
-      // The Sales card's lines. Sales = paid + other: money actually received, so complimentary
-      // payments and the wallet-credit part of wallet charges are outside it. Counts are payments.
-      paymentBreakdown: this.buildPaymentBreakdown(byMethod, walletCredit, complimentaryAgg, closedUnpaidTotal - closedUnpaidCollected),
+      ...box,
+      avgOrderValue: box.orderCount > 0 ? box.sales.total / box.orderCount : 0,
       byOrderType: bySource.map((s) => ({
         type: s.source,
         total: Number(s._sum.total || 0),

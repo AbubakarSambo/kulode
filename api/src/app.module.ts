@@ -28,6 +28,7 @@ import { AiModule } from './modules/ai/ai.module';
 import { MenuModule } from './modules/menu';
 import { TablesModule } from './modules/tables';
 import { OrdersModule } from './modules/orders';
+import { GroupDashboardModule } from './modules/group-dashboard';
 import { ShiftsModule } from './modules/shifts';
 import { CustomersModule } from './modules/customers';
 import { WalletModule } from './modules/wallet';
@@ -96,6 +97,7 @@ import {
     MenuModule,
     TablesModule,
     OrdersModule,
+    GroupDashboardModule,
     ShiftsModule,
     WalletModule,
     GoogleSheetsModule,
