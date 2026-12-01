@@ -15,7 +15,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { EmailService } from '../email/email.service';
 import { RegisterDto, LoginDto, AuthResponseDto, VerifyEmailDto, SetPasswordDto, ResendVerificationDto, ForgotPasswordDto, ResetPasswordDto, MagicLinkRegisterDto, PinLoginDto, CreateOrganizationDto } from './dto';
 import { TokenType, PosMode, Prisma } from '@prisma/client';
-import { PIN_ELIGIBLE_ROLES, Role } from '../../common';
+import { hasPermission, PIN_ELIGIBLE_ROLES, Role } from '../../common';
 
 @Injectable()
 export class AuthService {
@@ -953,9 +953,10 @@ export class AuthService {
   // always present) plus any additional UserOrganization memberships. A chain admin invited into
   // other restaurants will have rows beyond the default; most users will only ever see the one.
   async getMyOrganizations(userId: string) {
+    const organizationFields = { id: true, name: true, slug: true, enabledModules: true } as const;
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { organizationId: true, roles: true, organization: { select: { id: true, name: true, slug: true } } },
+      select: { organizationId: true, roles: true, organization: { select: organizationFields } },
     });
     if (!user) return [];
 
@@ -964,10 +965,22 @@ export class AuthService {
       select: {
         organizationId: true,
         roles: true,
-        organization: { select: { id: true, name: true, slug: true } },
+        organization: { select: organizationFields },
       },
       orderBy: { createdAt: 'asc' },
     });
+
+    // Businesses this user is only in to set them up for someone else (platform managers).
+    const setups = await this.prisma.orgSetup.findMany({
+      where: { managerId: userId, accessEndedAt: null },
+      select: { organizationId: true },
+    });
+    const setupOrgIds = new Set(setups.map((s) => s.organizationId));
+
+    // Whether the org belongs in the "All businesses" view: it has a sales dashboard, the user's
+    // role there can open it, and it's one of their own rather than one they're setting up.
+    const hasSalesDashboard = (organizationId: string, roles: string[], enabledModules: string) =>
+      enabledModules !== 'INVOICING' && hasPermission(roles, 'POS_DASHBOARD_VIEW') && !setupOrgIds.has(organizationId);
 
     // The default org always comes from the User row itself, not a membership row: users created
     // after the 2026-10-09 backfill never got one, and the User row's roles are the ones the JWT
@@ -979,6 +992,7 @@ export class AuthService {
         organizationSlug: user.organization.slug,
         roles: user.roles,
         isDefault: true,
+        hasSalesDashboard: hasSalesDashboard(user.organizationId, user.roles, user.organization.enabledModules),
       },
       ...memberships.map((m) => ({
         organizationId: m.organizationId,
@@ -986,6 +1000,7 @@ export class AuthService {
         organizationSlug: m.organization.slug,
         roles: m.roles,
         isDefault: false,
+        hasSalesDashboard: hasSalesDashboard(m.organizationId, m.roles, m.organization.enabledModules),
       })),
     ];
   }

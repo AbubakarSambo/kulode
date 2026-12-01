@@ -96,6 +96,7 @@ const PrintersPage = lazyPage(() => import('@/pages/settings/PrintersPage'), 'Pr
 const CollectionsPage = lazyPage(() => import('@/pages/settings/CollectionsPage'), 'CollectionsPage')
 const LoyaltyPage = lazyPage(() => import('@/pages/settings/LoyaltyPage'), 'LoyaltyPage')
 const BusinessSetupsPage = lazyPage(() => import('@/pages/setups/BusinessSetupsPage'), 'BusinessSetupsPage')
+const AllBusinessesPage = lazyPage(() => import('@/pages/group/AllBusinessesPage'), 'AllBusinessesPage')
 const LoyaltyReportPage = lazyPage(() => import('@/pages/pos/LoyaltyReportPage'), 'LoyaltyReportPage')
 
 // Same URL for both posModes so nav links, role allow-lists (WAITER/CASHIER_ALLOWED_HREFS in
@@ -321,6 +322,9 @@ function App() {
               {/* Platform Admin */}
               <Route path="/admin" element={<AdminDashboardPage />} />
               <Route path="/setups" element={<BusinessSetupsPage />} />
+
+              {/* Across all the user's businesses, so not gated by the current one's modules or role */}
+              <Route path="/businesses" element={<AllBusinessesPage />} />
 
               {/* Settings */}
               <Route path="/settings" element={<SettingsPage />} />

@@ -102,6 +102,7 @@ export function AppLayout() {
         ? navPageTitle(RESTAURANT_NAV_LABELS, path)
         : undefined
     if (moduleTitle) return moduleTitle
+    if (path.startsWith('/businesses')) return 'All businesses'
     if (path.startsWith('/dashboard')) return 'Overview'
     if (path.startsWith('/pos/dashboard')) return 'Dashboard'
     if (path.startsWith('/clients')) return 'Clients'
@@ -456,7 +457,7 @@ export function AppLayout() {
                     <p className="truncate text-sm font-bold text-foreground">
                       {user?.firstName} {user?.lastName}
                     </p>
-                    <OrgSwitcher />
+                    <OrgSwitcher onNavigate={() => setMoreOpen(false)} />
                   </div>
                 </div>
 
