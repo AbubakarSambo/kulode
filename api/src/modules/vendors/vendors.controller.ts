@@ -1,3 +1,4 @@
+import { OwnerOnly } from '../../common/decorators/owner-only.decorator';
 import {
   Controller,
   Get,
@@ -50,6 +51,7 @@ export class VendorsController {
   }
 
   @Post()
+  @OwnerOnly()
   @Roles(Role.SUPER_ADMIN, Role.ADMIN)
   @ApiOperation({ summary: 'Create a new vendor' })
   @ApiResponse({ status: 201, description: 'Vendor created' })
@@ -61,6 +63,7 @@ export class VendorsController {
   }
 
   @Patch(':id')
+  @OwnerOnly()
   @Roles(Role.SUPER_ADMIN)
   @ApiOperation({ summary: 'Update vendor' })
   @ApiResponse({ status: 200, description: 'Vendor updated' })
@@ -74,6 +77,7 @@ export class VendorsController {
   }
 
   @Post(':id/pay')
+  @OwnerOnly()
   @Roles(Role.SUPER_ADMIN, Role.ADMIN)
   @ApiOperation({ summary: 'Pay a vendor via Paystack (subaccount + split, no held balance)' })
   @ApiResponse({ status: 201, description: 'Payout checkout initialized' })
@@ -91,6 +95,7 @@ export class VendorsController {
   }
 
   @Delete(':id')
+  @OwnerOnly()
   @Roles(Role.SUPER_ADMIN)
   @ApiOperation({ summary: 'Delete vendor' })
   @ApiResponse({ status: 200, description: 'Vendor deleted' })

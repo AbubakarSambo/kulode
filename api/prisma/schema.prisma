@@ -462,6 +462,8 @@ model Organization {
   userMemberships                 UserOrganization[]
   impersonationSessions           ImpersonationSession[]
 
+  setup OrgSetup?
+
   @@map("organizations")
 }
 
@@ -485,6 +487,9 @@ model User {
   isActive            Boolean    @default(true) @map("is_active")
   isEmailVerified     Boolean    @default(false) @map("is_email_verified")
   isPlatformAdmin     Boolean    @default(false) @map("is_platform_admin")
+  // Staff who set up new businesses on an owner's behalf (see OrgSetup). Separate from
+  // isPlatformAdmin: no platform dashboard, billing or "View as".
+  isPlatformManager   Boolean    @default(false) @map("is_platform_manager")
   googleId            String?    @unique @map("google_id")
   // Quick-login PIN for shared POS terminals (waiter/pass/runner/cashier) — set by an admin, not
   // the user's own password. Hashed with bcrypt; lookup is a compare-loop over the org's active
@@ -524,6 +529,8 @@ model User {
 
   organizationMemberships UserOrganization[]
   impersonationSessions   ImpersonationSession[]
+  managedSetups           OrgSetup[]             @relation("OrgSetupManager")
+  ownedSetups             OrgSetup[]             @relation("OrgSetupOwner")
 
   @@index([organizationId])
   @@map("users")
@@ -550,6 +557,31 @@ model ImpersonationSession {
   @@index([platformAdminId])
   @@index([organizationId])
   @@map("impersonation_sessions")
+}
+
+// A business a platform manager created for an owner. While accessEndedAt is null the manager holds
+// a temporary ADMIN membership there; it ends when the owner removes it, 14 days after the owner is
+// invited, or when the manager role is withdrawn. Money settings are closed to that access.
+model OrgSetup {
+  id              String    @id @default(uuid())
+  organizationId  String    @unique @map("organization_id")
+  managerId       String    @map("manager_id")
+  ownerId         String    @map("owner_id")
+  // True when the owner's account was created by this setup (not an existing Tarione account).
+  ownerCreated    Boolean   @map("owner_created")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  invitedAt       DateTime? @map("invited_at")
+  accessExpiresAt DateTime? @map("access_expires_at")
+  accessEndedAt   DateTime? @map("access_ended_at")
+  accessEndedBy   String?   @map("access_ended_by")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  manager      User         @relation("OrgSetupManager", fields: [managerId], references: [id], onDelete: Cascade)
+  owner        User         @relation("OrgSetupOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([managerId])
+  @@index([ownerId])
+  @@map("org_setups")
 }
 
 // Membership of a user in an organization, beyond their primary `User.organizationId`.

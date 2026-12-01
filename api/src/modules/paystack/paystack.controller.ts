@@ -1,3 +1,4 @@
+import { OwnerOnly } from '../../common/decorators/owner-only.decorator';
 import {
   Controller,
   Get,
@@ -50,6 +51,7 @@ export class PaystackController {
   }
 
   @Post('organizations/setup-paystack')
+  @OwnerOnly()
   @ApiBearerAuth()
   @Roles(Role.SUPER_ADMIN, Role.ADMIN)
   @ApiOperation({ summary: 'Set up Paystack subaccount for organization' })
@@ -210,6 +212,7 @@ export class PaystackController {
   }
 
   @Delete('organizations/disconnect-paystack')
+  @OwnerOnly()
   @ApiBearerAuth()
   @Roles(Role.SUPER_ADMIN, Role.ADMIN)
   @ApiOperation({ summary: 'Disconnect Paystack integration' })
