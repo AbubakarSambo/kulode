@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { OWNER_ONLY_MESSAGE } from '../../common/guards/setup-access.guard';
+import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { assertNotBecomingInvoicingOnly } from '../../common/org-modules';
 import { parseEmailList } from '../../common/email-list';
 import { PrismaService } from '../prisma/prisma.service';
@@ -63,6 +64,17 @@ export class OrganizationsService {
     // "live"), so scripted demo traffic can be filtered out of real usage dashboards.
     const demoOrgIds = (process.env.DEMO_ORG_IDS ?? '').split(',').map((v) => v.trim()).filter(Boolean);
     return { ...organization, isDemo: demoOrgIds.includes(organization.id) };
+  }
+
+  async assertReceiptBankUnchanged(organizationId: string, dto: UpdateOrganizationDto) {
+    const current = await this.prisma.organization.findUnique({
+      where: { id: organizationId },
+      select: { receiptBankName: true, receiptBankAccountNumber: true, receiptBankAccountName: true },
+    });
+    const fields = ['receiptBankName', 'receiptBankAccountNumber', 'receiptBankAccountName'] as const;
+    if (fields.some((f) => dto[f] !== undefined && (dto[f] || '') !== (current?.[f] || ''))) {
+      throw new ForbiddenException({ statusCode: 403, code: 'OWNER_ONLY', message: OWNER_ONLY_MESSAGE });
+    }
   }
 
   async update(id: string, dto: UpdateOrganizationDto) {

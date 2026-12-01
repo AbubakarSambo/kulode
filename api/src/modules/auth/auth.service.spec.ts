@@ -21,6 +21,7 @@ function createMockPrisma() {
       findUniqueOrThrow: jest.fn(),
       create: jest.fn(),
     },
+    orgSetup: { findFirst: jest.fn() },
     userOrganization: {
       findUnique: jest.fn(),
       findMany: jest.fn(),

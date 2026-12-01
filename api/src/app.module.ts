@@ -52,6 +52,7 @@ import {
   LoggingInterceptor,
   SubscriptionReadOnlyGuard,
   ImpersonationReadOnlyGuard,
+  SetupAccessGuard,
 } from './common';
 
 
@@ -131,6 +132,11 @@ import {
     {
       provide: APP_GUARD,
       useClass: RolesGuard,
+    },
+    // Money settings are closed to a platform manager's setup access
+    {
+      provide: APP_GUARD,
+      useClass: SetupAccessGuard,
     },
     // Global Subscription Read-Only Guard
     {

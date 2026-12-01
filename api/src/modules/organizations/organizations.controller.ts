@@ -16,7 +16,7 @@ import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiConsumes } from '
 import { OrganizationsService } from './organizations.service';
 import { CloudinaryService } from '../cloudinary/cloudinary.service';
 import { UpdateOrganizationDto, CreateDirectorDto, UpdateDirectorDto } from './dto';
-import { CurrentUser, Roles, Role } from '../../common';
+import { CurrentUser, CurrentUserData, Roles, Role } from '../../common';
 
 @ApiTags('Organizations')
 @ApiBearerAuth()
@@ -40,9 +40,12 @@ export class OrganizationsController {
   @ApiResponse({ status: 200, description: 'Organization updated' })
   async update(
     @Body() dto: UpdateOrganizationDto,
-    @CurrentUser('organizationId') organizationId: string,
+    @CurrentUser() user: CurrentUserData,
   ) {
-    return this.organizationsService.update(organizationId, dto);
+    // The account printed on pro forma receipts is where customers send money, so setup access
+    // can't set it. Re-sending the current value (the settings form posts every field) is fine.
+    if (user.viaSetupAccess) await this.organizationsService.assertReceiptBankUnchanged(user.organizationId, dto);
+    return this.organizationsService.update(user.organizationId, dto);
   }
 
   @Post('current/logo')

@@ -270,6 +270,7 @@ export class AuthService {
             organizationId: u.organizationId,
             organizationName: org.name,
             isPlatformAdmin: u.isPlatformAdmin,
+            isPlatformManager: u.isPlatformManager,
             plan: {
               planTier: org.planTier,
               subscriptionStatus: org.subscriptionStatus,
@@ -350,6 +351,7 @@ export class AuthService {
         organizationId: user.organizationId,
         organizationName: user.organization.name,
         isPlatformAdmin: user.isPlatformAdmin,
+        isPlatformManager: user.isPlatformManager,
         plan: {
           planTier: user.organization.planTier,
           subscriptionStatus: user.organization.subscriptionStatus,
@@ -428,6 +430,7 @@ export class AuthService {
         organizationId: user.organizationId,
         organizationName: user.organization.name,
         isPlatformAdmin: user.isPlatformAdmin,
+        isPlatformManager: user.isPlatformManager,
         plan: {
           planTier: user.organization.planTier,
           subscriptionStatus: user.organization.subscriptionStatus,
@@ -602,6 +605,7 @@ export class AuthService {
         organizationId: user.organizationId,
         organizationName: user.organization.name,
         isPlatformAdmin: user.isPlatformAdmin,
+        isPlatformManager: user.isPlatformManager,
       },
     };
   }
@@ -747,6 +751,7 @@ export class AuthService {
       organizationId: user.organizationId,
       organizationName: user.organization.name,
       isPlatformAdmin: user.isPlatformAdmin,
+      isPlatformManager: user.isPlatformManager,
       plan: {
         planTier: user.organization.planTier,
         subscriptionStatus: user.organization.subscriptionStatus,
@@ -813,7 +818,7 @@ export class AuthService {
       { expiresIn: AuthService.IMPERSONATION_TTL_SECONDS },
     );
     const response = this.buildAuthResponse(
-      { ...admin, organizationId: target.id, roles, businessRole: null, isPlatformAdmin: false, organization: target },
+      { ...admin, organizationId: target.id, roles, businessRole: null, isPlatformAdmin: false, isPlatformManager: false, organization: target },
       accessToken,
     );
     return {
@@ -860,6 +865,7 @@ export class AuthService {
         organizationId: user.organizationId,
         organizationName: user.organization.name,
         isPlatformAdmin: user.isPlatformAdmin,
+        isPlatformManager: user.isPlatformManager,
         plan: {
           planTier: user.organization.planTier,
           subscriptionStatus: user.organization.subscriptionStatus,
@@ -1012,6 +1018,15 @@ export class AuthService {
       throw new UnauthorizedException('You do not have access to this organization');
     }
 
+    const expiredSetup = await this.prisma.orgSetup.findFirst({
+      where: { organizationId, managerId: userId, accessEndedAt: null, accessExpiresAt: { lte: new Date() } },
+      select: { id: true },
+    });
+    // 403 rather than 401, which the client treats as a signed-out session.
+    if (expiredSetup) {
+      throw new ForbiddenException('Your setup access to this business has ended');
+    }
+
     const target = await this.prisma.organization.findUniqueOrThrow({ where: { id: organizationId } });
     const accessToken = this.generateToken({ ...user, organizationId, roles: membership.roles });
     return this.buildAuthResponse({ ...user, organizationId, roles: membership.roles, organization: target }, accessToken);
@@ -1057,7 +1072,7 @@ export class AuthService {
   }
 
   // Everything a brand-new organization needs, starting with a 30-day Pro trial.
-  private async createOrganizationWithDefaults(
+  async createOrganizationWithDefaults(
     tx: Prisma.TransactionClient,
     opts: { name: string; slug: string; email: string; posMode?: PosMode },
   ) {
@@ -1090,7 +1105,7 @@ export class AuthService {
     return organization;
   }
 
-  private async generateUniqueSlug(name: string): Promise<string> {
+  async generateUniqueSlug(name: string): Promise<string> {
     const baseSlug = this.generateSlug(name);
     let slug = baseSlug;
     let counter = 2;

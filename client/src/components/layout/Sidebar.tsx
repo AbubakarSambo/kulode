@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, X, CreditCard, ChefHat, Clock, Receipt, Users, ShoppingCart, Tag, Timer, UserCog, RefreshCw, KeyRound, LayoutGrid, ListOrdered, Martini, Package, Landmark, Trophy, Gift } from 'lucide-react'
+import { ChevronLeft, ChevronRight, X, CreditCard, ChefHat, Clock, Receipt, Users, ShoppingCart, Tag, Timer, UserCog, RefreshCw, KeyRound, LayoutGrid, ListOrdered, Martini, Package, Landmark, Trophy, Gift, Store } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth'
 import { useLogout, useSwitchUser } from '@/hooks'
@@ -434,7 +434,7 @@ export function Sidebar({ isOpen = true, onClose }: SidebarProps) {
           )}
 
           {/* Platform Group */}
-          {user?.isPlatformAdmin && (
+          {(user?.isPlatformAdmin || user?.isPlatformManager) && (
             <div className="space-y-1">
               <div className={cn(
                 "grid transition-all duration-200 ease-in-out",
@@ -447,8 +447,35 @@ export function Sidebar({ isOpen = true, onClose }: SidebarProps) {
                 </div>
               </div>
               <div className="space-y-0.5">
+                {user?.isPlatformAdmin && (
+                  <NavLink
+                    to="/admin"
+                    onClick={handleNavClick}
+                    className={({ isActive }) =>
+                      cn(
+                        'flex items-center gap-3 px-3.5 py-2.5 min-h-[40px] text-sm font-medium transition-all duration-200 relative group rounded-xl',
+                        isActive
+                          ? 'bg-[#0037b0]/[0.08] text-[#0037b0] font-bold'
+                          : 'text-slate-500 hover:bg-slate-100/80 hover:text-slate-800'
+                      )
+                    }
+                  >
+                    <ShieldIcon className="h-5 w-5 shrink-0" />
+                    <span className={cn(
+                      "flex-1 truncate transition-all duration-200",
+                      effectiveCollapsed && "lg:opacity-0 lg:max-w-0 lg:pointer-events-none lg:overflow-hidden"
+                    )}>Platform Admin</span>
+
+                    {/* Tooltip for collapsed state */}
+                    {effectiveCollapsed && (
+                      <div className="hidden lg:group-hover:block absolute left-20 bg-slate-900/90 backdrop-blur-md text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-md whitespace-nowrap z-55 pointer-events-none">
+                        Platform Admin
+                      </div>
+                    )}
+                  </NavLink>
+                )}
                 <NavLink
-                  to="/admin"
+                  to="/setups"
                   onClick={handleNavClick}
                   className={({ isActive }) =>
                     cn(
@@ -459,16 +486,16 @@ export function Sidebar({ isOpen = true, onClose }: SidebarProps) {
                     )
                   }
                 >
-                  <ShieldIcon className="h-5 w-5 shrink-0" />
+                  <Store className="h-5 w-5 shrink-0" />
                   <span className={cn(
                     "flex-1 truncate transition-all duration-200",
                     effectiveCollapsed && "lg:opacity-0 lg:max-w-0 lg:pointer-events-none lg:overflow-hidden"
-                  )}>Platform Admin</span>
+                  )}>Business setups</span>
 
                   {/* Tooltip for collapsed state */}
                   {effectiveCollapsed && (
                     <div className="hidden lg:group-hover:block absolute left-20 bg-slate-900/90 backdrop-blur-md text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-md whitespace-nowrap z-55 pointer-events-none">
-                      Platform Admin
+                      Business setups
                     </div>
                   )}
                 </NavLink>
