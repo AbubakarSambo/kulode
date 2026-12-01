@@ -278,7 +278,12 @@ export class UsersService {
 
       const maxUsers = maxUsersFor(effectivePlan, organization.subscriptionStatus);
       const activeUserCount = await this.prisma.user.count({
-        where: { ...this.inOrgWhere(organizationId), isActive: true },
+        where: {
+          ...this.inOrgWhere(organizationId),
+          isActive: true,
+          // A platform manager's temporary setup access doesn't use up one of the business's seats.
+          NOT: { managedSetups: { some: { organizationId, accessEndedAt: null } } },
+        },
       });
 
       if (activeUserCount >= maxUsers) {

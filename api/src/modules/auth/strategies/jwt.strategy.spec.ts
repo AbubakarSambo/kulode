@@ -7,6 +7,7 @@ function createMockPrisma() {
   return {
     user: { findUnique: jest.fn() },
     userOrganization: { findUnique: jest.fn() },
+    orgSetup: { findFirst: jest.fn() },
   };
 }
 
@@ -65,6 +66,26 @@ describe('JwtStrategy — multi-org validate()', () => {
     ).rejects.toThrow(UnauthorizedException);
   });
 
+  it("flags a platform manager's setup access so money settings stay closed to it", async () => {
+    prisma.user.findUnique.mockResolvedValue(baseUserRow);
+    prisma.userOrganization.findUnique.mockResolvedValue({ roles: ['ADMIN'] });
+    prisma.orgSetup.findFirst.mockResolvedValue({ accessExpiresAt: null });
+
+    const result = await strategy.validate({ sub: 'user-1', email: baseUserRow.email, organizationId: 'org-2', roles: ['ADMIN'] });
+
+    expect(result).toMatchObject({ organizationId: 'org-2', viaSetupAccess: true });
+  });
+
+  it('rejects setup access once it has expired, before the sweep removes the membership', async () => {
+    prisma.user.findUnique.mockResolvedValue(baseUserRow);
+    prisma.userOrganization.findUnique.mockResolvedValue({ roles: ['ADMIN'] });
+    prisma.orgSetup.findFirst.mockResolvedValue({ accessExpiresAt: new Date(Date.now() - 1000) });
+
+    await expect(
+      strategy.validate({ sub: 'user-1', email: baseUserRow.email, organizationId: 'org-2', roles: ['ADMIN'] }),
+    ).rejects.toThrow(UnauthorizedException);
+  });
+
   it('rejects an inactive user regardless of org claim', async () => {
     prisma.user.findUnique.mockResolvedValue({ ...baseUserRow, isActive: false });
 
@@ -97,6 +118,7 @@ describe('JwtStrategy — "View as" tokens', () => {
       impersonationSession: { findUnique: jest.fn().mockResolvedValue(row) },
       user: { findUnique: jest.fn() },
       userOrganization: { findUnique: jest.fn() },
+      orgSetup: { findFirst: jest.fn() },
     };
   }
 

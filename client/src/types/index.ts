@@ -88,6 +88,8 @@ export interface User {
   organizationName: string
   isEmailVerified?: boolean
   isPlatformAdmin?: boolean
+  // Our own staff who set up businesses for their owners (the Business setups page).
+  isPlatformManager?: boolean
   // Present only on a platform admin's read-only "View as Super Admin" session.
   impersonation?: ImpersonationInfo
   plan?: PlanInfo

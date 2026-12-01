@@ -1,3 +1,4 @@
+import { OwnerOnly } from '../../common/decorators/owner-only.decorator';
 import {
   Controller,
   Get,
@@ -33,6 +34,7 @@ export class MoniepointController {
   constructor(private readonly moniepointService: MoniepointService) {}
 
   @Post('organizations/setup-moniepoint')
+  @OwnerOnly()
   @ApiBearerAuth()
   @Roles(Role.SUPER_ADMIN, Role.ADMIN)
   @ApiOperation({ summary: "Store this restaurant's own Moniepoint POS business account credentials (clientId/clientSecret)" })
@@ -45,6 +47,7 @@ export class MoniepointController {
   }
 
   @Post('organizations/moniepoint-introspect')
+  @OwnerOnly()
   @ApiBearerAuth()
   @Roles(Role.SUPER_ADMIN, Role.ADMIN)
   @ApiOperation({ summary: 'List the Moniepoint businesses an API key can access (GET /v1/introspect). Stores nothing.' })
@@ -62,6 +65,7 @@ export class MoniepointController {
   }
 
   @Delete('organizations/moniepoint')
+  @OwnerOnly()
   @ApiBearerAuth()
   @Roles(Role.SUPER_ADMIN, Role.ADMIN)
   @ApiOperation({ summary: 'Remove stored Moniepoint POS credentials' })
@@ -118,6 +122,7 @@ export class MoniepointController {
   }
 
   @Post('organizations/moniepoint-subscribe-webhook')
+  @OwnerOnly()
   @ApiBearerAuth()
   @Roles(Role.SUPER_ADMIN, Role.ADMIN)
   @ApiOperation({ summary: 'Register this org\'s webhook URL with Moniepoint (POST /v1/webhook-subscriptions) — run once after setup' })
@@ -127,6 +132,7 @@ export class MoniepointController {
   }
 
   @Post('organizations/moniepoint-webhook-secret')
+  @OwnerOnly()
   @ApiBearerAuth()
   @Roles(Role.SUPER_ADMIN, Role.ADMIN)
   @ApiOperation({ summary: 'Store the webhook secret copied from the Moniepoint dashboard after creating the subscription' })
