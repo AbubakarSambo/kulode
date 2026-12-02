@@ -228,7 +228,7 @@ export function WrappedSettingsPage() {
                     <span className="font-medium">Let my regulars see their year</span>
                     <span className="mt-1 block text-muted-foreground">
                       Each regular who visited on 3 or more separate days gets a private, animated page: how often they came, their day, their hour,
-                      their favourite dish and drink. It never shows what anyone spent. Anyone with a link can open it, so only share a link with the
+                      their favourite dish and drink. It never shows what anyone spent, and items priced under ₦1,500 (takeout packs, cups, water, small add-ons) are left out. Anyone with a link can open it, so only share a link with the
                       person it belongs to. Switching this off stops every link working.
                     </span>
                   </span>

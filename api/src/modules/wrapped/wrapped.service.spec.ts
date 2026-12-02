@@ -1,9 +1,11 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { WrappedService } from './wrapped.service';
+import { MIN_ITEM_PRICE_NGN, WrappedService } from './wrapped.service';
 
 describe('WrappedService', () => {
   const makePrisma = () => ({
     organization: { findUnique: jest.fn(), update: jest.fn() },
+    customer: { findMany: jest.fn().mockResolvedValue([]) },
+    $queryRaw: jest.fn().mockResolvedValue([]),
     customerWrapped: { findUnique: jest.fn(), count: jest.fn(), aggregate: jest.fn(), updateMany: jest.fn() },
   });
 
@@ -64,6 +66,27 @@ describe('WrappedService', () => {
     it('rejects a year in the future', async () => {
       const prisma = makePrisma();
       await expect(service(prisma).generate('org-1', new Date().getFullYear() + 1)).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+
+  describe('price floor on items', () => {
+    const generateFor = async (currency: string) => {
+      const prisma = makePrisma();
+      prisma.organization.findUnique.mockResolvedValue({ posMode: 'RESTAURANT', wrappedEnabled: true, timezone: 'Africa/Lagos', currency });
+      await service(prisma).generate('org-1', 2026);
+      // $queryRaw is a tagged template: calls are [strings, ...values]; the second call is the items query
+      return prisma.$queryRaw.mock.calls[1].slice(1) as unknown[];
+    };
+
+    it('leaves out items sold under 1,500 naira', async () => {
+      expect(MIN_ITEM_PRICE_NGN).toBe(1500);
+      expect(await generateFor('NGN')).toContain(1500);
+    });
+
+    it('does not apply a naira figure to another currency', async () => {
+      const values = await generateFor('USD');
+      expect(values).not.toContain(1500);
+      expect(values).toContain(0);
     });
   });
 

@@ -9,6 +9,14 @@ import { buildWrapped, ItemRow, OrderRow, WrappedData } from './wrapped.compute'
 const TRADING_DAY_STARTS_AT_HOUR = 5;
 const UPSERT_CHUNK = 25;
 
+/**
+ * Items sold below this price (naira) never appear on a diner's cards: takeout packs, cups, water and
+ * small add-ons are not "what you ate". The price is only used here, to filter; it is never stored in
+ * a review or sent to the page. Only applied to naira businesses, since the figure means nothing in
+ * another currency.
+ */
+export const MIN_ITEM_PRICE_NGN = 1500;
+
 export function currentYear(): number {
   return new Date().getFullYear();
 }
@@ -68,7 +76,7 @@ export class WrappedService {
       select: { id: true, name: true },
     });
     const names = new Map(customers.filter((c) => c.name.trim()).map((c) => [c.id, c.name]));
-    const items = await this.queryItems(organizationId, year, org.timezone);
+    const items = await this.queryItems(organizationId, year, org.timezone, org.currency === 'NGN' ? MIN_ITEM_PRICE_NGN : 0);
 
     const built = buildWrapped(year, orders, items, names);
     const entries = [...built.entries()];
@@ -148,7 +156,7 @@ export class WrappedService {
   private async assertRestaurant(organizationId: string) {
     const org = await this.prisma.organization.findUnique({
       where: { id: organizationId },
-      select: { posMode: true, wrappedEnabled: true, timezone: true },
+      select: { posMode: true, wrappedEnabled: true, timezone: true, currency: true },
     });
     if (!org) throw new NotFoundException('Organization not found');
     if (org.posMode !== 'RESTAURANT') throw new BadRequestException('Year in review is for restaurants');
@@ -172,9 +180,9 @@ export class WrappedService {
     return rows.map((r) => ({ customerId: r.customer_id, day: r.day, hour: Number(r.hour) }));
   }
 
-  // What each customer ordered, summed by item name, with whether the item sits in a food or drink
+  // What each customer ordered (above the price floor), summed by item name, with whether the item sits in a food or drink
   // category. Quantities only — the amount column is never read.
-  private async queryItems(organizationId: string, year: number, timezone: string): Promise<ItemRow[]> {
+  private async queryItems(organizationId: string, year: number, timezone: string, minUnitPrice: number): Promise<ItemRow[]> {
     const rows = await this.prisma.$queryRaw<
       { customer_id: string; name: string; quantity: number; is_food: boolean; is_drink: boolean }[]
     >`
@@ -195,6 +203,7 @@ export class WrappedService {
         AND o.closed_at >= ((make_timestamp(${year}::int, 1, 1, 0, 0, 0) AT TIME ZONE ${timezone}) AT TIME ZONE 'UTC')
         AND o.closed_at <  ((make_timestamp(${year + 1}::int, 1, 1, 0, 0, 0) AT TIME ZONE ${timezone}) AT TIME ZONE 'UTC')
         AND oi.quantity > 0
+        AND oi.unit_price >= ${minUnitPrice}
       GROUP BY o.customer_id, oi.item_name
     `;
     return rows.map((r) => ({
