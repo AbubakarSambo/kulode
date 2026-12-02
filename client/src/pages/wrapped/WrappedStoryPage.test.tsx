@@ -1,0 +1,145 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { publicWrappedApi, type PublicWrapped } from '@/api'
+import { WrappedStoryPage } from './WrappedStoryPage'
+
+vi.mock('@/api', () => ({ publicWrappedApi: { get: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+
+const data = (overrides: Partial<PublicWrapped> = {}): PublicWrapped => ({
+  restaurant: { name: 'The Courtyard', logo: null },
+  year: 2026,
+  firstName: 'Ada',
+  visits: 12,
+  firstVisit: '2026-01-09',
+  topWeekday: { name: 'Friday', visits: 7 },
+  timeSlot: 'dinner',
+  peakHour: 20,
+  topMeal: { name: 'Jollof Rice', quantity: 18 },
+  topDrink: { name: 'Chapman', quantity: 9 },
+  topItems: [
+    { name: 'Jollof Rice', quantity: 18 },
+    { name: 'Chapman', quantity: 9 },
+    { name: 'Suya', quantity: 4 },
+  ],
+  longestStreakWeeks: 4,
+  standing: { topPercent: 5 },
+  ...overrides,
+})
+
+function renderPage(token = 'tok') {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={[`/wrapped/${token}`]}>
+        <Routes>
+          <Route path="/wrapped/:token" element={<WrappedStoryPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+// Steps through every card with the arrow key, returning the text of each.
+async function readAllCards() {
+  const cards: string[] = []
+  const region = await screen.findByRole('region')
+  for (let i = 0; i < 20; i++) {
+    cards.push(region.querySelector('[aria-live]')!.textContent ?? '')
+    if (screen.queryByText('Share my year')) break
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+  }
+  return cards
+}
+
+describe('WrappedStoryPage', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    // Reduced motion: numbers appear at once instead of counting up
+    window.matchMedia = vi.fn().mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }) as never
+    vi.mocked(publicWrappedApi.get).mockResolvedValue(data())
+  })
+
+  it('opens on the intro for the diner at the restaurant', async () => {
+    renderPage()
+    expect(await screen.findByText('Your year at The Courtyard')).toBeInTheDocument()
+    expect(publicWrappedApi.get).toHaveBeenCalledWith('tok')
+  })
+
+  it('walks through every card in order', async () => {
+    renderPage()
+    const cards = await readAllCards()
+    const all = cards.join(' | ')
+    expect(all).toContain('12')
+    expect(all).toContain('times')
+    expect(all).toContain('Fridays')
+    expect(all).toContain('Dinner date')
+    expect(all).toContain('around 8pm')
+    expect(all).toContain('Jollof Rice')
+    expect(all).toContain('Chapman')
+    expect(all).toContain('Suya')
+    expect(all).toContain('4weeks')
+    expect(all).toContain('Top 5%')
+    expect(all).toContain('See you in 2027')
+  })
+
+  it('never shows money on any card', async () => {
+    renderPage()
+    const cards = await readAllCards()
+    for (const card of cards) expect(card).not.toMatch(/₦|naira|\bspent\b|\bspend\b|\bpaid\b|\btotal\b/i)
+  })
+
+  it('skips cards it has nothing for', async () => {
+    vi.mocked(publicWrappedApi.get).mockResolvedValue(data({ topDrink: null, standing: null, longestStreakWeeks: 1, topItems: [] }))
+    renderPage()
+    const all = (await readAllCards()).join(' | ')
+    expect(all).not.toContain('go-to drink')
+    expect(all).not.toContain('Among our regulars')
+    expect(all).not.toContain('Your streak')
+    expect(all).toContain('signature dish')
+  })
+
+  it('says it once about a single visit', async () => {
+    vi.mocked(publicWrappedApi.get).mockResolvedValue(data({ visits: 1 }))
+    renderPage()
+    expect((await readAllCards()).join(' | ')).toMatch(/1\s*time(?!s)/)
+  })
+
+  it('can go back a card', async () => {
+    renderPage()
+    await screen.findByText('Your year at The Courtyard')
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(screen.queryByText('Your year at The Courtyard')).not.toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'ArrowLeft' })
+    expect(screen.getByText('Your year at The Courtyard')).toBeInTheDocument()
+  })
+
+  it('shares the link from the last card', async () => {
+    const share = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'share', { value: share, configurable: true })
+    renderPage()
+    await readAllCards()
+    fireEvent.click(screen.getByText('Share my year'))
+    expect(share).toHaveBeenCalledWith(expect.objectContaining({ title: 'My 2026 at The Courtyard' }))
+  })
+
+  it('watch again goes back to the start', async () => {
+    renderPage()
+    await readAllCards()
+    fireEvent.click(screen.getByText('Watch again'))
+    expect(screen.getByText('Your year at The Courtyard')).toBeInTheDocument()
+  })
+
+  it('keeps the page out of search results', async () => {
+    renderPage()
+    await screen.findByText('Your year at The Courtyard')
+    expect(document.head.querySelector('meta[name="robots"]')?.getAttribute('content')).toContain('noindex')
+  })
+
+  it('shows a plain message when the link is off or wrong', async () => {
+    vi.mocked(publicWrappedApi.get).mockRejectedValue(new Error('404'))
+    renderPage('bad')
+    expect(await screen.findByText("This link isn't available")).toBeInTheDocument()
+  })
+})

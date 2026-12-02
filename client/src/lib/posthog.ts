@@ -4,7 +4,8 @@ import type { Organization, User } from '@/types'
 const key = import.meta.env.VITE_PUBLIC_POSTHOG_KEY
 const host = import.meta.env.VITE_PUBLIC_POSTHOG_HOST
 
-if (key) {
+// Not on a diner's private year-in-review link (/wrapped/<token>): the address is the key to the page.
+if (key && !window.location.pathname.startsWith('/wrapped/')) {
   posthog.init(key, {
     api_host: host,
     // 'history_change' also records a pageview on every in-app route change. With plain `true`
