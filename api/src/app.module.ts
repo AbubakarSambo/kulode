@@ -29,6 +29,7 @@ import { MenuModule } from './modules/menu';
 import { TablesModule } from './modules/tables';
 import { OrdersModule } from './modules/orders';
 import { GroupDashboardModule } from './modules/group-dashboard';
+import { WrappedModule } from './modules/wrapped';
 import { ShiftsModule } from './modules/shifts';
 import { CustomersModule } from './modules/customers';
 import { WalletModule } from './modules/wallet';
@@ -98,6 +99,7 @@ import {
     TablesModule,
     OrdersModule,
     GroupDashboardModule,
+    WrappedModule,
     ShiftsModule,
     WalletModule,
     GoogleSheetsModule,

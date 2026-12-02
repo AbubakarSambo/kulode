@@ -95,6 +95,8 @@ const PosAiChatPage = lazyPage(() => import('@/pages/pos/PosAiChatPage'), 'PosAi
 const PrintersPage = lazyPage(() => import('@/pages/settings/PrintersPage'), 'PrintersPage')
 const CollectionsPage = lazyPage(() => import('@/pages/settings/CollectionsPage'), 'CollectionsPage')
 const LoyaltyPage = lazyPage(() => import('@/pages/settings/LoyaltyPage'), 'LoyaltyPage')
+const WrappedSettingsPage = lazyPage(() => import('@/pages/settings/WrappedSettingsPage'), 'WrappedSettingsPage')
+const WrappedStoryPage = lazyPage(() => import('@/pages/wrapped/WrappedStoryPage'), 'WrappedStoryPage')
 const BusinessSetupsPage = lazyPage(() => import('@/pages/setups/BusinessSetupsPage'), 'BusinessSetupsPage')
 const AllBusinessesPage = lazyPage(() => import('@/pages/group/AllBusinessesPage'), 'AllBusinessesPage')
 const LoyaltyReportPage = lazyPage(() => import('@/pages/pos/LoyaltyReportPage'), 'LoyaltyReportPage')
@@ -144,6 +146,10 @@ function AppVersionManager() {
     setLastSeenVersion(localVersion)
   }
 
+  // A diner opening their year-in-review link isn't a Tarione user: no release notes or reload
+  // banner over their story.
+  if (window.location.pathname.startsWith('/wrapped/')) return null
+
   return (
     <>
       <ReloadBanner isVisible={isUpdateAvailable} latestVersion={serverVersion} />
@@ -183,6 +189,7 @@ function App() {
           <Route path="/auth/google/callback" element={<GoogleCallbackPage />} />
           <Route path="/payment/callback" element={<PaymentCallbackPage />} />
           <Route path="/i/:token" element={<PublicInvoicePage />} />
+          <Route path="/wrapped/:token" element={<WrappedStoryPage />} />
           <Route path="/p/:slug" element={<ShortLinkRedirectPage />} />
           <Route path="/debug-sentry" element={<DebugSentryPage />} />
 
@@ -344,6 +351,7 @@ function App() {
                 <Route path="/settings/printers" element={<PrintersPage />} />
                 <Route path="/settings/moniepoint" element={<MoniepointPage />} />
                 <Route path="/settings/loyalty" element={<LoyaltyPage />} />
+                <Route path="/settings/year-in-review" element={<WrappedSettingsPage />} />
               </Route>
               <Route path="/settings/changelog" element={<ChangelogPage />} />
             </Route>

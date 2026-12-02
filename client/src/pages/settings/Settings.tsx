@@ -1,7 +1,7 @@
 import { Header } from '@/components/layout'
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui'
 import { Link } from 'react-router-dom'
-import { Building, CreditCard, Tags, Sparkles, UserCog, Printer, Radio, Gift, BellRing } from 'lucide-react'
+import { Building, CreditCard, Tags, Sparkles, UserCog, Printer, Radio, Gift, BellRing, PartyPopper } from 'lucide-react'
 import { useSubscription } from '@/hooks/useSubscription'
 import { useOverscrollBounce, useOrgModules } from '@/hooks'
 
@@ -70,6 +70,12 @@ export function SettingsPage() {
             description: 'Reward repeat customers with free menu items',
             icon: Gift,
             href: '/settings/loyalty',
+          },
+          {
+            title: 'Year in review',
+            description: 'Give each regular a shareable look back at their year',
+            icon: PartyPopper,
+            href: '/settings/year-in-review',
           },
         ]
       : []),
