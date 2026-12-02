@@ -3,9 +3,10 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { publicWrappedApi, type PublicWrapped } from '@/api'
+import { useAuthStore } from '@/stores/auth'
 import { WrappedStoryPage } from './WrappedStoryPage'
 
-vi.mock('@/api', () => ({ publicWrappedApi: { get: vi.fn() } }))
+vi.mock('@/api', () => ({ publicWrappedApi: { get: vi.fn(), event: vi.fn() } }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 const data = (overrides: Partial<PublicWrapped> = {}): PublicWrapped => ({
@@ -59,6 +60,8 @@ describe('WrappedStoryPage', () => {
     // Reduced motion: numbers appear at once instead of counting up
     window.matchMedia = vi.fn().mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }) as never
     vi.mocked(publicWrappedApi.get).mockResolvedValue(data())
+    vi.mocked(publicWrappedApi.event).mockResolvedValue(undefined)
+    useAuthStore.setState({ isAuthenticated: false })
   })
 
   it('opens on the intro for the diner at the restaurant', async () => {
@@ -143,6 +146,67 @@ describe('WrappedStoryPage', () => {
     fireEvent.pointerDown(link)
     fireEvent.pointerUp(link)
     expect(screen.getByText('Share my year')).toBeInTheDocument()
+  })
+
+  describe('usage signals', () => {
+    const calls = () => vi.mocked(publicWrappedApi.event).mock.calls.map(([, type, card]) => (card === undefined ? type : `${type}:${card}`))
+
+    it('says nothing on the first card, so a link preview is not counted as a view', async () => {
+      renderPage()
+      await screen.findByText('Your year at The Courtyard')
+      expect(publicWrappedApi.event).not.toHaveBeenCalled()
+    })
+
+    it('reports each new furthest card once, with the link token and nothing else', async () => {
+      renderPage('tok')
+      await screen.findByText('Your year at The Courtyard')
+      fireEvent.keyDown(window, { key: 'ArrowRight' })
+      fireEvent.keyDown(window, { key: 'ArrowRight' })
+      fireEvent.keyDown(window, { key: 'ArrowLeft' })
+      fireEvent.keyDown(window, { key: 'ArrowRight' }) // back to card 3: not a new furthest
+      expect(calls()).toEqual(['card:1', 'card:2'])
+      expect(vi.mocked(publicWrappedApi.event).mock.calls.every(([t]) => t === 'tok')).toBe(true)
+    })
+
+    it('reports finishing once, on the last card', async () => {
+      renderPage()
+      await readAllCards()
+      expect(calls().filter((c) => c === 'finish')).toHaveLength(1)
+      expect(calls()[calls().length - 1]).toBe('finish')
+    })
+
+    it('reports share, replay and the TariOne tap', async () => {
+      Object.defineProperty(navigator, 'share', { value: vi.fn().mockResolvedValue(undefined), configurable: true })
+      renderPage()
+      await readAllCards()
+      fireEvent.click(screen.getByText('Share my year'))
+      fireEvent.click(screen.getByText('Powered by TariOne'))
+      fireEvent.click(screen.getByText('Watch again'))
+      expect(calls()).toEqual(expect.arrayContaining(['share', 'brand', 'replay']))
+    })
+
+    it('does not count a signed-in person (the owner previewing)', async () => {
+      useAuthStore.setState({ isAuthenticated: true })
+      renderPage()
+      await readAllCards()
+      expect(publicWrappedApi.event).not.toHaveBeenCalled()
+    })
+
+    it('never breaks the story if the signal fails', async () => {
+      vi.mocked(publicWrappedApi.event).mockRejectedValue(new Error('offline'))
+      renderPage()
+      const cards = await readAllCards()
+      expect(cards.join(' ')).toContain('See you in 2027')
+    })
+
+    it('sends no name or amount, only a type and a card number', async () => {
+      renderPage()
+      await readAllCards()
+      for (const args of vi.mocked(publicWrappedApi.event).mock.calls) {
+        expect(args).toHaveLength(3)
+        expect(JSON.stringify(args)).not.toMatch(/Ada|Courtyard|₦|spent/i)
+      }
+    })
   })
 
   it('watch again goes back to the start', async () => {
