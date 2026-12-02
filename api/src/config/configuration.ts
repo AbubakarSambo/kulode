@@ -113,6 +113,11 @@ export const whatsappConfig = registerAs("whatsapp", () => ({
     process.env.WHATSAPP_LOYALTY_WELCOME_TEMPLATE_NAME || "loyalty_welcome_v1",
   loyaltyRewardTemplateName:
     process.env.WHATSAPP_LOYALTY_REWARD_TEMPLATE_NAME || "loyalty_reward_earned_v1",
+  // "Year in review" link messages to diners. Off until the template is approved by Meta; while off,
+  // nothing is sent (the owner is told sending is not switched on).
+  wrappedMessagesEnabled: process.env.WHATSAPP_WRAPPED_ENABLED === "true",
+  wrappedTemplateName:
+    process.env.WHATSAPP_WRAPPED_TEMPLATE_NAME || "year_in_review_v1",
   webhookVerifyToken: process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN || "",
   // Meta app secret: signs every webhook POST (X-Hub-Signature-256). Required before replies are acted on.
   appSecret: process.env.WHATSAPP_APP_SECRET || "",

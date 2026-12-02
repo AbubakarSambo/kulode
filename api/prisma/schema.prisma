@@ -1684,6 +1684,13 @@ model PaymentType {
   @@map("payment_types")
 }
 
+enum WrappedSendStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
 // One diner's "year in review" at one restaurant, served at a public, unguessable link
 // (/wrapped/<token>). `data` is a frozen snapshot of counts, days and item names; it must never
 // hold a money amount (see wrapped.compute.ts). The token survives regeneration so links already
@@ -1698,6 +1705,16 @@ model CustomerWrapped {
   generatedAt    DateTime  @default(now()) @map("generated_at")
   revokedAt      DateTime? @map("revoked_at")
 
+  // Sending the link on WhatsApp. null = never queued. A message only leaves when the restaurant
+  // pressed Send (to everyone, or to this diner) and the diner agreed to be messaged.
+  sendStatus        WrappedSendStatus? @map("send_status")
+  sendAttempts      Int                @default(0) @map("send_attempts")
+  queuedAt          DateTime?          @map("queued_at")
+  nextAttemptAt     DateTime?          @map("next_attempt_at")
+  sentAt            DateTime?          @map("sent_at")
+  sendError         String?            @map("send_error")
+  providerMessageId String?            @map("provider_message_id")
+
   createdAt DateTime @default(now()) @map("created_at")
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -1705,6 +1722,7 @@ model CustomerWrapped {
 
   @@unique([organizationId, customerId, year])
   @@index([organizationId, year])
+  @@index([sendStatus, nextAttemptAt])
   @@map("customer_wrapped")
 }
 
