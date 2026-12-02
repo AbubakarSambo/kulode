@@ -146,6 +146,25 @@ describe('WrappedSendService', () => {
       expect(whatsapp.sendCustomerTemplate).toHaveBeenCalledTimes(1);
     });
 
+    it('accepts any number from a comma-separated owner WhatsApp list', async () => {
+      const { service, whatsapp } = setup({ org: { ownerWhatsappPhone: '08031298465, 07012948305' } });
+      await service.sendTest('org-1', 'user-1', 'a', '07012948305', 2026); // the second number in the list
+      await service.sendTest('org-1', 'user-1', 'a', '0803 129 8465', 2026); // the first, typed with spaces
+      expect(whatsapp.sendCustomerTemplate).toHaveBeenCalledTimes(2);
+    });
+
+    it('still refuses a number that is not in the list', async () => {
+      const { service, whatsapp } = setup({ org: { ownerWhatsappPhone: '08031298465, 07012948305' } });
+      await expect(service.sendTest('org-1', 'user-1', 'a', '08055538172', 2026)).rejects.toBeInstanceOf(ForbiddenException);
+      expect(whatsapp.sendCustomerTemplate).not.toHaveBeenCalled();
+    });
+
+    it('copes with semicolons, line breaks and stray blanks in the list', async () => {
+      const { service, whatsapp } = setup({ org: { ownerWhatsappPhone: ' 08031298465 ;\n07012948305,, ' } });
+      await service.sendTest('org-1', 'user-1', 'a', '07012948305', 2026);
+      expect(whatsapp.sendCustomerTemplate).toHaveBeenCalledTimes(1);
+    });
+
     it('refuses a real restaurant sending a test to a stranger', async () => {
       const { service, whatsapp } = setup({ userPhone: '08031298465' });
       await expect(service.sendTest('org-1', 'user-1', 'a', '08055538172', 2026)).rejects.toBeInstanceOf(ForbiddenException);

@@ -154,7 +154,10 @@ export class WrappedSendService {
 
     if (!org.isTestAccount) {
       const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { phone: true } });
-      const own = [user?.phone, org.ownerWhatsappPhone]
+      // The owner WhatsApp setting can list several numbers separated by commas (the end-of-day
+      // summary goes to each), so every one of them counts, not the text as a whole.
+      const ownerNumbers = (org.ownerWhatsappPhone ?? '').split(/[,;\n]/).map((p) => p.trim()).filter(Boolean);
+      const own = [user?.phone, ...ownerNumbers]
         .map((p) => (p ? normalisePhone(p, org.phoneCountry) : null))
         .filter((p): p is Extract<typeof p, { ok: true }> => !!p && p.ok)
         .map((p) => p.e164);
