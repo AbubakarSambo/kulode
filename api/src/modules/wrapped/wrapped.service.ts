@@ -100,7 +100,7 @@ export class WrappedService {
     assertYear(year);
     const rows = await this.prisma.customerWrapped.findMany({
       where: { organizationId, year },
-      include: { customer: { select: { name: true, phone: true } } },
+      include: { customer: { select: { name: true, phone: true, messageConsentAt: true } } },
     });
     return rows
       .map((r) => ({
@@ -110,6 +110,10 @@ export class WrappedService {
         visits: (r.data as unknown as WrappedData).visits,
         token: r.token,
         revoked: r.revokedAt !== null,
+        hasConsent: r.customer.messageConsentAt !== null,
+        sendStatus: r.sendStatus,
+        sentAt: r.sentAt,
+        sendError: r.sendError,
       }))
       .sort((a, b) => b.visits - a.visits || a.name.localeCompare(b.name));
   }
