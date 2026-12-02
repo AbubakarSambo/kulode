@@ -5,6 +5,7 @@ import { IsBoolean, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } 
 import { Type } from 'class-transformer';
 import { Can, CurrentUser, CurrentUserData } from '../../common';
 import { WrappedSendService } from './wrapped.send.service';
+import { WrappedAnalyticsService } from './wrapped.analytics.service';
 import { WrappedService } from './wrapped.service';
 
 class YearQueryDto {
@@ -43,6 +44,7 @@ export class WrappedController {
   constructor(
     private readonly wrapped: WrappedService,
     private readonly send: WrappedSendService,
+    private readonly analytics: WrappedAnalyticsService,
   ) {}
 
   @Get('settings')
@@ -121,5 +123,12 @@ export class WrappedController {
     @Body() dto: SendTestDto,
   ) {
     return this.send.sendTest(user.organizationId, user.id, customerId, dto.phone, dto.year);
+  }
+
+  @Get('analytics')
+  @ApiOperation({ summary: 'How the restaurant\'s regulars are using their review: opened, finished, shared, where they leave' })
+  @Can('LOYALTY_CONFIGURE')
+  funnel(@CurrentUser('organizationId') organizationId: string, @Query() query: YearQueryDto) {
+    return this.analytics.funnel(organizationId, query.year);
   }
 }

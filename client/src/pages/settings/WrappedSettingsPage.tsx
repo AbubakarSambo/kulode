@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { Header } from '@/components/layout'
 import { Button, Card, CardContent, ConfirmDialog, Input, Label, Select } from '@/components/ui'
 import { wrappedApi } from '@/api'
-import type { WrappedLink, WrappedSendPreview } from '@/api'
+import type { WrappedFunnel, WrappedLink, WrappedSendPreview } from '@/api'
 
 const apiMessage = (error: unknown, fallback: string) =>
   (error as { response?: { data?: { message?: string } } })?.response?.data?.message || fallback
@@ -25,6 +25,46 @@ function sendLine(link: WrappedLink): string | null {
   if (!link.phone) return 'No phone number'
   if (!link.hasConsent) return "Hasn't agreed to messages"
   return null
+}
+
+const percent = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : null)
+
+function Stat({ value, label, note }: { value: number; label: string; note?: string | null }) {
+  return (
+    <div>
+      <p className="text-2xl font-semibold tabular-nums">{value}</p>
+      <p className="text-sm text-muted-foreground">{label}</p>
+      {note && <p className="text-xs text-muted-foreground">{note}</p>}
+    </div>
+  )
+}
+
+// What happened after the links went out. "Opened" means they got past the first card, so a link
+// preview that WhatsApp fetches by itself is not counted as someone watching.
+export function FunnelCard({ funnel }: { funnel: WrappedFunnel }) {
+  const base = funnel.sent > 0 ? funnel.sent : funnel.links
+  const baseLabel = funnel.sent > 0 ? 'of those sent' : 'of all links'
+  const openedNote = percent(funnel.opened, base)
+  return (
+    <Card>
+      <CardContent className="space-y-4 p-4">
+        <p className="font-medium">How it's going</p>
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
+          <Stat value={funnel.sent} label="Sent on WhatsApp" />
+          <Stat value={funnel.opened} label="Opened" note={openedNote ? `${openedNote} ${baseLabel}` : null} />
+          <Stat value={funnel.finished} label="Watched to the end" note={percent(funnel.finished, funnel.opened) ? `${percent(funnel.finished, funnel.opened)} of those who opened` : null} />
+          <Stat value={funnel.shared} label="Shared it" />
+          <Stat value={funnel.brandClicked} label="Tapped Powered by TariOne" />
+        </div>
+        {funnel.leftAt.length > 0 && (
+          <p className="text-sm text-muted-foreground">
+            Where people stopped watching:{' '}
+            {funnel.leftAt.map((l) => `card ${l.card} (${l.diners} ${l.diners === 1 ? 'person' : 'people'})`).join(', ')}.
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  )
 }
 
 function SendCard({ preview, onSendAll, sending }: { preview: WrappedSendPreview; onSendAll: () => void; sending: boolean }) {
@@ -114,6 +154,7 @@ export function WrappedSettingsPage() {
   const hasLinks = (settings.data?.links ?? 0) > 0
   const links = useQuery({ queryKey: ['wrapped-links'], queryFn: wrappedApi.getLinks, enabled })
   const preview = useQuery({ queryKey: ['wrapped-send-preview'], queryFn: wrappedApi.getSendPreview, enabled: enabled && hasLinks })
+  const funnel = useQuery({ queryKey: ['wrapped-funnel'], queryFn: wrappedApi.getAnalytics, enabled: enabled && hasLinks })
 
   // The queue is worked through in the background, so keep the list fresh while anyone is waiting.
   const queued = (links.data ?? []).some((l) => l.sendStatus === 'PENDING')
@@ -130,6 +171,7 @@ export function WrappedSettingsPage() {
     queryClient.invalidateQueries({ queryKey: ['wrapped-settings'] })
     queryClient.invalidateQueries({ queryKey: ['wrapped-links'] })
     queryClient.invalidateQueries({ queryKey: ['wrapped-send-preview'] })
+    queryClient.invalidateQueries({ queryKey: ['wrapped-funnel'] })
   }
 
   const toggle = useMutation({
@@ -248,6 +290,8 @@ export function WrappedSettingsPage() {
               </CardContent>
             </Card>
 
+            {s.enabled && funnel.data && funnel.data.links > 0 && <FunnelCard funnel={funnel.data} />}
+
             {s.enabled && preview.data && <SendCard preview={preview.data} onSendAll={() => setConfirmSendAll(true)} sending={sendAll.isPending} />}
 
             {s.enabled && preview.data && links.data && links.data.some((l) => !l.revoked) && (
@@ -265,6 +309,7 @@ export function WrappedSettingsPage() {
                   <ul className="divide-y divide-border">
                     {links.data.map((link) => {
                       const line = sendLine(link)
+                      const usage = [link.openedAt && 'opened', link.finished && 'finished', link.shared && 'shared'].filter(Boolean).join(', ')
                       return (
                         <li key={link.customerId} className="flex flex-wrap items-center gap-3 p-4">
                           <div className="min-w-0 flex-1">
@@ -273,6 +318,7 @@ export function WrappedSettingsPage() {
                               {link.visits} visits{link.phone ? ` · ${link.phone}` : ''}
                               {link.revoked ? ' · link off' : ''}
                               {line ? ` · ${line}` : ''}
+                              {usage ? ` · ${usage}` : ''}
                             </p>
                           </div>
                           {canSendOne(link) && (

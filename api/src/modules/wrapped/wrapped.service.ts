@@ -122,6 +122,9 @@ export class WrappedService {
         sendStatus: r.sendStatus,
         sentAt: r.sentAt,
         sendError: r.sendError,
+        openedAt: r.firstOpenedAt,
+        finished: r.finishedAt !== null,
+        shared: r.sharedAt !== null,
       }))
       .sort((a, b) => b.visits - a.visits || a.name.localeCompare(b.name));
   }

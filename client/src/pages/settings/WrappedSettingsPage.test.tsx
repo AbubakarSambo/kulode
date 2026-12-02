@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { wrappedApi, type WrappedLink, type WrappedSendPreview, type WrappedSettings } from '@/api'
+import { wrappedApi, type WrappedFunnel, type WrappedLink, type WrappedSendPreview, type WrappedSettings } from '@/api'
 import { WrappedSettingsPage } from './WrappedSettingsPage'
 
 vi.mock('@/api', () => ({
@@ -16,6 +16,7 @@ vi.mock('@/api', () => ({
     sendAll: vi.fn(),
     sendOne: vi.fn(),
     sendTest: vi.fn(),
+    getAnalytics: vi.fn(),
   },
 }))
 vi.mock('@/components/layout', () => ({ Header: ({ title }: { title: string }) => <h1>{title}</h1> }))
@@ -24,10 +25,14 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 const settings = (o: Partial<WrappedSettings> = {}): WrappedSettings => ({ enabled: false, available: true, year: 2026, links: 0, lastGeneratedAt: null, ...o })
 const link = (o: Partial<WrappedLink> = {}): WrappedLink => ({
   customerId: 'c1', name: 'Ada Obi', phone: '0803', visits: 12, token: 't1', revoked: false,
-  hasConsent: true, sendStatus: null, sentAt: null, sendError: null, ...o,
+  hasConsent: true, sendStatus: null, sentAt: null, sendError: null, openedAt: null, finished: false, shared: false, ...o,
 })
 const preview = (o: Partial<WrappedSendPreview> = {}): WrappedSendPreview => ({
   year: 2026, sendingEnabled: true, testAccount: false, ready: 0, queued: 0, alreadySent: 0, noPhone: 0, noConsent: 0, revoked: 0, ...o,
+})
+
+const funnel = (o: Partial<WrappedFunnel> = {}): WrappedFunnel => ({
+  links: 10, sent: 8, opened: 4, openedOfSent: 4, finished: 2, shared: 1, replayed: 0, brandClicked: 1, brandClicks: 1, leftAt: [], ...o,
 })
 
 function renderPage() {
@@ -50,6 +55,7 @@ describe('WrappedSettingsPage', () => {
     vi.mocked(wrappedApi.getSettings).mockResolvedValue(settings())
     vi.mocked(wrappedApi.getLinks).mockResolvedValue([])
     vi.mocked(wrappedApi.getSendPreview).mockResolvedValue(preview())
+    vi.mocked(wrappedApi.getAnalytics).mockResolvedValue({ year: 2026, ...funnel() })
   })
 
   it('starts off, with no build button until the owner opts in', async () => {
@@ -101,6 +107,38 @@ describe('WrappedSettingsPage', () => {
     renderPage()
     expect(await screen.findByText(/is for restaurants/)).toBeInTheDocument()
     expect(screen.queryByLabelText(/Let my regulars/)).not.toBeInTheDocument()
+  })
+
+  describe('how it is going', () => {
+    it('shows what happened after the links went out', async () => {
+      withLinks([link()])
+      vi.mocked(wrappedApi.getAnalytics).mockResolvedValue({ year: 2026, ...funnel({ leftAt: [{ card: 3, diners: 2 }, { card: 6, diners: 1 }] }) })
+      renderPage()
+      expect(await screen.findByText("How it's going")).toBeInTheDocument()
+      expect(screen.getByText('50% of those sent')).toBeInTheDocument() // 4 opened of 8 sent
+      expect(screen.getByText('50% of those who opened')).toBeInTheDocument() // 2 finished of 4 opened
+      expect(screen.getByText(/card 3 \(2 people\), card 6 \(1 person\)/)).toBeInTheDocument()
+    })
+
+    it('falls back to all links before anything is sent', async () => {
+      withLinks([link()])
+      vi.mocked(wrappedApi.getAnalytics).mockResolvedValue({ year: 2026, ...funnel({ sent: 0, opened: 3, links: 6, finished: 0 }) })
+      renderPage()
+      expect(await screen.findByText('50% of all links')).toBeInTheDocument()
+    })
+
+    it('is hidden until there are links', async () => {
+      vi.mocked(wrappedApi.getSettings).mockResolvedValue(settings({ enabled: true, links: 0 }))
+      renderPage()
+      await screen.findByLabelText(/Let my regulars see their year/)
+      expect(screen.queryByText("How it's going")).not.toBeInTheDocument()
+    })
+
+    it('marks each diner who opened, finished or shared', async () => {
+      withLinks([link({ openedAt: '2026-12-02T10:00:00Z', finished: true, shared: true }), link({ customerId: 'c2', name: 'Ben Eze', token: 't2' })])
+      renderPage()
+      expect(await screen.findByText(/opened, finished, shared/)).toBeInTheDocument()
+    })
   })
 
   describe('sending on WhatsApp', () => {
