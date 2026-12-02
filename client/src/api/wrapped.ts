@@ -47,7 +47,35 @@ export interface WrappedLink {
   sendStatus: 'PENDING' | 'SENT' | 'FAILED' | 'SKIPPED' | null
   sentAt: string | null
   sendError: string | null
+  /** When they reached the second card; null if they never opened it. */
+  openedAt: string | null
+  finished: boolean
+  shared: boolean
 }
+
+// How regulars use their review. Counts only, never a person or an amount.
+export interface WrappedFunnel {
+  links: number
+  sent: number
+  opened: number
+  openedOfSent: number
+  finished: number
+  shared: number
+  replayed: number
+  brandClicked: number
+  brandClicks: number
+  /** People who opened it but left before the end, by the card they were on (1 = first). */
+  leftAt: { card: number; diners: number }[]
+}
+
+export interface WrappedPlatformSummary {
+  year: number
+  restaurantsEnabled: number
+  totals: WrappedFunnel
+  restaurants: ({ organizationId: string; name: string; isTestAccount: boolean } & WrappedFunnel)[]
+}
+
+export type WrappedEventType = 'card' | 'finish' | 'share' | 'replay' | 'brand'
 
 // What "Send to all" would do right now.
 export interface WrappedSendPreview {
@@ -97,13 +125,29 @@ export const wrappedApi = {
     const response = await apiClient.post<ApiResponse<{ customerId: string; sentTo: 'you' }>>(`/wrapped/customers/${customerId}/send-test`, { phone })
     return response.data.data
   },
+  getAnalytics: async (): Promise<WrappedFunnel & { year: number }> => {
+    const response = await apiClient.get<ApiResponse<WrappedFunnel & { year: number }>>('/wrapped/analytics')
+    return response.data.data
+  },
   setRevoked: async (customerId: string, revoked: boolean) => {
     const response = await apiClient.post<ApiResponse<{ customerId: string; revoked: boolean }>>(`/wrapped/customers/${customerId}/revoke`, { revoked })
     return response.data.data
   },
 }
 
+export const platformWrappedApi = {
+  getSummary: async (): Promise<WrappedPlatformSummary> => {
+    const response = await apiClient.get<ApiResponse<WrappedPlatformSummary>>('/platform/wrapped/summary')
+    return response.data.data
+  },
+}
+
 export const publicWrappedApi = {
+  // One signal from the page as the diner watches. Fire and forget: it carries the link token and a
+  // card number, nothing else.
+  event: async (token: string, type: WrappedEventType, card?: number): Promise<void> => {
+    await apiClient.post(`/public/wrapped/${encodeURIComponent(token)}/event`, card === undefined ? { type } : { type, card })
+  },
   get: async (token: string): Promise<PublicWrapped> => {
     const response = await apiClient.get<ApiResponse<PublicWrapped>>(`/public/wrapped/${encodeURIComponent(token)}`)
     return response.data.data

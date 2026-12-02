@@ -4,7 +4,8 @@ import { useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { publicWrappedApi } from '@/api'
-import type { PublicWrapped, WrappedTimeSlot } from '@/api'
+import { useAuthStore } from '@/stores/auth'
+import type { PublicWrapped, WrappedEventType, WrappedTimeSlot } from '@/api'
 
 // A diner's year in review: full-screen cards that advance on their own, tap to move, hold to pause.
 // There is no money on any card, by design; the page is only ever given counts, days and dish names.
@@ -86,7 +87,13 @@ interface Slide {
   content: ReactNode
 }
 
-function buildSlides(d: PublicWrapped, onShare: () => void, onReplay: () => void): Slide[] {
+interface SlideActions {
+  onShare: () => void
+  onReplay: () => void
+  onBrandClick: () => void
+}
+
+function buildSlides(d: PublicWrapped, { onShare, onReplay, onBrandClick }: SlideActions): Slide[] {
   const slides: Slide[] = []
   const restaurant = d.restaurant.name
 
@@ -247,6 +254,7 @@ function buildSlides(d: PublicWrapped, onShare: () => void, onReplay: () => void
           target="_blank"
           rel="noopener noreferrer"
           referrerPolicy="no-referrer"
+          onClick={onBrandClick}
           className="wr-rise mt-8 self-center text-sm font-medium text-white/70 underline-offset-4 hover:text-white hover:underline"
           style={delay(1300)}
         >
@@ -259,12 +267,26 @@ function buildSlides(d: PublicWrapped, onShare: () => void, onReplay: () => void
   return slides
 }
 
-function Story({ data }: { data: PublicWrapped }) {
+function Story({ data, token }: { data: PublicWrapped; token: string }) {
   const [index, setIndex] = useState(0)
   const [paused, setPaused] = useState(false)
   const pressedAt = useRef(0)
+  const furthestSent = useRef(0)
+  const finishSent = useRef(false)
+  // A signed-in person (the owner previewing a diner's link) is not a diner: don't count them.
+  const isSignedIn = useAuthStore((s) => s.isAuthenticated)
+
+  // Counts only: which card, finished, shared. Fire and forget, so it can never slow or break the story.
+  const signal = useCallback(
+    (type: WrappedEventType, card?: number) => {
+      if (isSignedIn) return
+      publicWrappedApi.event(token, type, card).catch(() => undefined)
+    },
+    [token, isSignedIn],
+  )
 
   const onShare = useCallback(async () => {
+    signal('share')
     const url = window.location.href
     const text = `My ${data.year} at ${data.restaurant.name}`
     try {
@@ -277,12 +299,32 @@ function Story({ data }: { data: PublicWrapped }) {
     } catch {
       // Closing the share sheet is not an error.
     }
-  }, [data])
+  }, [data, signal])
 
-  const slides = buildSlides(data, onShare, () => setIndex(0))
+  const slides = buildSlides(data, {
+    onShare,
+    onReplay: () => {
+      signal('replay')
+      setIndex(0)
+    },
+    onBrandClick: () => signal('brand'),
+  })
   const last = slides.length - 1
   const next = useCallback(() => setIndex((i) => Math.min(i + 1, last)), [last])
   const previous = useCallback(() => setIndex((i) => Math.max(i - 1, 0)), [])
+
+  // Each new furthest card is reported once. The first card is not: a link preview fetched on its own
+  // would count as a view, so "opened" starts at the second card.
+  useEffect(() => {
+    if (index >= 1 && index > furthestSent.current) {
+      furthestSent.current = index
+      signal('card', index)
+    }
+    if (index === last && !finishSent.current) {
+      finishSent.current = true
+      signal('finish')
+    }
+  }, [index, last, signal])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -403,5 +445,5 @@ export function WrappedStoryPage() {
     )
   }
 
-  return <Story data={data} />
+  return <Story data={data} token={token ?? ''} />
 }

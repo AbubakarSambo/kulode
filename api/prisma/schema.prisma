@@ -1715,6 +1715,20 @@ model CustomerWrapped {
   sendError         String?            @map("send_error")
   providerMessageId String?            @map("provider_message_id")
 
+  // How the diner used the page: counts and times only, set by the page's own signals (see
+  // WrappedAnalyticsService). "Opened" means they reached the second card, so a link preview that
+  // WhatsApp or a browser fetches on its own is not counted.
+  firstOpenedAt   DateTime? @map("first_opened_at")
+  lastOpenedAt    DateTime? @map("last_opened_at")
+  openCount       Int       @default(0) @map("open_count")
+  furthestCard    Int       @default(0) @map("furthest_card") // 0-based index of the furthest card reached
+  finishedAt      DateTime? @map("finished_at")
+  sharedAt        DateTime? @map("shared_at")
+  shareCount      Int       @default(0) @map("share_count")
+  replayCount     Int       @default(0) @map("replay_count")
+  brandClickedAt  DateTime? @map("brand_clicked_at")
+  brandClickCount Int       @default(0) @map("brand_click_count")
+
   createdAt DateTime @default(now()) @map("created_at")
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)

@@ -32,6 +32,7 @@ import { getPostAuthRoute } from '@/lib/authRouting'
 import { formatCurrency } from '@/lib/utils'
 import { GoLivePanel } from './GoLivePanel'
 import { PlatformManagersPanel } from './PlatformManagersPanel'
+import { WrappedAnalyticsPanel } from './WrappedAnalyticsPanel'
 import { DailyOrdersPanel } from './DailyOrdersPanel'
 import { PrinterDiagnosticsModal } from './PrinterDiagnosticsModal'
 import { toast } from 'sonner'
@@ -208,7 +209,7 @@ export function AdminDashboardPage() {
   const user = useAuthStore((state) => state.user)
   const startImpersonation = useStartImpersonation()
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'pos' | 'organizations' | 'revenue' | 'vendorPayouts' | 'userAccess' | 'managers'>('overview')
+  const [activeTab, setActiveTab] = useState<'overview' | 'pos' | 'organizations' | 'revenue' | 'vendorPayouts' | 'userAccess' | 'managers' | 'wrapped'>('overview')
   const [periodFilter, setPeriodFilter] = useState<'current_month' | 'last_30_days' | 'last_90_days' | 'ytd'>('current_month')
 
   const getComparisonLabel = (filter: typeof periodFilter) => {
@@ -361,7 +362,7 @@ export function AdminDashboardPage() {
 
   if (!user?.isPlatformAdmin) return null
 
-  const handleTabChange = (tab: 'overview' | 'pos' | 'organizations' | 'revenue' | 'vendorPayouts' | 'userAccess' | 'managers') => {
+  const handleTabChange = (tab: 'overview' | 'pos' | 'organizations' | 'revenue' | 'vendorPayouts' | 'userAccess' | 'managers' | 'wrapped') => {
     setActiveTab(tab)
   }
 
@@ -394,7 +395,7 @@ export function AdminDashboardPage() {
       {/* Tabs Navigation */}
       <div className="px-6 border-b border-slate-200/50 bg-white">
         <div className="flex gap-6">
-          {(['overview', 'pos', 'organizations', 'revenue', 'vendorPayouts', 'userAccess', 'managers'] as const).map((tab) => (
+          {(['overview', 'pos', 'organizations', 'revenue', 'vendorPayouts', 'userAccess', 'managers', 'wrapped'] as const).map((tab) => (
             <button
               key={tab}
               onClick={() => handleTabChange(tab)}
@@ -411,6 +412,7 @@ export function AdminDashboardPage() {
               {tab === 'vendorPayouts' && 'Vendor Payouts'}
               {tab === 'userAccess' && 'Multi-Org Access'}
               {tab === 'managers' && 'Managers'}
+              {tab === 'wrapped' && 'Year in review'}
               {activeTab === tab && (
                 <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#0037b0] rounded-full" />
               )}
@@ -1737,6 +1739,7 @@ export function AdminDashboardPage() {
         {/* USER ACCESS TAB */}
         {activeTab === 'userAccess' && <UserOrgAccessPanel />}
         {activeTab === 'managers' && <PlatformManagersPanel />}
+        {activeTab === 'wrapped' && <WrappedAnalyticsPanel />}
       </div>
 
       {/* Edit Organization Modal */}
