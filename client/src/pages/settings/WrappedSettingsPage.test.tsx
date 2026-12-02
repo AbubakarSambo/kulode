@@ -64,6 +64,11 @@ describe('WrappedSettingsPage', () => {
     expect(await screen.findByText(/never shows what anyone spent/)).toBeInTheDocument()
   })
 
+  it('tells the owner which items are left out', async () => {
+    renderPage()
+    expect(await screen.findByText(/items priced under ₦1,500 \(takeout packs, cups, water, small add-ons\) are left out/)).toBeInTheDocument()
+  })
+
   it('switches on', async () => {
     vi.mocked(wrappedApi.setEnabled).mockResolvedValue(settings({ enabled: true }))
     renderPage()

@@ -124,6 +124,27 @@ describe('WrappedStoryPage', () => {
     expect(share).toHaveBeenCalledWith(expect.objectContaining({ title: 'My 2026 at The Courtyard' }))
   })
 
+  it('credits TariOne on the last card only, with a link that keeps the diner\'s address private', async () => {
+    renderPage()
+    await screen.findByText('Your year at The Courtyard')
+    expect(screen.queryByText('Powered by TariOne')).not.toBeInTheDocument()
+    await readAllCards()
+    const link = screen.getByText('Powered by TariOne')
+    expect(link).toHaveAttribute('href', 'https://tarione.com')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link.getAttribute('rel')).toContain('noreferrer')
+    expect(link).toHaveAttribute('referrerpolicy', 'no-referrer')
+  })
+
+  it('tapping the TariOne link does not move the story', async () => {
+    renderPage()
+    await readAllCards()
+    const link = screen.getByText('Powered by TariOne')
+    fireEvent.pointerDown(link)
+    fireEvent.pointerUp(link)
+    expect(screen.getByText('Share my year')).toBeInTheDocument()
+  })
+
   it('watch again goes back to the start', async () => {
     renderPage()
     await readAllCards()

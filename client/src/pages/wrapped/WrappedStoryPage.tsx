@@ -241,6 +241,17 @@ function buildSlides(d: PublicWrapped, onShare: () => void, onReplay: () => void
             Watch again
           </button>
         </div>
+        {/* No referrer: this page's address is the diner's private key, so it is never passed on. */}
+        <a
+          href="https://tarione.com"
+          target="_blank"
+          rel="noopener noreferrer"
+          referrerPolicy="no-referrer"
+          className="wr-rise mt-8 self-center text-sm font-medium text-white/70 underline-offset-4 hover:text-white hover:underline"
+          style={delay(1300)}
+        >
+          Powered by TariOne
+        </a>
       </div>
     ),
   })
@@ -301,12 +312,12 @@ function Story({ data }: { data: PublicWrapped }) {
   }, [data])
 
   const press = (e: React.PointerEvent) => {
-    if ((e.target as HTMLElement).closest('button')) return
+    if ((e.target as HTMLElement).closest('button, a')) return
     pressedAt.current = Date.now()
     setPaused(true)
   }
   const release = (e: React.PointerEvent) => {
-    if ((e.target as HTMLElement).closest('button')) return
+    if ((e.target as HTMLElement).closest('button, a')) return
     setPaused(false)
     if (e.type !== 'pointerup' || Date.now() - pressedAt.current > 300) return
     const frame = e.currentTarget.getBoundingClientRect()
