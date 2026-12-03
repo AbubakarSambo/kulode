@@ -39,6 +39,17 @@ function Stat({ value, label, note }: { value: number; label: string; note?: str
   )
 }
 
+const CARD_NAMES: Record<string, string> = {
+  visits: 'visits',
+  weekday: 'favourite day',
+  time: 'time of day',
+  meal: 'signature dish',
+  drink: 'go-to drink',
+  top: 'top items',
+  streak: 'streak',
+  standing: 'regulars ranking',
+}
+
 // What happened after the links went out. "Opened" means they got past the first card, so a link
 // preview that WhatsApp fetches by itself is not counted as someone watching.
 export function FunnelCard({ funnel }: { funnel: WrappedFunnel }) {
@@ -56,6 +67,12 @@ export function FunnelCard({ funnel }: { funnel: WrappedFunnel }) {
           <Stat value={funnel.shared} label="Shared it" />
           <Stat value={funnel.brandClicked} label="Tapped Powered by TariOne" />
         </div>
+        {funnel.cardShares.length > 0 && (
+          <p className="text-sm text-muted-foreground">
+            Cards shared as a picture:{' '}
+            {funnel.cardShares.map((c) => `${CARD_NAMES[c.card] ?? c.card} (${c.shares})`).join(', ')}.
+          </p>
+        )}
         {funnel.leftAt.length > 0 && (
           <p className="text-sm text-muted-foreground">
             Where people stopped watching:{' '}

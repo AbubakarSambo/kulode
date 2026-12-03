@@ -64,6 +64,8 @@ export interface WrappedFunnel {
   replayed: number
   brandClicked: number
   brandClicks: number
+  /** Pictures shared, by card key, most shared first. */
+  cardShares: { card: string; shares: number }[]
   /** People who opened it but left before the end, by the card they were on (1 = first). */
   leftAt: { card: number; diners: number }[]
 }
@@ -75,7 +77,7 @@ export interface WrappedPlatformSummary {
   restaurants: ({ organizationId: string; name: string; isTestAccount: boolean } & WrappedFunnel)[]
 }
 
-export type WrappedEventType = 'card' | 'finish' | 'share' | 'replay' | 'brand'
+export type WrappedEventType = 'card' | 'finish' | 'share' | 'card_share' | 'replay' | 'brand'
 
 // What "Send to all" would do right now.
 export interface WrappedSendPreview {
@@ -145,8 +147,8 @@ export const platformWrappedApi = {
 export const publicWrappedApi = {
   // One signal from the page as the diner watches. Fire and forget: it carries the link token and a
   // card number, nothing else.
-  event: async (token: string, type: WrappedEventType, card?: number): Promise<void> => {
-    await apiClient.post(`/public/wrapped/${encodeURIComponent(token)}/event`, card === undefined ? { type } : { type, card })
+  event: async (token: string, type: WrappedEventType, card?: number, cardKey?: string): Promise<void> => {
+    await apiClient.post(`/public/wrapped/${encodeURIComponent(token)}/event`, { type, ...(card === undefined ? {} : { card }), ...(cardKey ? { cardKey } : {}) })
   },
   get: async (token: string): Promise<PublicWrapped> => {
     const response = await apiClient.get<ApiResponse<PublicWrapped>>(`/public/wrapped/${encodeURIComponent(token)}`)

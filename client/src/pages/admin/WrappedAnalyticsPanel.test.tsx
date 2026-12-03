@@ -7,7 +7,7 @@ import { WrappedAnalyticsPanel } from './WrappedAnalyticsPanel'
 vi.mock('@/api', () => ({ platformWrappedApi: { getSummary: vi.fn() } }))
 
 const funnel = (o: Partial<WrappedFunnel> = {}): WrappedFunnel => ({
-  links: 0, sent: 0, opened: 0, openedOfSent: 0, finished: 0, shared: 0, replayed: 0, brandClicked: 0, brandClicks: 0, leftAt: [], ...o,
+  links: 0, sent: 0, opened: 0, openedOfSent: 0, finished: 0, shared: 0, replayed: 0, brandClicked: 0, brandClicks: 0, cardShares: [], leftAt: [], ...o,
 })
 
 const summary = (o: Partial<WrappedPlatformSummary> = {}): WrappedPlatformSummary => ({

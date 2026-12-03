@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma';
 import { currentYear } from './wrapped.service';
-import { Funnel, summariseFunnel, UsageRow, WrappedEventType } from './wrapped.analytics';
+import { Funnel, SHAREABLE_CARDS, summariseFunnel, UsageRow, WrappedEventType } from './wrapped.analytics';
 
 const USAGE_SELECT = {
   revokedAt: true,
@@ -13,6 +13,7 @@ const USAGE_SELECT = {
   replayCount: true,
   brandClickedAt: true,
   brandClickCount: true,
+  cardShares: true,
 } as const;
 
 @Injectable()
@@ -24,7 +25,7 @@ export class WrappedAnalyticsService {
    * has switched the feature off: the page is told nothing either way, so it can't be used to probe
    * which tokens exist. All timestamps are written in UTC, like everywhere else.
    */
-  async record(token: string, type: WrappedEventType, card?: number): Promise<void> {
+  async record(token: string, type: WrappedEventType, card?: number, cardKey?: string): Promise<void> {
     const n = Math.max(0, Math.floor(card ?? 0));
     switch (type) {
       case 'card':
@@ -49,6 +50,17 @@ export class WrappedAnalyticsService {
         await this.prisma.$executeRaw`
           UPDATE customer_wrapped w SET
             shared_at = COALESCE(w.shared_at, (now() AT TIME ZONE 'UTC')), share_count = w.share_count + 1
+          WHERE w.token = ${token} AND w.revoked_at IS NULL
+            AND EXISTS (SELECT 1 FROM organizations o WHERE o.id = w.organization_id AND o.wrapped_enabled)`;
+        return;
+      case 'card_share':
+        // A picture of one card shared: counts as a share, and is tallied against that card.
+        if (!cardKey || !(SHAREABLE_CARDS as readonly string[]).includes(cardKey)) return;
+        await this.prisma.$executeRaw`
+          UPDATE customer_wrapped w SET
+            shared_at = COALESCE(w.shared_at, (now() AT TIME ZONE 'UTC')), share_count = w.share_count + 1,
+            card_shares = jsonb_set(w.card_shares, ARRAY[${cardKey}::text],
+              to_jsonb(COALESCE((w.card_shares ->> ${cardKey})::int, 0) + 1))
           WHERE w.token = ${token} AND w.revoked_at IS NULL
             AND EXISTS (SELECT 1 FROM organizations o WHERE o.id = w.organization_id AND o.wrapped_enabled)`;
         return;
