@@ -19,6 +19,9 @@ const hourLabel = (hour: number) => `${hour % 12 || 12}${hour < 12 ? 'am' : 'pm'
 
 const dayLabel = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })
 
+const pageTitle = (d: PublicWrapped) =>
+  `${d.firstName ? `${d.firstName}'s ` : 'Your '}${d.year} at ${d.restaurant.name}`
+
 const plural = (n: number, one: string, many = `${one}s`) => (n === 1 ? one : many)
 
 const SLOT_COPY: Record<WrappedTimeSlot, { title: string; line: string; bg: string }> = {
@@ -101,7 +104,7 @@ function buildSlides(d: PublicWrapped, { onShare, onReplay, onBrandClick }: Slid
     key: 'intro',
     bg: 'linear-gradient(160deg,#1e1065,#6d28d9)',
     content: (
-      <Card kicker={`${d.year} wrapped`} sub={`A look back at your year with us, ${d.firstName}.`}>
+      <Card kicker={`${d.year} wrapped`} sub={d.firstName ? `A look back at your year with us, ${d.firstName}.` : 'A look back at your year with us.'}>
         Your year at {restaurant}
       </Card>
     ),
@@ -232,7 +235,7 @@ function buildSlides(d: PublicWrapped, { onShare, onReplay, onBrandClick }: Slid
     content: (
       <div className="flex h-full flex-col justify-center px-8 pb-12 text-white">
         <p className="wr-rise text-sm font-semibold uppercase tracking-[0.2em] text-white/80" style={delay(100)}>
-          Thank you, {d.firstName}
+          {d.firstName ? `Thank you, ${d.firstName}` : 'Thank you'}
         </p>
         <p className="wr-pop mt-4 text-[clamp(2.25rem,11vw,4rem)] font-black leading-[0.98]" style={delay(350)}>
           See you in {d.year + 1}
@@ -346,7 +349,7 @@ function Story({ data, token }: { data: PublicWrapped; token: string }) {
     meta.name = 'robots'
     meta.content = 'noindex, nofollow'
     document.head.appendChild(meta)
-    document.title = `${data.firstName}'s ${data.year} at ${data.restaurant.name}`
+    document.title = pageTitle(data)
     return () => {
       document.title = previousTitle
       meta.remove()
@@ -381,7 +384,7 @@ function Story({ data, token }: { data: PublicWrapped; token: string }) {
         onPointerLeave={(e) => e.buttons && release(e)}
         role="region"
         aria-roledescription="story"
-        aria-label={`${data.firstName}'s ${data.year} at ${data.restaurant.name}`}
+        aria-label={pageTitle(data)}
       >
         <div className="wr-drift pointer-events-none absolute -left-20 top-10 h-72 w-72 rounded-full bg-white/10 blur-3xl" />
         <div className="wr-drift pointer-events-none absolute -bottom-24 -right-16 h-80 w-80 rounded-full bg-black/15 blur-3xl" style={{ animationDelay: '-4s' }} />

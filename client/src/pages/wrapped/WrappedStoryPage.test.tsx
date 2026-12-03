@@ -70,6 +70,16 @@ describe('WrappedStoryPage', () => {
     expect(publicWrappedApi.get).toHaveBeenCalledWith('tok')
   })
 
+  it('greets neutrally when there is no first name', async () => {
+    vi.mocked(publicWrappedApi.get).mockResolvedValue(data({ firstName: '' }))
+    renderPage()
+    expect(await screen.findByText('A look back at your year with us.')).toBeInTheDocument()
+    const cards = await readAllCards()
+    expect(cards.join(' ')).toContain('Thank you')
+    expect(cards.join(' ')).not.toMatch(/Thank you,/)
+    expect(document.title).toBe('Your 2026 at The Courtyard')
+  })
+
   it('walks through every card in order', async () => {
     renderPage()
     const cards = await readAllCards()

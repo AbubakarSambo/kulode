@@ -62,8 +62,32 @@ export function slotForHour(hour: number): TimeSlot {
   return 'late-night';
 }
 
+// Honorifics and titles that often sit in front of a saved name ("Mr Tunde Bello").
+const TITLES = new Set([
+  'mr', 'mrs', 'ms', 'miss', 'mx', 'master', 'dr', 'prof', 'professor', 'sir', 'madam', 'mme',
+  'chief', 'alhaji', 'alhaja', 'hajia', 'haji', 'engr', 'eng', 'engineer', 'barr', 'barrister',
+  'pastor', 'rev', 'reverend', 'apostle', 'evang', 'imam', 'dr.', 'hon', 'honourable', 'sen',
+  'senator', 'amb', 'ambassador', 'col', 'capt', 'major', 'gen', 'lt', 'arch', 'architect',
+  'pharm', 'pharmacist', 'comrade', 'otunba', 'oba', 'high',
+]);
+
+const stripDots = (word: string) => word.replace(/[.,]+$/g, '').replace(/^[.,]+/g, '');
+
+/**
+ * The name to greet someone with: the first word that is not a title.
+ * "Mr Tunde Bello" -> "Tunde". When nothing usable is left (only a title, or a title and
+ * a single surname-like word) it returns '' and callers fall back to a neutral greeting.
+ */
 export function firstNameOf(fullName: string): string {
-  return fullName.trim().split(/\s+/)[0] ?? '';
+  const words = fullName.trim().split(/\s+/).map(stripDots).filter(Boolean);
+  let i = 0;
+  while (i < words.length && TITLES.has(words[i].toLowerCase())) i++;
+  const rest = words.slice(i);
+  if (rest.length === 0) return '';
+  // "Mr Bello": a title in front and only one word after it is almost always a surname.
+  if (i > 0 && rest.length === 1) return '';
+  const first = rest[0];
+  return /[\p{L}]/u.test(first) ? first : '';
 }
 
 // Days since 1970-01-01 for a YYYY-MM-DD string (UTC, so no daylight-saving drift).
