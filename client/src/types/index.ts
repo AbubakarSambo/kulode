@@ -173,6 +173,8 @@ export interface RegisterData {
   // Set from a `?type=restaurant|retail` query param on the landing page/register link that
   // referred this signup — see pages/auth/Register.tsx. Omitted defaults to RESTAURANT server-side.
   posMode?: PosMode
+  // Honeypot field, always empty for real people. See pages/auth/Register.tsx.
+  _hp?: string
 }
 
 // Organization
