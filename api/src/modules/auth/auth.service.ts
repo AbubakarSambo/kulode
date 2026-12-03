@@ -13,6 +13,7 @@ import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { EmailService } from '../email/email.service';
+import { emailDomain, SignupContext } from './signup-context';
 import { RegisterDto, LoginDto, AuthResponseDto, VerifyEmailDto, SetPasswordDto, ResendVerificationDto, ForgotPasswordDto, ResetPasswordDto, MagicLinkRegisterDto, PinLoginDto, CreateOrganizationDto } from './dto';
 import { TokenType, PosMode, Prisma } from '@prisma/client';
 import { hasPermission, PIN_ELIGIBLE_ROLES, Role } from '../../common';
@@ -28,8 +29,13 @@ export class AuthService {
     private emailService: EmailService,
   ) {}
 
-  async register(dto: RegisterDto): Promise<{ message: string; email: string }> {
+  private describe(email: string, ctx: SignupContext): string {
+    return `emailDomain=${emailDomain(email)} ip=${ctx.ip ?? '-'} origin=${ctx.origin ?? '-'} ua="${ctx.userAgent ?? '-'}"`;
+  }
+
+  async register(dto: RegisterDto, ctx: SignupContext = {}): Promise<{ message: string; email: string }> {
     if (dto._hp) {
+      this.logger.warn(`Signup blocked by honeypot method=password ${this.describe(dto.email, ctx)}`);
       return {
         message: 'Registration successful. Please check your email to verify your account.',
         email: dto.email.toLowerCase(),
@@ -106,14 +112,19 @@ export class AuthService {
       dto.posMode,
     );
 
+    this.logger.log(
+      `Signup created method=password orgId=${result.user.organizationId} userId=${result.user.id} ${this.describe(dto.email, ctx)}`,
+    );
+
     return {
       message: 'Registration successful. Please check your email to verify your account.',
       email: dto.email.toLowerCase(),
     };
   }
 
-  async registerMagicLink(dto: MagicLinkRegisterDto): Promise<{ message: string; email: string }> {
+  async registerMagicLink(dto: MagicLinkRegisterDto, ctx: SignupContext = {}): Promise<{ message: string; email: string }> {
     if (dto._hp) {
+      this.logger.warn(`Signup blocked by honeypot method=magic_link ${this.describe(dto.email, ctx)}`);
       return {
         message: 'Account created. Please check your email to activate your account.',
         email: dto.email.toLowerCase(),
@@ -177,6 +188,10 @@ export class AuthService {
       dto.email.toLowerCase(),
       dto.firstName,
       result.token,
+    );
+
+    this.logger.log(
+      `Signup created method=magic_link orgId=${result.user.organizationId} userId=${result.user.id} ${this.describe(dto.email, ctx)}`,
     );
 
     return {

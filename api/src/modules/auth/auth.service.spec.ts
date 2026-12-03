@@ -204,6 +204,22 @@ describe('AuthService — register', () => {
     expect(prisma.user.findUnique).not.toHaveBeenCalled();
   });
 
+  it('logs a honeypot hit with where it came from, but never the full email address', async () => {
+    const warn = jest.spyOn((service as any).logger, 'warn').mockImplementation(() => undefined);
+    const body = { _hp: 'bot', email: 'bot@spam.com', firstName: 'Bot', lastName: 'Bot', organizationName: 'Spam Co' };
+
+    await service.register({ ...body, password: 'pass' } as any, { ip: '1.2.3.4', origin: 'https://x.test', userAgent: 'curl/8' });
+    await service.registerMagicLink(body as any, { ip: '1.2.3.4' });
+
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(warn.mock.calls[0][0]).toContain('method=password');
+    expect(warn.mock.calls[0][0]).toContain('emailDomain=spam.com');
+    expect(warn.mock.calls[0][0]).toContain('ip=1.2.3.4');
+    expect(warn.mock.calls[1][0]).toContain('method=magic_link');
+    for (const [line] of warn.mock.calls) expect(line).not.toContain('bot@spam.com');
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+  });
+
   it('throws ConflictException when email already exists', async () => {
     prisma.user.findUnique.mockResolvedValue(mockUser);
     await expect(service.register({
