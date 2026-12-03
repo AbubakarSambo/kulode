@@ -1728,6 +1728,7 @@ model CustomerWrapped {
   replayCount     Int       @default(0) @map("replay_count")
   brandClickedAt  DateTime? @map("brand_clicked_at")
   brandClickCount Int       @default(0) @map("brand_click_count")
+  cardShares      Json      @default("{}") @map("card_shares")
 
   createdAt DateTime @default(now()) @map("created_at")
 
