@@ -5,7 +5,7 @@ import { Public } from '../../common';
 import { IsIn, IsInt, IsOptional, Max, Min } from 'class-validator';
 import { WrappedService } from './wrapped.service';
 import { WrappedAnalyticsService } from './wrapped.analytics.service';
-import { MAX_CARD_INDEX, WRAPPED_EVENT_TYPES, WrappedEventType } from './wrapped.analytics';
+import { MAX_CARD_INDEX, SHAREABLE_CARDS, WRAPPED_EVENT_TYPES, WrappedEventType } from './wrapped.analytics';
 
 class WrappedEventDto {
   @IsIn(WRAPPED_EVENT_TYPES as unknown as string[])
@@ -16,6 +16,10 @@ class WrappedEventDto {
   @Min(0)
   @Max(MAX_CARD_INDEX)
   card?: number;
+
+  @IsOptional()
+  @IsIn(SHAREABLE_CARDS as unknown as string[])
+  cardKey?: string;
 }
 
 // The link a diner opens. No login: the token in the URL is the only key, so it is long and random,
@@ -43,6 +47,6 @@ export class WrappedPublicController {
   @HttpCode(204)
   @Throttle({ global: { limit: 120, ttl: 60000 } })
   async event(@Param('token') token: string, @Body() dto: WrappedEventDto): Promise<void> {
-    await this.analytics.record(token, dto.type, dto.card);
+    await this.analytics.record(token, dto.type, dto.card, dto.cardKey);
   }
 }

@@ -32,7 +32,7 @@ const preview = (o: Partial<WrappedSendPreview> = {}): WrappedSendPreview => ({
 })
 
 const funnel = (o: Partial<WrappedFunnel> = {}): WrappedFunnel => ({
-  links: 10, sent: 8, opened: 4, openedOfSent: 4, finished: 2, shared: 1, replayed: 0, brandClicked: 1, brandClicks: 1, leftAt: [], ...o,
+  links: 10, sent: 8, opened: 4, openedOfSent: 4, finished: 2, shared: 1, replayed: 0, brandClicked: 1, brandClicks: 1, cardShares: [], leftAt: [], ...o,
 })
 
 function renderPage() {
@@ -118,6 +118,13 @@ describe('WrappedSettingsPage', () => {
       expect(screen.getByText('50% of those sent')).toBeInTheDocument() // 4 opened of 8 sent
       expect(screen.getByText('50% of those who opened')).toBeInTheDocument() // 2 finished of 4 opened
       expect(screen.getByText(/card 3 \(2 people\), card 6 \(1 person\)/)).toBeInTheDocument()
+    })
+
+    it('says which cards were shared as a picture', async () => {
+      withLinks([link()])
+      vi.mocked(wrappedApi.getAnalytics).mockResolvedValue({ year: 2026, ...funnel({ cardShares: [{ card: 'meal', shares: 3 }, { card: 'top', shares: 1 }] }) })
+      renderPage()
+      expect(await screen.findByText(/signature dish \(3\), top items \(1\)/)).toBeInTheDocument()
     })
 
     it('falls back to all links before anything is sent', async () => {

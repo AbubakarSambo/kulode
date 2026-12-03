@@ -1,12 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { publicWrappedApi, type PublicWrapped } from '@/api'
+import { toast } from 'sonner'
 import { useAuthStore } from '@/stores/auth'
 import { WrappedStoryPage } from './WrappedStoryPage'
+import { shareCardFile } from './shareImage'
 
 vi.mock('@/api', () => ({ publicWrappedApi: { get: vi.fn(), event: vi.fn() } }))
+vi.mock('./shareImage', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./shareImage')>()),
+  shareCardFile: vi.fn(async () => new File(['x'], 'card.png', { type: 'image/png' })),
+}))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 const data = (overrides: Partial<PublicWrapped> = {}): PublicWrapped => ({
@@ -137,11 +143,9 @@ describe('WrappedStoryPage', () => {
     expect(share).toHaveBeenCalledWith(expect.objectContaining({ title: 'My 2026 at The Courtyard' }))
   })
 
-  it('credits TariOne on the last card only, with a link that keeps the diner\'s address private', async () => {
+  it('credits TariOne on the first card, with a link that keeps the diner\'s address private', async () => {
     renderPage()
     await screen.findByText('Your year at The Courtyard')
-    expect(screen.queryByText('Powered by TariOne')).not.toBeInTheDocument()
-    await readAllCards()
     const link = screen.getByText('Powered by TariOne')
     expect(link).toHaveAttribute('href', 'https://tarione.com')
     expect(link).toHaveAttribute('target', '_blank')
@@ -156,6 +160,68 @@ describe('WrappedStoryPage', () => {
     fireEvent.pointerDown(link)
     fireEvent.pointerUp(link)
     expect(screen.getByText('Share my year')).toBeInTheDocument()
+  })
+
+  describe('sharing a single card', () => {
+    const shareButton = () => screen.queryByLabelText('Share this card as a picture')
+
+    it('has a share button on content cards but not on the intro or the thank-you card', async () => {
+      renderPage()
+      await screen.findByText('Your year at The Courtyard')
+      expect(shareButton()).not.toBeInTheDocument()
+      fireEvent.keyDown(window, { key: 'ArrowRight' })
+      expect(shareButton()).toBeInTheDocument()
+      await readAllCards()
+      expect(shareButton()).not.toBeInTheDocument()
+    })
+
+    it('says Powered by TariOne on every card', async () => {
+      renderPage()
+      await screen.findByText('Your year at The Courtyard')
+      for (let i = 0; i < 20; i++) {
+        expect(screen.getByText('Powered by TariOne')).toBeInTheDocument()
+        if (screen.queryByText('Share my year')) break
+        fireEvent.keyDown(window, { key: 'ArrowRight' })
+      }
+    })
+
+    it('shares the picture through the share sheet and reports which card', async () => {
+      const share = vi.fn().mockResolvedValue(undefined)
+      Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true })
+      Object.defineProperty(navigator, 'share', { value: share, configurable: true })
+      renderPage()
+      await screen.findByText('Your year at The Courtyard')
+      fireEvent.keyDown(window, { key: 'ArrowRight' }) // visits
+      fireEvent.click(shareButton()!)
+      await waitFor(() => expect(share).toHaveBeenCalled())
+      expect(share.mock.calls[0][0].files).toHaveLength(1)
+      const spec = vi.mocked(shareCardFile).mock.calls[0][0]
+      expect(spec.big).toBe('12')
+      expect(publicWrappedApi.event).toHaveBeenCalledWith('tok', 'card_share', undefined, 'visits')
+    })
+
+    it('saves the picture when the phone cannot share files', async () => {
+      Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true })
+      URL.createObjectURL = vi.fn(() => 'blob:x')
+      URL.revokeObjectURL = vi.fn()
+      renderPage()
+      await screen.findByText('Your year at The Courtyard')
+      fireEvent.keyDown(window, { key: 'ArrowRight' })
+      fireEvent.click(shareButton()!)
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Picture saved'))
+    })
+
+    it('does not count a signed-in preview', async () => {
+      useAuthStore.setState({ isAuthenticated: true })
+      Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true })
+      Object.defineProperty(navigator, 'share', { value: vi.fn().mockResolvedValue(undefined), configurable: true })
+      renderPage()
+      await screen.findByText('Your year at The Courtyard')
+      fireEvent.keyDown(window, { key: 'ArrowRight' })
+      fireEvent.click(shareButton()!)
+      await waitFor(() => expect(shareCardFile).toHaveBeenCalled())
+      expect(publicWrappedApi.event).not.toHaveBeenCalled()
+    })
   })
 
   describe('usage signals', () => {

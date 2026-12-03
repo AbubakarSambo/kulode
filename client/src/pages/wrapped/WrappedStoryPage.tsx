@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { publicWrappedApi } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import type { PublicWrapped, WrappedEventType, WrappedTimeSlot } from '@/api'
+import { colorsToCss, shareCardFile, type Colors, type ShareCard } from './shareImage'
 
 // A diner's year in review: full-screen cards that advance on their own, tap to move, hold to pause.
 // There is no money on any card, by design; the page is only ever given counts, days and dish names.
@@ -24,12 +25,12 @@ const pageTitle = (d: PublicWrapped) =>
 
 const plural = (n: number, one: string, many = `${one}s`) => (n === 1 ? one : many)
 
-const SLOT_COPY: Record<WrappedTimeSlot, { title: string; line: string; bg: string }> = {
-  breakfast: { title: 'Early bird', line: 'You like to start the day with us', bg: 'linear-gradient(160deg,#f59e0b,#ea580c)' },
-  lunch: { title: 'Lunch regular', line: 'Midday is your moment', bg: 'linear-gradient(160deg,#16a34a,#0f766e)' },
-  afternoon: { title: 'Afternoon treat', line: 'You know the quiet hours are the best ones', bg: 'linear-gradient(160deg,#ec4899,#9333ea)' },
-  dinner: { title: 'Dinner date', line: 'Evenings are when you show up', bg: 'linear-gradient(160deg,#be123c,#7c2d12)' },
-  'late-night': { title: 'Night owl', line: 'You do your best eating after dark', bg: 'linear-gradient(160deg,#1e1b4b,#4338ca)' },
+const SLOT_COPY: Record<WrappedTimeSlot, { title: string; line: string; colors: Colors }> = {
+  breakfast: { title: 'Early bird', line: 'You like to start the day with us', colors: ['#f59e0b', '#ea580c'] },
+  lunch: { title: 'Lunch regular', line: 'Midday is your moment', colors: ['#16a34a', '#0f766e'] },
+  afternoon: { title: 'Afternoon treat', line: 'You know the quiet hours are the best ones', colors: ['#ec4899', '#9333ea'] },
+  dinner: { title: 'Dinner date', line: 'Evenings are when you show up', colors: ['#be123c', '#7c2d12'] },
+  'late-night': { title: 'Night owl', line: 'You do your best eating after dark', colors: ['#1e1b4b', '#4338ca'] },
 }
 
 const STYLES = `
@@ -86,23 +87,24 @@ function Card({ kicker, children, sub }: { kicker: string; children: ReactNode; 
 
 interface Slide {
   key: string
-  bg: string
+  colors: Colors
   content: ReactNode
+  /** What the "share this card" picture shows. Cards without one (intro, thank you) can't be shared. */
+  share?: ShareCard
 }
 
 interface SlideActions {
   onShare: () => void
   onReplay: () => void
-  onBrandClick: () => void
 }
 
-function buildSlides(d: PublicWrapped, { onShare, onReplay, onBrandClick }: SlideActions): Slide[] {
+function buildSlides(d: PublicWrapped, { onShare, onReplay }: SlideActions): Slide[] {
   const slides: Slide[] = []
   const restaurant = d.restaurant.name
 
   slides.push({
     key: 'intro',
-    bg: 'linear-gradient(160deg,#1e1065,#6d28d9)',
+    colors: ['#1e1065', '#6d28d9'],
     content: (
       <Card kicker={`${d.year} wrapped`} sub={d.firstName ? `A look back at your year with us, ${d.firstName}.` : 'A look back at your year with us.'}>
         Your year at {restaurant}
@@ -112,7 +114,8 @@ function buildSlides(d: PublicWrapped, { onShare, onReplay, onBrandClick }: Slid
 
   slides.push({
     key: 'visits',
-    bg: 'linear-gradient(160deg,#ea580c,#f59e0b)',
+    colors: ['#ea580c', '#f59e0b'],
+    share: { kicker: 'You showed up', big: String(d.visits), bigNote: plural(d.visits, 'time'), sub: `Your first visit this year was on ${dayLabel(d.firstVisit)}.` },
     content: (
       <Card kicker="You showed up" sub={`Your first visit this year was on ${dayLabel(d.firstVisit)}.`}>
         <span className="text-[clamp(5rem,32vw,10rem)]">
@@ -126,7 +129,8 @@ function buildSlides(d: PublicWrapped, { onShare, onReplay, onBrandClick }: Slid
 
   slides.push({
     key: 'weekday',
-    bg: 'linear-gradient(160deg,#0369a1,#2563eb)',
+    colors: ['#0369a1', '#2563eb'],
+    share: { kicker: 'Your day', big: `${d.topWeekday.name}s`, sub: `You came on ${d.topWeekday.visits} ${plural(d.topWeekday.visits, d.topWeekday.name)}. Hard to beat.` },
     content: (
       <Card
         kicker="Your day"
@@ -140,7 +144,8 @@ function buildSlides(d: PublicWrapped, { onShare, onReplay, onBrandClick }: Slid
   const slot = SLOT_COPY[d.timeSlot]
   slides.push({
     key: 'time',
-    bg: slot.bg,
+    colors: slot.colors,
+    share: { kicker: 'Your hour', big: slot.title, sub: `${slot.line}. Most of your orders landed around ${hourLabel(d.peakHour)}.` },
     content: (
       <Card kicker="Your hour" sub={`${slot.line}. Most of your orders landed around ${hourLabel(d.peakHour)}.`}>
         {slot.title}
@@ -152,7 +157,8 @@ function buildSlides(d: PublicWrapped, { onShare, onReplay, onBrandClick }: Slid
     const meal = d.topMeal
     slides.push({
       key: 'meal',
-      bg: 'linear-gradient(160deg,#15803d,#064e3b)',
+      colors: ['#15803d', '#064e3b'],
+      share: { kicker: 'Your signature dish', big: meal.name, sub: `I had it ${meal.quantity} ${plural(meal.quantity, 'time')} this year.` },
       content: (
         <Card kicker="Your signature dish" sub={`You had it ${meal.quantity} ${plural(meal.quantity, 'time')} this year.`}>
           {meal.name}
@@ -165,7 +171,8 @@ function buildSlides(d: PublicWrapped, { onShare, onReplay, onBrandClick }: Slid
     const drink = d.topDrink
     slides.push({
       key: 'drink',
-      bg: 'linear-gradient(160deg,#db2777,#6d28d9)',
+      colors: ['#db2777', '#6d28d9'],
+      share: { kicker: 'My go-to drink', big: drink.name, sub: `${drink.quantity} ${plural(drink.quantity, 'glass', 'glasses')}. Cheers to that.` },
       content: (
         <Card kicker="Your go-to drink" sub={`${drink.quantity} ${plural(drink.quantity, 'glass', 'glasses')}. Cheers to that.`}>
           {drink.name}
@@ -177,7 +184,8 @@ function buildSlides(d: PublicWrapped, { onShare, onReplay, onBrandClick }: Slid
   if (d.topItems.length >= 2) {
     slides.push({
       key: 'top',
-      bg: 'linear-gradient(160deg,#d97706,#b91c1c)',
+      colors: ['#d97706', '#b91c1c'],
+      share: { kicker: `My top ${d.topItems.length}`, list: d.topItems.map((i) => ({ name: i.name, detail: `${i.quantity} ${plural(i.quantity, 'order')}` })) },
       content: (
         <div className="flex h-full flex-col justify-center px-8 pb-16 text-white">
           <p className="wr-rise text-sm font-semibold uppercase tracking-[0.2em] text-white/80" style={delay(100)}>
@@ -204,7 +212,8 @@ function buildSlides(d: PublicWrapped, { onShare, onReplay, onBrandClick }: Slid
   if (d.longestStreakWeeks >= 2) {
     slides.push({
       key: 'streak',
-      bg: 'linear-gradient(160deg,#0f766e,#155e75)',
+      colors: ['#0f766e', '#155e75'],
+      share: { kicker: 'My streak', big: String(d.longestStreakWeeks), bigNote: 'weeks', sub: 'Weeks in a row I made it.' },
       content: (
         <Card kicker="Your streak" sub="Weeks in a row you made it to us.">
           <span className="text-[clamp(5rem,32vw,10rem)]">
@@ -220,7 +229,8 @@ function buildSlides(d: PublicWrapped, { onShare, onReplay, onBrandClick }: Slid
   if (d.standing) {
     slides.push({
       key: 'standing',
-      bg: 'linear-gradient(160deg,#a16207,#c2410c)',
+      colors: ['#a16207', '#c2410c'],
+      share: { kicker: `Among ${restaurant} regulars`, big: `Top ${d.standing.topPercent}%` },
       content: (
         <Card kicker="Among our regulars" sub={`Out of everyone who dines with ${restaurant}, you're near the front.`}>
           Top {d.standing.topPercent}%
@@ -231,9 +241,9 @@ function buildSlides(d: PublicWrapped, { onShare, onReplay, onBrandClick }: Slid
 
   slides.push({
     key: 'outro',
-    bg: 'linear-gradient(160deg,#4c1d95,#be185d)',
+    colors: ['#4c1d95', '#be185d'],
     content: (
-      <div className="flex h-full flex-col justify-center px-8 pb-12 text-white">
+      <div className="flex h-full flex-col justify-center px-8 pb-16 text-white">
         <p className="wr-rise text-sm font-semibold uppercase tracking-[0.2em] text-white/80" style={delay(100)}>
           {d.firstName ? `Thank you, ${d.firstName}` : 'Thank you'}
         </p>
@@ -251,18 +261,6 @@ function buildSlides(d: PublicWrapped, { onShare, onReplay, onBrandClick }: Slid
             Watch again
           </button>
         </div>
-        {/* No referrer: this page's address is the diner's private key, so it is never passed on. */}
-        <a
-          href="https://tarione.com"
-          target="_blank"
-          rel="noopener noreferrer"
-          referrerPolicy="no-referrer"
-          onClick={onBrandClick}
-          className="wr-rise mt-8 self-center text-sm font-medium text-white/70 underline-offset-4 hover:text-white hover:underline"
-          style={delay(1300)}
-        >
-          Powered by TariOne
-        </a>
       </div>
     ),
   })
@@ -273,6 +271,7 @@ function buildSlides(d: PublicWrapped, { onShare, onReplay, onBrandClick }: Slid
 function Story({ data, token }: { data: PublicWrapped; token: string }) {
   const [index, setIndex] = useState(0)
   const [paused, setPaused] = useState(false)
+  const [sharing, setSharing] = useState(false)
   const pressedAt = useRef(0)
   const furthestSent = useRef(0)
   const finishSent = useRef(false)
@@ -281,9 +280,9 @@ function Story({ data, token }: { data: PublicWrapped; token: string }) {
 
   // Counts only: which card, finished, shared. Fire and forget, so it can never slow or break the story.
   const signal = useCallback(
-    (type: WrappedEventType, card?: number) => {
+    (type: WrappedEventType, card?: number, cardKey?: string) => {
       if (isSignedIn) return
-      publicWrappedApi.event(token, type, card).catch(() => undefined)
+      (cardKey ? publicWrappedApi.event(token, type, card, cardKey) : publicWrappedApi.event(token, type, card)).catch(() => undefined)
     },
     [token, isSignedIn],
   )
@@ -310,9 +309,41 @@ function Story({ data, token }: { data: PublicWrapped; token: string }) {
       signal('replay')
       setIndex(0)
     },
-    onBrandClick: () => signal('brand'),
   })
   const last = slides.length - 1
+  const slide = slides[index]
+
+  // Share one card as a picture: the phone's share sheet where there is one, otherwise a download.
+  const onShareCard = useCallback(async () => {
+    if (!slide.share || sharing) return
+    setSharing(true)
+    setPaused(true)
+    try {
+      const fileName = `${data.restaurant.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-${data.year}-${slide.key}.png`
+      const file = await shareCardFile(slide.share, slide.colors, data.restaurant.name, data.year, fileName)
+      signal('card_share', undefined, slide.key)
+      const text = `My ${data.year} at ${data.restaurant.name}`
+      if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: text, text })
+      } else {
+        const href = URL.createObjectURL(file)
+        const a = document.createElement('a')
+        a.href = href
+        a.download = file.name
+        document.body.appendChild(a)
+        a.click()
+        a.remove()
+        setTimeout(() => URL.revokeObjectURL(href), 10_000)
+        toast.success('Picture saved')
+      }
+    } catch (e) {
+      // Closing the share sheet is not an error; anything else is worth telling them.
+      if (!(e instanceof DOMException && e.name === 'AbortError')) toast.error('Could not make the picture. Try again.')
+    } finally {
+      setSharing(false)
+      setPaused(false)
+    }
+  }, [slide, sharing, data, signal])
   const next = useCallback(() => setIndex((i) => Math.min(i + 1, last)), [last])
   const previous = useCallback(() => setIndex((i) => Math.max(i - 1, 0)), [])
 
@@ -370,14 +401,12 @@ function Story({ data, token }: { data: PublicWrapped; token: string }) {
     else next()
   }
 
-  const slide = slides[index]
-
   return (
     <div className="fixed inset-0 flex items-center justify-center bg-neutral-950">
       <style>{STYLES}</style>
       <div
         className="relative h-full w-full max-w-[460px] touch-manipulation select-none overflow-hidden sm:h-[min(100%,860px)] sm:rounded-3xl"
-        style={{ background: slide.bg, transition: 'background 0.6s' }}
+        style={{ background: colorsToCss(slide.colors), transition: 'background 0.6s' }}
         onPointerDown={press}
         onPointerUp={release}
         onPointerCancel={release}
@@ -411,11 +440,36 @@ function Story({ data, token }: { data: PublicWrapped; token: string }) {
         <div className="absolute inset-x-0 top-7 z-10 flex items-center gap-2 px-4 text-white/90">
           {data.restaurant.logo && <img src={data.restaurant.logo} alt="" className="h-7 w-7 rounded-full object-cover" />}
           <span className="truncate text-sm font-semibold">{data.restaurant.name}</span>
+          {slide.share && (
+            <button
+              type="button"
+              onClick={onShareCard}
+              disabled={sharing}
+              aria-label="Share this card as a picture"
+              className="ml-auto flex h-9 w-9 items-center justify-center rounded-full bg-black/25 text-white active:scale-90 disabled:opacity-60"
+            >
+              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 002 2h10a2 2 0 002-2v-5" />
+              </svg>
+            </button>
+          )}
         </div>
 
         <div key={slide.key} className="relative h-full" aria-live="polite">
           {slide.content}
         </div>
+
+        {/* On every card. No referrer: this page's address is the diner's private key, so it is never passed on. */}
+        <a
+          href="https://tarione.com"
+          target="_blank"
+          rel="noopener noreferrer"
+          referrerPolicy="no-referrer"
+          onClick={() => signal('brand')}
+          className="absolute inset-x-0 bottom-4 z-10 mx-auto w-fit px-3 py-2 text-xs font-medium text-white/70 underline-offset-4 hover:text-white hover:underline"
+        >
+          Powered by TariOne
+        </a>
       </div>
     </div>
   )
