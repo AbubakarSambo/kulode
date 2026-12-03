@@ -4,6 +4,7 @@ import {
   longestWeekStreak,
   MIN_VISITS,
   OrderRow,
+  firstNameOf,
   slotForHour,
   topPercent,
   weekdayOf,
@@ -43,6 +44,24 @@ describe('wrapped compute', () => {
 
   it('reads the weekday from a trading day', () => {
     expect(weekdayOf('2026-12-04')).toBe(5); // Friday
+  });
+
+  it('skips titles when picking the first name', () => {
+    expect(firstNameOf('Ada Obi')).toBe('Ada');
+    expect(firstNameOf('Mr Tunde Bello')).toBe('Tunde');
+    expect(firstNameOf('Mr. Tunde Bello')).toBe('Tunde');
+    expect(firstNameOf('MRS Ngozi Eze')).toBe('Ngozi');
+    expect(firstNameOf('Dr Chief Alhaji Musa Bello')).toBe('Musa');
+    expect(firstNameOf('  Chinedu   Okafor ')).toBe('Chinedu');
+    expect(firstNameOf('Mark Smith')).toBe('Mark'); // starts with "Mar" not a title
+  });
+
+  it('gives no first name when only a title or a surname is left', () => {
+    expect(firstNameOf('Mr')).toBe('');
+    expect(firstNameOf('Mr.')).toBe('');
+    expect(firstNameOf('Mr Bello')).toBe('');
+    expect(firstNameOf('')).toBe('');
+    expect(firstNameOf('12345')).toBe('');
   });
 
   it('leaves out diners with too few separate days', () => {
