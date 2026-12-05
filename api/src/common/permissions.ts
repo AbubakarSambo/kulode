@@ -40,6 +40,10 @@ export const PERMISSIONS = {
   // Fold another open order into this one. Cashier and up: a waiter could otherwise pull another
   // waiter's table onto their own bill. Matches the "Merge Another Order In" button.
   ORDER_MERGE: CASHIER_UP,
+  // When the org turns on "waiters keep to their own tables" (Organization.waitersOwnTablesOnly):
+  // who may still work any waiter's order, move a table and change an order's waiter. Anyone
+  // without it (a waiter-only account) is held to orders they own. No effect while the setting is off.
+  ORDER_ANY_TABLE: [...CASHIER_UP, ...LEGACY],
   // Void an order or apply a discount. Roles below ORDER_APPROVE (i.e. CASHIER) must include an
   // approver's PIN — a cashier voiding/discounting their own sales unsupervised is the classic
   // till-theft pattern.

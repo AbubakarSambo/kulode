@@ -754,6 +754,56 @@ describe('OrdersService — status transitions across the waiter/cashier split',
       );
     });
   });
+  // ─── waiters keep to their own tables ────────────────────────────────────────
+
+  describe('assertWaiterOwnsOrder', () => {
+    const WAITER = { id: 'w1', organizationId: ORG_ID, roles: ['WAITER'] };
+    const setting = (on: boolean) => {
+      (prisma.organization as unknown as { findUnique: jest.Mock }).findUnique = jest
+        .fn()
+        .mockResolvedValue({ waitersOwnTablesOnly: on });
+    };
+    const ownedBy = (waiterId: string | null, createdById: string) =>
+      prisma.order.findFirst.mockResolvedValue({
+        tableId: 't1',
+        waiterId,
+        createdById,
+        waiter: waiterId ? { firstName: 'Ngozi' } : null,
+        createdBy: { firstName: 'Tunde' },
+      });
+
+    it('does nothing while the setting is off', async () => {
+      setting(false);
+      await expect(service.assertWaiterOwnsOrder(WAITER, ORDER_ID)).resolves.toBeNull();
+      expect(prisma.order.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('does not hold a cashier or above to it', async () => {
+      setting(true);
+      await expect(service.assertWaiterOwnsOrder({ ...WAITER, roles: ['CASHIER'] }, ORDER_ID)).resolves.toBeNull();
+    });
+
+    it("refuses another waiter's order, naming them", async () => {
+      setting(true);
+      ownedBy('w2', 'w2');
+      await expect(service.assertWaiterOwnsOrder(WAITER, ORDER_ID)).rejects.toThrow("This is Ngozi's table");
+    });
+
+    it('lets the waiter work their own order and returns its table', async () => {
+      setting(true);
+      ownedBy('w1', 'someone');
+      await expect(service.assertWaiterOwnsOrder(WAITER, ORDER_ID)).resolves.toEqual({ tableId: 't1' });
+    });
+
+    it('falls back to who placed the order when no waiter is set', async () => {
+      setting(true);
+      ownedBy(null, 'w1');
+      await expect(service.assertWaiterOwnsOrder(WAITER, ORDER_ID)).resolves.toEqual({ tableId: 't1' });
+      ownedBy(null, 'cashier-1');
+      await expect(service.assertWaiterOwnsOrder(WAITER, ORDER_ID)).rejects.toThrow("This is Tunde's table");
+    });
+  });
+
   // ─── moving an order onto a table ────────────────────────────────────────────
 
   describe('setSource onto a table', () => {
