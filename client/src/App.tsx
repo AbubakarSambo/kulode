@@ -95,6 +95,7 @@ const PosAiChatPage = lazyPage(() => import('@/pages/pos/PosAiChatPage'), 'PosAi
 const PrintersPage = lazyPage(() => import('@/pages/settings/PrintersPage'), 'PrintersPage')
 const CollectionsPage = lazyPage(() => import('@/pages/settings/CollectionsPage'), 'CollectionsPage')
 const LoyaltyPage = lazyPage(() => import('@/pages/settings/LoyaltyPage'), 'LoyaltyPage')
+const OwnerYearReviewPage = lazyPage(() => import('@/pages/year-review/OwnerYearReviewPage'), 'OwnerYearReviewPage')
 const WrappedSettingsPage = lazyPage(() => import('@/pages/settings/WrappedSettingsPage'), 'WrappedSettingsPage')
 const WrappedStoryPage = lazyPage(() => import('@/pages/wrapped/WrappedStoryPage'), 'WrappedStoryPage')
 const BusinessSetupsPage = lazyPage(() => import('@/pages/setups/BusinessSetupsPage'), 'BusinessSetupsPage')
@@ -352,6 +353,7 @@ function App() {
                 <Route path="/settings/moniepoint" element={<MoniepointPage />} />
                 <Route path="/settings/loyalty" element={<LoyaltyPage />} />
                 <Route path="/settings/year-in-review" element={<WrappedSettingsPage />} />
+                <Route path="/year-in-review" element={<OwnerYearReviewPage />} />
               </Route>
               <Route path="/settings/changelog" element={<ChangelogPage />} />
             </Route>
