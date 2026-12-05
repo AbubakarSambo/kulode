@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { Header } from '@/components/layout'
 import { Button, Card, CardContent, ConfirmDialog, Input, Label, Select } from '@/components/ui'
 import { wrappedApi } from '@/api'
+import { BulkConsentCard } from './BulkConsentCard'
 import type { WrappedFunnel, WrappedLink, WrappedSendPreview } from '@/api'
 
 const apiMessage = (error: unknown, fallback: string) =>
@@ -310,6 +311,8 @@ export function WrappedSettingsPage() {
             {s.enabled && funnel.data && funnel.data.links > 0 && <FunnelCard funnel={funnel.data} />}
 
             {s.enabled && preview.data && <SendCard preview={preview.data} onSendAll={() => setConfirmSendAll(true)} sending={sendAll.isPending} />}
+
+            {s.enabled && preview.data && !preview.data.testAccount && <BulkConsentCard />}
 
             {s.enabled && preview.data && links.data && links.data.some((l) => !l.revoked) && (
               <TestCard

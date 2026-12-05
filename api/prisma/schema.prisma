@@ -688,6 +688,11 @@ model Customer {
   messageConsentAt DateTime?           @map("message_consent_at")
   // Who recorded it (null once withdrawn). Consent stands on its own: it does not need loyalty.
   messageConsentById String?           @map("message_consent_by")
+  // Set when the owner confirmed consent for many customers at once (so it can be undone as a batch
+  // and told apart from a customer's own yes). Null for a consent recorded one customer at a time.
+  messageConsentBatchId String?        @map("message_consent_batch_id")
+  // The customer replied STOP. Permanent for bulk: a bulk confirmation never brings them back.
+  messageOptedOutAt DateTime?          @map("message_opted_out_at")
   lifetimeSpend    Decimal             @default(0) @map("lifetime_spend") @db.Decimal(14, 2)
   // Max the wallet may go negative by (on-account credit). 0 = no credit approved.
   // Only an ADMIN/SUPER_ADMIN can raise this; any role can then spend against it.
@@ -710,6 +715,7 @@ model Customer {
   @@unique([organizationId, phone])
   @@index([organizationId])
   @@index([organizationId, isMember])
+  @@index([messageConsentBatchId])
   @@map("customers")
 }
 

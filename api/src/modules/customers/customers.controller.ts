@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { CustomersService } from './customers.service';
-import { CreateCustomerDto, UpdateCustomerDto, UpdateCustomerCreditDto, CustomerFilterDto, QuickAddCustomerDto, CapturePhoneDto, LookupPhoneQueryDto, MessageConsentDto } from './dto';
+import { CreateCustomerDto, UpdateCustomerDto, UpdateCustomerCreditDto, CustomerFilterDto, QuickAddCustomerDto, CapturePhoneDto, LookupPhoneQueryDto, MessageConsentDto, BulkConsentDto } from './dto';
 import { PhoneCaptureService } from './phone-capture.service';
 import { PhoneCreditSource } from '@prisma/client';
 import { CurrentUser, CurrentUserData, Can } from '../../common';
@@ -128,6 +128,27 @@ export class CustomersController {
     @CurrentUser() user: CurrentUserData,
   ) {
     return this.customersService.update(id, user.organizationId, user.id, dto);
+  }
+
+  @Get('message-consent/preview')
+  @ApiOperation({ summary: 'Who a bulk WhatsApp-consent confirmation would cover, and recent batches' })
+  @Can('LOYALTY_CONFIGURE')
+  bulkConsentPreview(@CurrentUser() user: CurrentUserData) {
+    return this.customersService.bulkConsentPreview(user.organizationId);
+  }
+
+  @Post('message-consent/bulk')
+  @ApiOperation({ summary: 'Owner confirms customers agreed to WhatsApp messages (skips anyone who said STOP)' })
+  @Can('LOYALTY_CONFIGURE')
+  bulkRecordConsent(@Body() dto: BulkConsentDto, @CurrentUser() user: CurrentUserData) {
+    return this.customersService.bulkRecordConsent(user.organizationId, user.id, dto.scope);
+  }
+
+  @Post('message-consent/bulk/:batchId/undo')
+  @ApiOperation({ summary: 'Take back one bulk consent confirmation' })
+  @Can('LOYALTY_CONFIGURE')
+  undoBulkConsent(@Param('batchId', ParseUUIDPipe) batchId: string, @CurrentUser() user: CurrentUserData) {
+    return this.customersService.undoBulkConsent(user.organizationId, batchId);
   }
 
   @Put(':id/message-consent')
