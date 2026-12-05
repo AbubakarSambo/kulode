@@ -24,6 +24,15 @@ export interface CreateCustomerData {
   source?: 'IMPORT'
 }
 
+export type BulkConsentScope = 'REGULARS' | 'ALL'
+
+export interface BulkConsentPreview {
+  regulars: number
+  all: number
+  optedOut: number
+  batches: { batchId: string; customers: number; recordedAt: string }[]
+}
+
 export interface CapturedCustomer {
   id: string
   name: string
@@ -109,6 +118,22 @@ export const customersApi = {
 
   update: async (id: string, data: Partial<CreateCustomerData>): Promise<Customer> => {
     const response = await apiClient.patch<ApiResponse<Customer>>(`/customers/${id}`, data)
+    return response.data.data
+  },
+
+  bulkConsentPreview: async (): Promise<BulkConsentPreview> => {
+    const response = await apiClient.get<ApiResponse<BulkConsentPreview>>('/customers/message-consent/preview')
+    return response.data.data
+  },
+
+  /** The owner confirms the customers agreed to WhatsApp messages. Skips anyone who replied STOP. */
+  bulkRecordConsent: async (scope: BulkConsentScope): Promise<{ batchId: string; recorded: number }> => {
+    const response = await apiClient.post<ApiResponse<{ batchId: string; recorded: number }>>('/customers/message-consent/bulk', { scope, confirm: true })
+    return response.data.data
+  },
+
+  undoBulkConsent: async (batchId: string): Promise<{ removed: number }> => {
+    const response = await apiClient.post<ApiResponse<{ removed: number }>>(`/customers/message-consent/bulk/${batchId}/undo`)
     return response.data.data
   },
 

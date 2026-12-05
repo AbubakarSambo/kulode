@@ -6,6 +6,7 @@ import { wrappedApi, type WrappedFunnel, type WrappedLink, type WrappedSendPrevi
 import { WrappedSettingsPage } from './WrappedSettingsPage'
 
 vi.mock('@/api', () => ({
+  customersApi: { bulkConsentPreview: vi.fn().mockResolvedValue({ regulars: 0, all: 0, optedOut: 0, batches: [] }), bulkRecordConsent: vi.fn(), undoBulkConsent: vi.fn() },
   wrappedApi: {
     getSettings: vi.fn(),
     setEnabled: vi.fn(),
