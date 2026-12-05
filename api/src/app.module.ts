@@ -30,6 +30,7 @@ import { TablesModule } from './modules/tables';
 import { OrdersModule } from './modules/orders';
 import { GroupDashboardModule } from './modules/group-dashboard';
 import { WrappedModule } from './modules/wrapped';
+import { YearReviewModule } from './modules/year-review';
 import { ShiftsModule } from './modules/shifts';
 import { CustomersModule } from './modules/customers';
 import { WalletModule } from './modules/wallet';
@@ -100,6 +101,7 @@ import {
     OrdersModule,
     GroupDashboardModule,
     WrappedModule,
+    YearReviewModule,
     ShiftsModule,
     WalletModule,
     GoogleSheetsModule,

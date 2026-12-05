@@ -51,3 +51,5 @@ export type { LoyaltyReport, CoverageReport, WelcomeQueueEntry, MemberDiscount, 
 export type { CollectionBoard, CollectionEntry, CollectionPeriod, CollectionPeriodInput, CollectionOverride, CollectionRole, PhoneCredit, QuickAddInput, Zone, PeriodPhase, OutcomeRow, PeriodOutcome } from './collection'
 export { invoiceCollectionsApi } from './invoice-collections'
 export type { CollectionPolicy, CollectionPolicyInput, CollectionMode, CollectionScheduleStep, PendingReminder, ApproveReminderResult, AttentionItem, AttentionReason, ReplyIntent } from './invoice-collections'
+export { yearReviewApi } from './yearReview'
+export type { OwnerReview, OwnerYearReview } from './yearReview'

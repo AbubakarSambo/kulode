@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 import { Header } from '@/components/layout'
 import { Card, CardContent, CardHeader, CardTitle, DropdownPanel, DatePicker, EmptyState, Button } from '@/components/ui'
 import { posDashboardApi, organizationsApi } from '@/api'
+import { YearInReviewBanner } from '@/components/YearInReviewBanner'
 import type { ReportPeriod } from '@/api/reports'
 import { REPORT_PERIOD_OPTIONS as periodOptions } from '@/lib/reportPeriods'
 import { formatCurrency, formatPaymentMethod, normalizePhoneForWhatsApp, cn } from '@/lib/utils'
@@ -187,6 +188,7 @@ export function PosDashboardPage() {
       />
 
       <div className="flex-1 overflow-auto p-4 sm:p-6">
+        <YearInReviewBanner />
         <div className="mb-8 grid gap-4 grid-cols-2 lg:grid-cols-4">
           <Card>
             <CardContent className="p-4 sm:p-8">

@@ -103,7 +103,7 @@ export function drawShareCard(ctx: Ctx, card: ShareCard, colors: Colors, restaur
       push(`|${item.detail}`, 38, 500, 'rgba(255,255,255,0.85)', 8)
     })
   } else if (card.big) {
-    const numeric = /^\d+$/.test(card.big)
+    const numeric = /^[\d,]+$/.test(card.big)
     const big = numeric ? { size: 380, wrapped: [card.big] } : fit(ctx, card.big, 900, 170, 64, inner, 4)
     big.wrapped.forEach((l, n) => push(l, big.size, 900, '#fff', n === 0 ? 60 : big.size * 0.06))
     if (card.bigNote) push(card.bigNote, 150, 900, '#fff', 0)

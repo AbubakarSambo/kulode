@@ -72,6 +72,12 @@ export function SettingsPage() {
             href: '/settings/loyalty',
           },
           {
+            title: 'Your year in review',
+            description: "Your restaurant's own look back: sales, best month, top dishes and team",
+            icon: PartyPopper,
+            href: '/year-in-review',
+          },
+          {
             title: 'Year in review',
             description: 'Give each regular a shareable look back at their year',
             icon: PartyPopper,

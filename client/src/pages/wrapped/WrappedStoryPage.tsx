@@ -1,20 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { CSSProperties, ReactNode } from 'react'
+import { useCallback } from 'react'
 import { useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { publicWrappedApi } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import type { PublicWrapped, WrappedEventType, WrappedTimeSlot } from '@/api'
-import { colorsToCss, shareCardFile, type Colors, type ShareCard } from './shareImage'
+import { Card, CountUp, type Slide } from './StoryPlayer'
+import { delay, plural } from './storyKit'
+import { StoryPlayer } from './StoryPlayer'
+import type { Colors } from './shareImage'
 
 // A diner's year in review: full-screen cards that advance on their own, tap to move, hold to pause.
 // There is no money on any card, by design; the page is only ever given counts, days and dish names.
-
-const SLIDE_MS = 5500
-
-const prefersReducedMotion = () =>
-  typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 const hourLabel = (hour: number) => `${hour % 12 || 12}${hour < 12 ? 'am' : 'pm'}`
 
@@ -22,8 +19,6 @@ const dayLabel = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateStrin
 
 const pageTitle = (d: PublicWrapped) =>
   `${d.firstName ? `${d.firstName}'s ` : 'Your '}${d.year} at ${d.restaurant.name}`
-
-const plural = (n: number, one: string, many = `${one}s`) => (n === 1 ? one : many)
 
 const SLOT_COPY: Record<WrappedTimeSlot, { title: string; line: string; colors: Colors }> = {
   breakfast: { title: 'Early bird', line: 'You like to start the day with us', colors: ['#f59e0b', '#ea580c'] },
@@ -33,72 +28,11 @@ const SLOT_COPY: Record<WrappedTimeSlot, { title: string; line: string; colors: 
   'late-night': { title: 'Night owl', line: 'You do your best eating after dark', colors: ['#1e1b4b', '#4338ca'] },
 }
 
-const STYLES = `
-@keyframes wr-progress { from { transform: scaleX(0) } to { transform: scaleX(1) } }
-@keyframes wr-rise { from { opacity: 0; transform: translateY(28px) scale(.97) } to { opacity: 1; transform: none } }
-@keyframes wr-pop { 0% { opacity: 0; transform: scale(.55) } 70% { transform: scale(1.06) } 100% { opacity: 1; transform: scale(1) } }
-@keyframes wr-drift { 0%,100% { transform: translate(0,0) } 50% { transform: translate(28px,-36px) } }
-.wr-rise { animation: wr-rise .7s cubic-bezier(.2,.8,.2,1) both }
-.wr-pop { animation: wr-pop .8s cubic-bezier(.2,.9,.3,1.1) both }
-.wr-drift { animation: wr-drift 9s ease-in-out infinite }
-@media (prefers-reduced-motion: reduce) { .wr-rise, .wr-pop, .wr-drift { animation: none } }
-`
-
-function useCountUp(target: number, durationMs = 1300) {
-  const [value, setValue] = useState(() => (prefersReducedMotion() ? target : 0))
-  useEffect(() => {
-    if (prefersReducedMotion()) return
-    let frame = 0
-    const start = performance.now()
-    const tick = (now: number) => {
-      const t = Math.min(1, (now - start) / durationMs)
-      setValue(Math.round(target * (1 - Math.pow(1 - t, 3))))
-      if (t < 1) frame = requestAnimationFrame(tick)
-    }
-    frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
-  }, [target, durationMs])
-  return value
-}
-
-function CountUp({ value }: { value: number }) {
-  return <>{useCountUp(value)}</>
-}
-
-const delay = (ms: number): CSSProperties => ({ animationDelay: `${ms}ms` })
-
-function Card({ kicker, children, sub }: { kicker: string; children: ReactNode; sub?: ReactNode }) {
-  return (
-    <div className="flex h-full flex-col justify-center px-8 pb-16 text-white">
-      <p className="wr-rise text-sm font-semibold uppercase tracking-[0.2em] text-white/80" style={delay(100)}>
-        {kicker}
-      </p>
-      <div className="wr-pop mt-4 break-words text-[clamp(2.5rem,13vw,4.75rem)] font-black leading-[0.95]" style={delay(350)}>
-        {children}
-      </div>
-      {sub && (
-        <p className="wr-rise mt-6 text-xl font-medium text-white/90" style={delay(750)}>
-          {sub}
-        </p>
-      )}
-    </div>
-  )
-}
-
-interface Slide {
-  key: string
-  colors: Colors
-  content: ReactNode
-  /** What the "share this card" picture shows. Cards without one (intro, thank you) can't be shared. */
-  share?: ShareCard
-}
-
 interface SlideActions {
   onShare: () => void
-  onReplay: () => void
 }
 
-function buildSlides(d: PublicWrapped, { onShare, onReplay }: SlideActions): Slide[] {
+function buildSlides(d: PublicWrapped, { onShare }: SlideActions): Slide[] {
   const slides: Slide[] = []
   const restaurant = d.restaurant.name
 
@@ -242,7 +176,7 @@ function buildSlides(d: PublicWrapped, { onShare, onReplay }: SlideActions): Sli
   slides.push({
     key: 'outro',
     colors: ['#4c1d95', '#be185d'],
-    content: (
+    content: ({ replay }) => (
       <div className="flex h-full flex-col justify-center px-8 pb-16 text-white">
         <p className="wr-rise text-sm font-semibold uppercase tracking-[0.2em] text-white/80" style={delay(100)}>
           {d.firstName ? `Thank you, ${d.firstName}` : 'Thank you'}
@@ -257,7 +191,7 @@ function buildSlides(d: PublicWrapped, { onShare, onReplay }: SlideActions): Sli
           <button type="button" onClick={onShare} className="rounded-full bg-white px-6 py-3.5 text-base font-bold text-purple-900 shadow-lg active:scale-95">
             Share my year
           </button>
-          <button type="button" onClick={onReplay} className="rounded-full border border-white/50 px-6 py-3.5 text-base font-semibold text-white active:scale-95">
+          <button type="button" onClick={replay} className="rounded-full border border-white/50 px-6 py-3.5 text-base font-semibold text-white active:scale-95">
             Watch again
           </button>
         </div>
@@ -269,12 +203,6 @@ function buildSlides(d: PublicWrapped, { onShare, onReplay }: SlideActions): Sli
 }
 
 function Story({ data, token }: { data: PublicWrapped; token: string }) {
-  const [index, setIndex] = useState(0)
-  const [paused, setPaused] = useState(false)
-  const [sharing, setSharing] = useState(false)
-  const pressedAt = useRef(0)
-  const furthestSent = useRef(0)
-  const finishSent = useRef(false)
   // A signed-in person (the owner previewing a diner's link) is not a diner: don't count them.
   const isSignedIn = useAuthStore((s) => s.isAuthenticated)
 
@@ -282,7 +210,7 @@ function Story({ data, token }: { data: PublicWrapped; token: string }) {
   const signal = useCallback(
     (type: WrappedEventType, card?: number, cardKey?: string) => {
       if (isSignedIn) return
-      (cardKey ? publicWrappedApi.event(token, type, card, cardKey) : publicWrappedApi.event(token, type, card)).catch(() => undefined)
+      ;(cardKey ? publicWrappedApi.event(token, type, card, cardKey) : publicWrappedApi.event(token, type, card)).catch(() => undefined)
     },
     [token, isSignedIn],
   )
@@ -303,175 +231,20 @@ function Story({ data, token }: { data: PublicWrapped; token: string }) {
     }
   }, [data, signal])
 
-  const slides = buildSlides(data, {
-    onShare,
-    onReplay: () => {
-      signal('replay')
-      setIndex(0)
-    },
-  })
-  const last = slides.length - 1
-  const slide = slides[index]
-
-  // Share one card as a picture: the phone's share sheet where there is one, otherwise a download.
-  const onShareCard = useCallback(async () => {
-    if (!slide.share || sharing) return
-    setSharing(true)
-    setPaused(true)
-    try {
-      const fileName = `${data.restaurant.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-${data.year}-${slide.key}.png`
-      const file = await shareCardFile(slide.share, slide.colors, data.restaurant.name, data.year, fileName)
-      signal('card_share', undefined, slide.key)
-      const text = `My ${data.year} at ${data.restaurant.name}`
-      if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: text, text })
-      } else {
-        const href = URL.createObjectURL(file)
-        const a = document.createElement('a')
-        a.href = href
-        a.download = file.name
-        document.body.appendChild(a)
-        a.click()
-        a.remove()
-        setTimeout(() => URL.revokeObjectURL(href), 10_000)
-        toast.success('Picture saved')
-      }
-    } catch (e) {
-      // Closing the share sheet is not an error; anything else is worth telling them.
-      if (!(e instanceof DOMException && e.name === 'AbortError')) toast.error('Could not make the picture. Try again.')
-    } finally {
-      setSharing(false)
-      setPaused(false)
-    }
-  }, [slide, sharing, data, signal])
-  const next = useCallback(() => setIndex((i) => Math.min(i + 1, last)), [last])
-  const previous = useCallback(() => setIndex((i) => Math.max(i - 1, 0)), [])
-
-  // Each new furthest card is reported once. The first card is not: a link preview fetched on its own
-  // would count as a view, so "opened" starts at the second card.
-  useEffect(() => {
-    if (index >= 1 && index > furthestSent.current) {
-      furthestSent.current = index
-      signal('card', index)
-    }
-    if (index === last && !finishSent.current) {
-      finishSent.current = true
-      signal('finish')
-    }
-  }, [index, last, signal])
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowRight') next()
-      else if (e.key === 'ArrowLeft') previous()
-      else if (e.key === ' ') {
-        e.preventDefault()
-        setPaused((p) => !p)
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [next, previous])
-
-  // The link is private to one diner: keep it out of search results and give the tab a real name.
-  useEffect(() => {
-    const previousTitle = document.title
-    const meta = document.createElement('meta')
-    meta.name = 'robots'
-    meta.content = 'noindex, nofollow'
-    document.head.appendChild(meta)
-    document.title = pageTitle(data)
-    return () => {
-      document.title = previousTitle
-      meta.remove()
-    }
-  }, [data])
-
-  const press = (e: React.PointerEvent) => {
-    if ((e.target as HTMLElement).closest('button, a')) return
-    pressedAt.current = Date.now()
-    setPaused(true)
-  }
-  const release = (e: React.PointerEvent) => {
-    if ((e.target as HTMLElement).closest('button, a')) return
-    setPaused(false)
-    if (e.type !== 'pointerup' || Date.now() - pressedAt.current > 300) return
-    const frame = e.currentTarget.getBoundingClientRect()
-    if (e.clientX - frame.left < frame.width / 3) previous()
-    else next()
-  }
+  const slides = buildSlides(data, { onShare })
 
   return (
-    <div className="fixed inset-0 flex items-center justify-center bg-neutral-950">
-      <style>{STYLES}</style>
-      <div
-        className="relative h-full w-full max-w-[460px] touch-manipulation select-none overflow-hidden sm:h-[min(100%,860px)] sm:rounded-3xl"
-        style={{ background: colorsToCss(slide.colors), transition: 'background 0.6s' }}
-        onPointerDown={press}
-        onPointerUp={release}
-        onPointerCancel={release}
-        onPointerLeave={(e) => e.buttons && release(e)}
-        role="region"
-        aria-roledescription="story"
-        aria-label={pageTitle(data)}
-      >
-        <div className="wr-drift pointer-events-none absolute -left-20 top-10 h-72 w-72 rounded-full bg-white/10 blur-3xl" />
-        <div className="wr-drift pointer-events-none absolute -bottom-24 -right-16 h-80 w-80 rounded-full bg-black/15 blur-3xl" style={{ animationDelay: '-4s' }} />
-
-        <div className="absolute inset-x-0 top-0 z-10 flex gap-1.5 px-3 pt-3" aria-hidden="true">
-          {slides.map((s, i) => (
-            <div key={s.key} className="h-1 flex-1 overflow-hidden rounded-full bg-white/30">
-              <div
-                key={i === index ? `active-${index}` : s.key}
-                className="h-full origin-left bg-white"
-                style={
-                  i < index || (i === index && i === last)
-                    ? { transform: 'scaleX(1)' }
-                    : i === index
-                      ? { animation: `wr-progress ${SLIDE_MS}ms linear forwards`, animationPlayState: paused ? 'paused' : 'running' }
-                      : { transform: 'scaleX(0)' }
-                }
-                onAnimationEnd={i === index ? next : undefined}
-              />
-            </div>
-          ))}
-        </div>
-
-        <div className="absolute inset-x-0 top-7 z-10 flex items-center gap-2 px-4 text-white/90">
-          {data.restaurant.logo && <img src={data.restaurant.logo} alt="" className="h-7 w-7 rounded-full object-cover" />}
-          <span className="truncate text-sm font-semibold">{data.restaurant.name}</span>
-          {slide.share && (
-            <button
-              type="button"
-              onClick={onShareCard}
-              disabled={sharing}
-              aria-label="Share this card as a picture"
-              className="ml-auto flex h-9 w-9 items-center justify-center rounded-full bg-black/25 text-white active:scale-90 disabled:opacity-60"
-            >
-              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 002 2h10a2 2 0 002-2v-5" />
-              </svg>
-            </button>
-          )}
-        </div>
-
-        <div key={slide.key} className="relative h-full" aria-live="polite">
-          {slide.content}
-        </div>
-
-        {/* On every card. No referrer: this page's address is the diner's private key, so it is never passed on. */}
-        <a
-          href="https://tarione.com"
-          target="_blank"
-          rel="noopener noreferrer"
-          referrerPolicy="no-referrer"
-          onClick={() => signal('brand')}
-          className="absolute inset-x-0 bottom-4 z-10 mx-auto w-fit px-3 py-2 text-xs font-medium text-white/70 underline-offset-4 hover:text-white hover:underline"
-        >
-          Powered by TariOne
-        </a>
-      </div>
-    </div>
+    <StoryPlayer
+      slides={slides}
+      title={pageTitle(data)}
+      restaurant={data.restaurant}
+      year={data.year}
+      onCard={(index) => signal('card', index)}
+      onFinish={() => signal('finish')}
+      onReplay={() => signal('replay')}
+      onBrandClick={() => signal('brand')}
+      onCardShared={(key) => signal('card_share', undefined, key)}
+    />
   )
 }
 
