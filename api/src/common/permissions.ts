@@ -35,8 +35,11 @@ const WAITER_UP: RoleName[] = ['WAITER', ...CASHIER_UP];
 export const PERMISSIONS = {
   // Sell: create orders, add/edit items, set customer/waiter/notes/order type
   ORDER_SELL: [...WAITER_UP, ...LEGACY],
-  // Merge orders, move items between them, mark an order ready for payment
+  // Move items between orders (split a bill) and mark an order ready for payment
   ORDER_MERGE_MOVE: WAITER_UP,
+  // Fold another open order into this one. Cashier and up: a waiter could otherwise pull another
+  // waiter's table onto their own bill. Matches the "Merge Another Order In" button.
+  ORDER_MERGE: CASHIER_UP,
   // Void an order or apply a discount. Roles below ORDER_APPROVE (i.e. CASHIER) must include an
   // approver's PIN — a cashier voiding/discounting their own sales unsupervised is the classic
   // till-theft pattern.
