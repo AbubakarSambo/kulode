@@ -258,6 +258,8 @@ export interface Customer {
   /** Loyalty member: enrolled on purpose, separate from having a phone number */
   isMember?: boolean
   enrolledAt?: string | null
+  /** When staff recorded that they agreed to WhatsApp messages; null if not */
+  messageConsentAt?: string | null
   lifetimeSpend?: number | string
   createdAt: string
   _count?: {
