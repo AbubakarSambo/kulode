@@ -433,6 +433,7 @@ model Organization {
   loyaltyRewards       LoyaltyReward[]
   loyaltyMessages      LoyaltyMessage[]
   customerWrapped      CustomerWrapped[]
+  invoiceWriteOffs     InvoiceWriteOff[]
   memberDiscounts      MemberDiscount[]
   coverageSnapshots    CoverageSnapshot[]
   invoices             Invoice[]
@@ -937,6 +938,10 @@ model Invoice {
   taxAmount       Decimal @default(0) @map("tax_amount") @db.Decimal(12, 2)
   total           Decimal @db.Decimal(12, 2)
   amountPaid      Decimal @default(0) @map("amount_paid") @db.Decimal(12, 2)
+  // Balance the business has agreed not to collect (a dispute, goodwill, bad debt). `total` is already
+  // reduced by this, so every balance (total - amountPaid) is right everywhere; the amount originally
+  // invoiced is total + writtenOffAmount. The history is in InvoiceWriteOff.
+  writtenOffAmount Decimal @default(0) @map("written_off_amount") @db.Decimal(12, 2)
 
   notes String?
   terms String?
@@ -969,12 +974,42 @@ model Invoice {
   whatsappMessages WhatsappMessage[]
   collection          InvoiceCollection?
   collectionReminders InvoiceCollectionReminder[]
+  writeOffs           InvoiceWriteOff[]
 
   @@unique([organizationId, invoiceNumber])
   @@index([organizationId])
   @@index([clientId])
   @@index([status])
   @@map("invoices")
+}
+
+enum InvoiceWriteOffReason {
+  DISPUTED
+  GOODWILL
+  BAD_DEBT
+  OTHER
+}
+
+// A balance on an invoice that the business has agreed not to collect. Kept as its own record (who,
+// when, why) and reversible; the invoice itself is never edited behind it.
+model InvoiceWriteOff {
+  id             String                @id @default(uuid())
+  organizationId String                @map("organization_id")
+  invoiceId      String                @map("invoice_id")
+  amount         Decimal               @db.Decimal(12, 2)
+  reason         InvoiceWriteOffReason
+  note           String?
+  createdById    String                @map("created_by")
+  createdAt      DateTime              @default(now()) @map("created_at")
+  reversedAt     DateTime?             @map("reversed_at")
+  reversedById   String?               @map("reversed_by")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invoice      Invoice      @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([invoiceId])
+  @@map("invoice_write_offs")
 }
 
 // Payment installments for staged payments
