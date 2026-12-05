@@ -1,7 +1,9 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, OrderStatus, PhoneCreditSource } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { CreateCustomerDto, UpdateCustomerDto, UpdateCustomerCreditDto, CustomerFilterDto } from './dto';
+import { CreateCustomerDto, UpdateCustomerDto, UpdateCustomerCreditDto, CustomerFilterDto, BulkConsentScope } from './dto';
+import { randomUUID } from 'crypto';
+import { normalisePhone } from '../../common';
 import { paginate } from '../../common';
 import { PhoneCaptureService } from './phone-capture.service';
 
@@ -293,20 +295,98 @@ export class CustomersService {
   /**
    * Record (or withdraw) that the customer agreed to receive WhatsApp messages from the restaurant.
    * This is the one consent record every message feature reads; it does not need loyalty and does not
-   * enrol anyone. Granting again keeps the original time and person.
+   * enrol anyone. A staff member ticking it for a customer is a personal yes: it replaces a bulk
+   * confirmation, and clears an earlier STOP (the customer has just said yes again).
    */
   async setMessageConsent(id: string, organizationId: string, actorId: string, consent: boolean) {
     const customer = await this.prisma.customer.findFirst({
       where: { id, organizationId },
-      select: { id: true, phone: true, messageConsentAt: true },
+      select: { id: true, phone: true, messageConsentAt: true, messageConsentBatchId: true },
     });
     if (!customer) throw new NotFoundException('Customer not found');
     if (!consent) {
-      return this.prisma.customer.update({ where: { id }, data: { messageConsentAt: null, messageConsentById: null } });
+      return this.prisma.customer.update({
+        where: { id },
+        data: { messageConsentAt: null, messageConsentById: null, messageConsentBatchId: null },
+      });
     }
     if (!customer.phone) throw new BadRequestException('Add a phone number first');
-    if (customer.messageConsentAt) return this.prisma.customer.findUniqueOrThrow({ where: { id } });
-    return this.prisma.customer.update({ where: { id }, data: { messageConsentAt: new Date(), messageConsentById: actorId } });
+    if (customer.messageConsentAt && !customer.messageConsentBatchId) return this.prisma.customer.findUniqueOrThrow({ where: { id } });
+    return this.prisma.customer.update({
+      where: { id },
+      data: { messageConsentAt: new Date(), messageConsentById: actorId, messageConsentBatchId: null, messageOptedOutAt: null },
+    });
+  }
+
+  // Customers a bulk confirmation could cover: a valid number, no consent yet, and never said STOP.
+  private async bulkCandidates(organizationId: string, scope: BulkConsentScope): Promise<string[]> {
+    const org = await this.prisma.organization.findUniqueOrThrow({
+      where: { id: organizationId },
+      select: { phoneCountry: true, phoneBlocklist: true },
+    });
+    const rows = await this.prisma.customer.findMany({
+      where: {
+        organizationId,
+        phone: { not: null },
+        messageConsentAt: null,
+        messageOptedOutAt: null,
+        ...(scope === 'REGULARS' ? { wrapped: { some: { revokedAt: null } } } : {}),
+      },
+      select: { id: true, phone: true },
+    });
+    return rows.filter((r) => r.phone && normalisePhone(r.phone, org.phoneCountry, org.phoneBlocklist).ok).map((r) => r.id);
+  }
+
+  /** What a bulk confirmation would cover, and the owner's recent bulk batches (for undo). */
+  async bulkConsentPreview(organizationId: string) {
+    const [regulars, all, optedOut, batches] = await Promise.all([
+      this.bulkCandidates(organizationId, 'REGULARS'),
+      this.bulkCandidates(organizationId, 'ALL'),
+      this.prisma.customer.count({ where: { organizationId, messageOptedOutAt: { not: null } } }),
+      this.prisma.$queryRaw<{ batch_id: string; customers: bigint; recorded_at: Date }[]>`
+        SELECT message_consent_batch_id AS batch_id, count(*) AS customers, max(message_consent_at) AS recorded_at
+        FROM customers
+        WHERE organization_id = ${organizationId} AND message_consent_batch_id IS NOT NULL
+        GROUP BY message_consent_batch_id
+        ORDER BY max(message_consent_at) DESC
+        LIMIT 5`,
+    ]);
+    return {
+      regulars: regulars.length,
+      all: all.length,
+      optedOut,
+      batches: batches.map((b) => ({ batchId: b.batch_id, customers: Number(b.customers), recordedAt: b.recorded_at })),
+    };
+  }
+
+  /**
+   * The owner confirms, once, that these customers agreed to be messaged. Each gets the ordinary
+   * consent record plus a batch id, so it is never mistaken for the customer's own yes and can be
+   * undone. Anyone who already has consent, or who replied STOP, is left exactly as they are.
+   */
+  async bulkRecordConsent(organizationId: string, actorId: string, scope: BulkConsentScope) {
+    const ids = await this.bulkCandidates(organizationId, scope);
+    const batchId = randomUUID();
+    const now = new Date();
+    let recorded = 0;
+    for (let i = 0; i < ids.length; i += 500) {
+      const res = await this.prisma.customer.updateMany({
+        // Re-checked in the write so a customer who said STOP a moment ago is never overwritten.
+        where: { id: { in: ids.slice(i, i + 500) }, organizationId, messageConsentAt: null, messageOptedOutAt: null },
+        data: { messageConsentAt: now, messageConsentById: actorId, messageConsentBatchId: batchId },
+      });
+      recorded += res.count;
+    }
+    return { batchId, recorded };
+  }
+
+  /** Takes back one bulk confirmation. Customers who have since confirmed personally keep theirs. */
+  async undoBulkConsent(organizationId: string, batchId: string) {
+    const res = await this.prisma.customer.updateMany({
+      where: { organizationId, messageConsentBatchId: batchId },
+      data: { messageConsentAt: null, messageConsentById: null, messageConsentBatchId: null },
+    });
+    return { removed: res.count };
   }
 
   async updateCreditLimit(id: string, organizationId: string, dto: UpdateCustomerCreditDto) {
