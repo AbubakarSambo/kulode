@@ -344,3 +344,75 @@ describe('InvoicesService — invoice limit enforcement', () => {
     expect(prisma.invoice.create).not.toHaveBeenCalled();
   });
 });
+
+describe('InvoicesService — line discounts', () => {
+  let service: InvoicesService;
+  let prisma: ReturnType<typeof createMockPrisma>;
+
+  beforeEach(async () => {
+    prisma = createMockPrisma();
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        InvoicesService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: InventoryService, useValue: { reserveForInvoice: jest.fn(), releaseReservation: jest.fn() } },
+        { provide: PaystackService, useValue: {} },
+        { provide: EmailService, useValue: {} },
+        { provide: WhatsappService, useValue: {} },
+        { provide: ConfigService, useValue: { get: jest.fn().mockReturnValue('http://localhost:5173') } },
+      ],
+    }).compile();
+    service = module.get<InvoicesService>(InvoicesService);
+  });
+
+  it('stores each line’s discount and builds the totals from the discounted lines', async () => {
+    setupHappyPathMocks(prisma, orgWith({ isGrandfathered: true, vatEnabled: true, taxRate: '7.5' }));
+    await service.create(ORG_ID, USER_ID, {
+      ...baseCreateDto,
+      items: [
+        { description: 'Chairs', quantity: 3, unitPrice: 2000, discountType: 'FIXED', discountValue: 500 },
+        { description: 'Tent', quantity: 1, unitPrice: 4500 },
+      ],
+      discountType: 'PERCENTAGE',
+      discountPercent: 10,
+    } as any);
+
+    const data = prisma.invoice.create.mock.calls[0][0].data;
+    expect(data.items.create[0]).toMatchObject({ discountType: 'FIXED', discountValue: 500, discountAmount: 500, amount: 5500 });
+    expect(data.items.create[1]).toMatchObject({ discountType: null, discountAmount: 0, amount: 4500 });
+    expect(data).toMatchObject({ subtotal: 10000, discountAmount: 1000, taxAmount: 675, total: 9675 });
+  });
+
+  it('caps a fixed invoice discount bigger than the subtotal', async () => {
+    setupHappyPathMocks(prisma, orgWith({ isGrandfathered: true }));
+    await service.create(ORG_ID, USER_ID, { ...baseCreateDto, discountType: 'FIXED', discountPercent: 999 } as any);
+    expect(prisma.invoice.create.mock.calls[0][0].data).toMatchObject({ discountAmount: 100, total: 0 });
+  });
+
+  it('keeps a fixed invoice discount when only VAT changes on an edit', async () => {
+    prisma.invoice.findFirst.mockResolvedValue({
+      ...mockInvoice,
+      discountType: 'FIXED', discountPercent: '0', discountAmount: '20', taxRate: '0',
+      items: [{ quantity: '1', unitPrice: '100', discountType: null, discountValue: '0' }],
+    });
+    prisma.organization.findUnique.mockResolvedValue({ vatEnabled: false, taxRate: '0' });
+    prisma.invoice.update.mockResolvedValue(mockInvoice);
+
+    await service.update('inv-1', ORG_ID, { taxRate: 10 } as any);
+
+    expect(prisma.invoice.update.mock.calls[0][0].data).toMatchObject({ discountType: 'FIXED', discountAmount: 20, taxAmount: 8, total: 88 });
+  });
+
+  it('keeps each line’s own discount when only the invoice discount changes', async () => {
+    prisma.invoice.findFirst.mockResolvedValue({
+      ...mockInvoice,
+      items: [{ quantity: '2', unitPrice: '100', discountType: 'PERCENTAGE', discountValue: '50' }],
+    });
+    prisma.organization.findUnique.mockResolvedValue({ vatEnabled: false, taxRate: '0' });
+    prisma.invoice.update.mockResolvedValue(mockInvoice);
+
+    await service.update('inv-1', ORG_ID, { discountType: 'FIXED', discountPercent: 10 } as any);
+
+    expect(prisma.invoice.update.mock.calls[0][0].data).toMatchObject({ discountAmount: 10, total: 90 });
+  });
+});
