@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Patch,
+  Put,
   Delete,
   Body,
   Param,
@@ -11,7 +12,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { CustomersService } from './customers.service';
-import { CreateCustomerDto, UpdateCustomerDto, UpdateCustomerCreditDto, CustomerFilterDto, QuickAddCustomerDto, CapturePhoneDto, LookupPhoneQueryDto } from './dto';
+import { CreateCustomerDto, UpdateCustomerDto, UpdateCustomerCreditDto, CustomerFilterDto, QuickAddCustomerDto, CapturePhoneDto, LookupPhoneQueryDto, MessageConsentDto } from './dto';
 import { PhoneCaptureService } from './phone-capture.service';
 import { PhoneCreditSource } from '@prisma/client';
 import { CurrentUser, CurrentUserData, Can } from '../../common';
@@ -127,6 +128,17 @@ export class CustomersController {
     @CurrentUser() user: CurrentUserData,
   ) {
     return this.customersService.update(id, user.organizationId, user.id, dto);
+  }
+
+  @Put(':id/message-consent')
+  @ApiOperation({ summary: 'Record or withdraw the customer\'s agreement to receive WhatsApp messages (independent of loyalty)' })
+  @Can('PHONE_CAPTURE')
+  async setMessageConsent(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: MessageConsentDto,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    return this.customersService.setMessageConsent(id, user.organizationId, user.id, dto.consent);
   }
 
   @Patch(':id/credit')

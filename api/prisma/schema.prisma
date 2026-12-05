@@ -686,6 +686,8 @@ model Customer {
   enrolSource      LoyaltyEnrolSource? @map("enrol_source")
   // When staff recorded that the customer agreed to receive loyalty messages on WhatsApp/SMS.
   messageConsentAt DateTime?           @map("message_consent_at")
+  // Who recorded it (null once withdrawn). Consent stands on its own: it does not need loyalty.
+  messageConsentById String?           @map("message_consent_by")
   lifetimeSpend    Decimal             @default(0) @map("lifetime_spend") @db.Decimal(14, 2)
   // Max the wallet may go negative by (on-account credit). 0 = no credit approved.
   // Only an ADMIN/SUPER_ADMIN can raise this; any role can then spend against it.
