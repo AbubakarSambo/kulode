@@ -329,6 +329,10 @@ model Organization {
   // Shows floor staff (waiter and up) a live strip of today's paid/open takings on the POS pages.
   // Off by default — some owners don't want the floor seeing the branch's money.
   showTakingsStrip        Boolean   @default(false) @map("show_takings_strip")
+  // Waiters keep to their own tables: a waiter-only account sees other waiters' tables locked on
+  // the floor, can't change another waiter's order, and can't move a table or reassign its waiter
+  // (cashier and up still can). Off by default; enforced in OrdersService, not just the client.
+  waitersOwnTablesOnly    Boolean   @default(false) @map("waiters_own_tables_only")
   // Staff leaderboard settings (metrics offered, roles competing, top N, minimum orders, whether
   // everyone sees everyone's amounts). Null = defaults; see leaderboard.settings.ts.
   leaderboardSettings     Json?     @map("leaderboard_settings")

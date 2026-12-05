@@ -196,6 +196,7 @@ export interface Organization {
   serviceChargeEnabled: boolean
   showQrCode: boolean
   showTakingsStrip: boolean
+  waitersOwnTablesOnly: boolean
   shiftStartTime: string
   shiftEndTime: string
   paymentTerms?: string

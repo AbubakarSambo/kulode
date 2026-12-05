@@ -104,6 +104,11 @@ export class UpdateOrganizationDto {
   @IsBoolean()
   showTakingsStrip?: boolean;
 
+  @ApiPropertyOptional({ example: false, description: "Waiters can only work their own tables; moving a table or changing its waiter is cashier and up" })
+  @IsOptional()
+  @IsBoolean()
+  waitersOwnTablesOnly?: boolean;
+
   @ApiPropertyOptional({
     example: '06:00',
     description: 'Start of the business day ("HH:mm", 24-hour) that reports/dashboards bucket "today" against',

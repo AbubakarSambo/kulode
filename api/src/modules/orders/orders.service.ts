@@ -1006,6 +1006,42 @@ export class OrdersService {
   }
 
   /**
+   * "Waiters keep to their own tables" (Organization.waitersOwnTablesOnly). Returns null when the
+   * user isn't held to it (the setting is off, or they have ORDER_ANY_TABLE); otherwise checks they
+   * own the order (its waiter, or whoever placed it when no waiter is set) and returns its table so
+   * the caller can refuse a table move. A missing order passes through for the service to 404.
+   */
+  async assertWaiterOwnsOrder(user: { id: string; roles: string[]; organizationId: string }, orderId: string) {
+    if (hasPermission(user.roles, 'ORDER_ANY_TABLE')) return null;
+    const org = await this.prisma.organization.findUnique({
+      where: { id: user.organizationId },
+      select: { waitersOwnTablesOnly: true },
+    });
+    if (!org?.waitersOwnTablesOnly) return null;
+
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, organizationId: user.organizationId },
+      select: {
+        tableId: true,
+        waiterId: true,
+        createdById: true,
+        waiter: { select: { firstName: true } },
+        createdBy: { select: { firstName: true } },
+      },
+    });
+    if (!order) return null;
+    const ownerId = order.waiterId ?? order.createdById;
+    if (ownerId !== user.id) {
+      const owner = (order.waiterId ? order.waiter : order.createdBy)?.firstName ?? 'another waiter';
+      throw new ForbiddenException(`This is ${owner}'s table. Ask ${owner} or a supervisor to make changes.`);
+    }
+    return { tableId: order.tableId };
+  }
+
+  /** The table-move and waiter-change half of "waiters keep to their own tables". */
+  static readonly TRANSFER_REFUSED = 'Moving a table or changing its waiter is for a cashier or supervisor.';
+
+  /**
    * Refuses to put an order onto a table that already has someone else's open bill. The app's
    * table pickers only offer free tables, but a stale screen or a direct API call could otherwise
    * stack two parties' orders on one table. Checks for an active order rather than the table's

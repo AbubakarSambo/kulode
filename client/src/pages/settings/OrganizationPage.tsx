@@ -23,6 +23,7 @@ const organizationSchema = z.object({
   vatEnabled: z.boolean().optional(),
   showQrCode: z.boolean().optional(),
   showTakingsStrip: z.boolean().optional(),
+  waitersOwnTablesOnly: z.boolean().optional(),
   shiftStartTime: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'Use HH:mm format').optional(),
   shiftEndTime: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'Use HH:mm format').optional(),
   taxRate: z.number().min(0).max(100).optional(),
@@ -103,6 +104,7 @@ export function OrganizationPage() {
       vatEnabled: false,
       showQrCode: false,
       showTakingsStrip: false,
+      waitersOwnTablesOnly: false,
       shiftStartTime: '00:00',
       shiftEndTime: '23:59',
       taxRate: 0,
@@ -133,6 +135,7 @@ export function OrganizationPage() {
         vatEnabled: organization.vatEnabled,
         showQrCode: organization.showQrCode ?? false,
         showTakingsStrip: organization.showTakingsStrip ?? false,
+        waitersOwnTablesOnly: organization.waitersOwnTablesOnly ?? false,
         shiftStartTime: organization.shiftStartTime || '00:00',
         shiftEndTime: organization.shiftEndTime || '23:59',
         taxRate: Number(organization.taxRate) || 0,
@@ -159,6 +162,7 @@ export function OrganizationPage() {
         vatEnabled: !!data.vatEnabled,
         showQrCode: !!data.showQrCode,
         showTakingsStrip: !!data.showTakingsStrip,
+        waitersOwnTablesOnly: !!data.waitersOwnTablesOnly,
         taxRate: Number(data.taxRate) || 0,
         entertainmentTaxEnabled: !!data.entertainmentTaxEnabled,
         entertainmentTaxRate: Number(data.entertainmentTaxRate) || 0,
@@ -587,6 +591,22 @@ export function OrganizationPage() {
                 <p className="text-xs text-muted-foreground">
                   Waiters, cashiers and supervisors see a live strip at the top of the POS pages with
                   today's paid and open order totals for this branch.
+                </p>
+              </div>
+              <div className="space-y-3 border-t border-border pt-4">
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={watch('waitersOwnTablesOnly') || false}
+                    onChange={(e) => setValue('waitersOwnTablesOnly', e.target.checked, { shouldDirty: true })}
+                    className="h-4 w-4 rounded border-gray-300"
+                  />
+                  <span className="text-sm font-medium">Waiters keep to their own tables</span>
+                </label>
+                <p className="text-xs text-muted-foreground">
+                  Waiters see free tables and their own. Other waiters' tables show as taken and can't be
+                  opened or changed. Moving a table or changing its waiter is for cashiers and above, so
+                  at handover a supervisor reassigns the tables of anyone going home.
                 </p>
               </div>
             </CardContent>

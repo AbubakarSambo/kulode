@@ -16,6 +16,7 @@ import { formatCurrency, formatPaymentMethod, normalizePhoneForWhatsApp, cn } fr
 import { printOrderBill } from '@/lib/sendBill'
 import { useAuthStore } from '@/stores/auth'
 import { can } from '@/lib/permissions'
+import { useHeldToOwnTables, orderOwnerId } from '@/hooks/useHeldToOwnTables'
 import type { OrderItemStatus, MenuItem, OrderSource, LoyaltyEarned } from '@/types'
 import type { CreateOrderItemData } from '@/api/orders'
 
@@ -380,6 +381,9 @@ function SyncedOrderView({ id }: { id: string }) {
   const queryClient = useQueryClient()
   const currentUser = useAuthStore((s) => s.user)
   const canAcceptPayment = can(currentUser, 'PAYMENT_TAKE')
+  // "Waiters keep to their own tables": another waiter's order is view-only, and table moves and
+  // waiter changes are for cashier and up (the API refuses them either way).
+  const heldToOwnTables = useHeldToOwnTables()
   const canVoid = can(currentUser, 'ORDER_VOID_DISCOUNT')
   const canApplyDiscount = canVoid
   // A cashier can void/discount, but only with a supervisor's or manager's PIN typed in at the till.
@@ -627,7 +631,7 @@ function SyncedOrderView({ id }: { id: string }) {
     enabled: sourceModalOpen || (moveModalOpen && moveMode === 'new'),
   })
   const availableTableOptions = (tables ?? [])
-    .filter((t) => t.status === 'AVAILABLE' || t.id === order?.tableId)
+    .filter((t) => (heldToOwnTables ? t.id === order?.tableId : t.status === 'AVAILABLE' || t.id === order?.tableId))
     .map((t) => ({ id: t.id, label: t.name }))
 
   const moveItems = useMutation({
@@ -966,12 +970,16 @@ function SyncedOrderView({ id }: { id: string }) {
     )
   }
 
-  const isOpenStatus = ['OPEN', 'IN_KITCHEN', 'READY'].includes(order.status)
+  const lockedOwner =
+    heldToOwnTables && orderOwnerId(order) !== currentUser?.id
+      ? ((order.waiterId ? order.waiter : order.createdBy)?.firstName ?? 'another waiter')
+      : null
+  const isOpenStatus = !lockedOwner && ['OPEN', 'IN_KITCHEN', 'READY'].includes(order.status)
   // Adding items also pulls the order back out of "awaiting payment" (see addItems on the API
   // side), so it stays available on CLOSED_UNPAID too — e.g. a guest orders dessert while waiting
   // to settle up.
-  const canAddItems = isOpenStatus || order.status === 'CLOSED_UNPAID'
-  const canEditCustomerOrWaiter = order.status !== 'CANCELLED' && order.status !== 'MERGED'
+  const canAddItems = !lockedOwner && (isOpenStatus || order.status === 'CLOSED_UNPAID')
+  const canEditCustomerOrWaiter = !lockedOwner && order.status !== 'CANCELLED' && order.status !== 'MERGED'
   // Once a WALLET payment has actually moved money, plain "Change customer" would silently
   // re-attribute the order without touching either wallet — the wrong customer stays charged
   // and the right one never gets billed. Route through reassign-payment instead in that case.
@@ -992,6 +1000,11 @@ function SyncedOrderView({ id }: { id: string }) {
       />
 
       <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+        {lockedOwner && (
+          <div className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+            This is {lockedOwner}'s table. You can see it, but only {lockedOwner} or a supervisor can change it.
+          </div>
+        )}
         <div className="mb-4 flex items-center gap-2">
           <Badge variant={order.status === 'CLOSED_PAID' ? 'success' : order.status === 'CANCELLED' ? 'destructive' : 'default'}>
             {order.status.replace('_', ' ')}
@@ -1021,7 +1034,7 @@ function SyncedOrderView({ id }: { id: string }) {
           <span className="text-sm font-medium text-foreground">
             {order.source}{order.table ? ` · ${order.table.name}` : ''}
           </span>
-          {isOpenStatus && (
+          {isOpenStatus && !heldToOwnTables && (
             <button
               type="button"
               onClick={() => {
@@ -1101,7 +1114,7 @@ function SyncedOrderView({ id }: { id: string }) {
               )}
             </span>
           )}
-          {canEditCustomerOrWaiter && (
+          {canEditCustomerOrWaiter && !heldToOwnTables && (
             <button
               type="button"
               onClick={() => {

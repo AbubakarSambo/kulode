@@ -5,7 +5,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { toast } from 'sonner'
-import { Pencil, Plus, UtensilsCrossed } from 'lucide-react'
+import { Lock, Pencil, Plus, UtensilsCrossed } from 'lucide-react'
 import { DiningTableIcon } from '@hugeicons/core-free-icons'
 import { Header } from '@/components/layout'
 import { Button, Input, Label, Select, EmptyState } from '@/components/ui'
@@ -15,6 +15,7 @@ import { cn, formatCurrency } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth'
 import type { RestaurantTable, TableStatus } from '@/types'
 import { can } from '@/lib/permissions'
+import { useHeldToOwnTables, orderOwnerId } from '@/hooks/useHeldToOwnTables'
 
 // Statuses where a table still has a running, unpaid tab worth showing on its card.
 const ACTIVE_ORDER_STATUSES = ['OPEN', 'IN_KITCHEN', 'READY', 'CLOSED_UNPAID'] as const
@@ -51,6 +52,7 @@ export function TablesFloorPage() {
   const queryClient = useQueryClient()
   const currentUser = useAuthStore((s) => s.user)
   const canManageTables = can(currentUser, 'TABLE_MANAGE')
+  const heldToOwnTables = useHeldToOwnTables()
   const [createOpen, setCreateOpen] = useState(false)
   const [navigatingTableId, setNavigatingTableId] = useState<string | null>(null)
   const [stuckTable, setStuckTable] = useState<RestaurantTable | null>(null)
@@ -92,6 +94,16 @@ export function TablesFloorPage() {
         const person = o.waiter ?? o.createdBy!
         return [o.tableId!, `${person.firstName} ${person.lastName}`]
       }),
+  )
+
+  // "Waiters keep to their own tables": another waiter's table shows as taken, with its waiter's
+  // name, and can't be opened. Keyed to who owns the order, same rule as the API.
+  const lockedOwnerByTableId = new Map(
+    heldToOwnTables
+      ? (activeOrdersPage?.data ?? [])
+          .filter((o) => o.tableId && orderOwnerId(o) && orderOwnerId(o) !== currentUser?.id)
+          .map((o) => [o.tableId!, (o.waiter ?? o.createdBy)?.firstName ?? 'another waiter'])
+      : [],
   )
 
   // Groups tables by section, normalizing case/whitespace so "Patio", "patio", and " Patio " land
@@ -232,6 +244,11 @@ export function TablesFloorPage() {
   })
 
   const handleTableClick = async (table: RestaurantTable) => {
+    const lockedOwner = lockedOwnerByTableId.get(table.id)
+    if (lockedOwner) {
+      toast.error(`This is ${lockedOwner}'s table. Ask ${lockedOwner} or a supervisor.`)
+      return
+    }
     if (table.status === 'NEEDS_CLEANING') {
       markCleaned.mutate(table.id)
       return
@@ -356,8 +373,12 @@ export function TablesFloorPage() {
                         'relative flex flex-col items-center justify-center gap-2 rounded-2xl border p-6 text-center transition-all active:scale-95',
                         navigatingTableId === table.id ? 'pointer-events-none opacity-60' : 'cursor-pointer',
                         STATUS_STYLES[table.status],
+                        lockedOwnerByTableId.has(table.id) && 'cursor-not-allowed opacity-40 grayscale',
                       )}
                     >
+                      {lockedOwnerByTableId.has(table.id) && (
+                        <Lock className="absolute left-2 top-2 h-4 w-4" aria-label="Another waiter's table" />
+                      )}
                       {canManageTables && (
                         <button
                           type="button"
@@ -373,7 +394,7 @@ export function TablesFloorPage() {
                       )}
                       <span className="text-2xl font-extrabold">{table.name}</span>
                       <span className="text-sm font-bold uppercase tracking-wide">{STATUS_LABELS[table.status]}</span>
-                      {totalByTableId.has(table.id) && (
+                      {totalByTableId.has(table.id) && !lockedOwnerByTableId.has(table.id) && (
                         <span className="text-base font-bold">{formatCurrency(totalByTableId.get(table.id)!)}</span>
                       )}
                       {waiterByTableId.has(table.id) && (
