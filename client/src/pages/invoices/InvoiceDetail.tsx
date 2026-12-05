@@ -55,6 +55,7 @@ import type { InvoiceStatus, PaymentMethod, WhatsappMessageStatus } from '@/type
 import { useAuthStore } from '@/stores/auth'
 import { useSubscription } from '@/hooks/useSubscription'
 import { getInvoiceStatusConfig } from '@/lib/invoiceStatus'
+import { hasLineDiscounts, lineDiscountLabel } from '@/lib/invoiceLineDiscount'
 
 
 const renderStatusPill = (status: InvoiceStatus) => {
@@ -551,6 +552,7 @@ export function InvoiceDetailPage() {
                 <th className="pb-3 text-left font-bold">Description</th>
                 <th className="pb-3 text-right font-bold w-16">Qty</th>
                 <th className="pb-3 text-right font-bold w-32">Price</th>
+                {hasLineDiscounts(invoice.items) && <th className="pb-3 text-right font-bold w-32">Discount</th>}
                 <th className="pb-3 text-right font-bold w-32">Amount</th>
               </tr>
             </thead>
@@ -566,6 +568,9 @@ export function InvoiceDetailPage() {
                   <td className="py-4 text-sm font-medium text-slate-800">{item.description}</td>
                   <td className="py-4 text-right text-sm font-medium text-slate-650 tabular-nums">{item.quantity}</td>
                   <td className="py-4 text-right text-sm font-medium text-slate-650 tabular-nums">{formatCurrency(item.unitPrice)}</td>
+                  {hasLineDiscounts(invoice.items) && (
+                    <td className="py-4 text-right text-sm font-medium text-emerald-600 tabular-nums">{lineDiscountLabel(item)}</td>
+                  )}
                   <td className="py-4 text-right text-sm font-bold text-slate-900 tabular-nums">{formatCurrency(item.amount)}</td>
                 </tr>
               ))}
@@ -587,6 +592,7 @@ export function InvoiceDetailPage() {
               <div className="flex justify-between items-center text-xs">
                 <span className="text-slate-450 font-semibold">
                   {item.quantity} x {formatCurrency(item.unitPrice)}
+                  {lineDiscountLabel(item) && <span className="text-emerald-600"> · {lineDiscountLabel(item)}</span>}
                 </span>
                 <span className="font-bold text-slate-850 tabular-nums">
                   {formatCurrency(item.amount)}
@@ -605,7 +611,7 @@ export function InvoiceDetailPage() {
             </tr>
             {Number(invoice.discountAmount) > 0 && (
               <tr className="text-emerald-600">
-                <td className="py-1.5 text-left sm:text-right text-xs font-bold uppercase tracking-wider sm:pr-32">Discount ({invoice.discountPercent}%)</td>
+                <td className="py-1.5 text-left sm:text-right text-xs font-bold uppercase tracking-wider sm:pr-32">Discount{invoice.discountType !== 'FIXED' ? ` (${invoice.discountPercent}%)` : ''}</td>
                 <td className="py-1.5 text-right text-sm font-bold tabular-nums w-32">-{formatCurrency(invoice.discountAmount ?? 0)}</td>
               </tr>
             )}

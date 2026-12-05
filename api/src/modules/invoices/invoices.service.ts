@@ -22,6 +22,7 @@ import { InventoryService } from '../inventory/inventory.service';
 import { PaystackService } from '../paystack/paystack.service';
 import { EmailService } from '../email/email.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
+import { invoiceTotals, storedInvoiceDiscount } from './invoice-totals';
 
 @Injectable()
 export class InvoicesService {
@@ -164,6 +165,9 @@ export class InvoicesService {
             description: true,
             quantity: true,
             unitPrice: true,
+            discountType: true,
+            discountValue: true,
+            discountAmount: true,
             amount: true,
           },
         },
@@ -201,6 +205,9 @@ export class InvoicesService {
         description: item.description,
         quantity: Number(item.quantity),
         unitPrice: Number(item.unitPrice),
+        discountType: item.discountType,
+        discountValue: Number(item.discountValue),
+        discountAmount: Number(item.discountAmount),
         amount: Number(item.amount),
       })),
       installments: invoice.installments.map(inst => ({
@@ -308,27 +315,18 @@ export class InvoicesService {
 
     // Calculate totals
     const resolvedItems = await this.resolveItems(organizationId, dto.items);
-    const items = resolvedItems.map((item) => ({
+    const orgTaxRate = dto.taxRate !== undefined ? dto.taxRate : (organization!.vatEnabled ? Number(organization!.taxRate) : 0);
+    const totals = invoiceTotals(resolvedItems, { type: dto.discountType, value: dto.discountPercent }, orgTaxRate);
+    const items = resolvedItems.map((item, i) => ({
       description: item.description || '',
       quantity: item.quantity,
       unitPrice: item.unitPrice,
-      amount: item.quantity * item.unitPrice,
+      ...totals.lines[i],
       ...(item.serviceItemId && { serviceItemId: item.serviceItemId }),
       ...(item.inventoryItemId && { inventoryItemId: item.inventoryItemId }),
       ...(item.menuItemId && { menuItemId: item.menuItemId }),
     }));
-
-    const subtotal = items.reduce((sum, item) => sum + item.amount, 0);
-    const discountType = dto.discountType || 'PERCENTAGE';
-    const discountValue = dto.discountPercent || 0;
-    const discountPercent = discountType === 'FIXED' ? 0 : discountValue;
-    const discountAmount = discountType === 'FIXED'
-      ? discountValue
-      : subtotal * (discountValue / 100);
-    const afterDiscount = subtotal - discountAmount;
-    const orgTaxRate = dto.taxRate !== undefined ? dto.taxRate : (organization!.vatEnabled ? Number(organization!.taxRate) : 0);
-    const taxAmount = orgTaxRate > 0 ? afterDiscount * (orgTaxRate / 100) : 0;
-    const total = afterDiscount + taxAmount;
+    const { subtotal, discountType, discountPercent, discountAmount, taxAmount, total } = totals;
 
     // Validate installments if provided
     if (dto.installments && dto.installments.length > 0) {
@@ -448,12 +446,14 @@ export class InvoicesService {
         // Delete existing items and create new ones
         await tx.invoiceItem.deleteMany({ where: { invoiceId: id } });
 
-        const items = resolvedItems.map((item) => ({
+        const lines = resolvedItems.map((item) => ({ ...item, quantity: item.quantity || 1, unitPrice: item.unitPrice || 0 }));
+        const totals = invoiceTotals(lines, this.editedDiscount(dto, invoice), orgTaxRate);
+        const items = lines.map((item, i) => ({
           invoiceId: id,
           description: item.description || '',
-          quantity: item.quantity || 1,
-          unitPrice: item.unitPrice || 0,
-          amount: (item.quantity || 1) * (item.unitPrice || 0),
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          ...totals.lines[i],
           ...(item.serviceItemId && { serviceItemId: item.serviceItemId }),
           ...(item.inventoryItemId && { inventoryItemId: item.inventoryItemId }),
           ...(item.menuItemId && { menuItemId: item.menuItemId }),
@@ -461,16 +461,7 @@ export class InvoicesService {
 
         await tx.invoiceItem.createMany({ data: items });
 
-        const subtotal = items.reduce((sum, item) => sum + item.amount, 0);
-        const discountType = dto.discountType ?? invoice.discountType;
-        const discountValue = dto.discountPercent ?? Number(invoice.discountPercent);
-        const discountPercent = discountType === 'FIXED' ? 0 : discountValue;
-        const discountAmount = discountType === 'FIXED'
-          ? discountValue
-          : subtotal * (discountValue / 100);
-        const afterDiscount = subtotal - discountAmount;
-        const taxAmount = orgTaxRate > 0 ? afterDiscount * (orgTaxRate / 100) : 0;
-        const total = afterDiscount + taxAmount;
+        const { subtotal, discountType, discountPercent, discountAmount, taxAmount, total } = totals;
 
         updateData = {
           ...updateData,
@@ -500,17 +491,15 @@ export class InvoicesService {
         include: { client: true, items: true },
       });
     } else if (discountChanged || dto.taxRate !== undefined) {
-      // Only discount or tax rate changed, recalculate
-      const subtotal = Number(invoice.subtotal);
-      const discountType = dto.discountType ?? invoice.discountType;
-      const discountValue = dto.discountPercent ?? Number(invoice.discountPercent);
-      const discountPercent = discountType === 'FIXED' ? 0 : discountValue;
-      const discountAmount = discountType === 'FIXED'
-        ? discountValue
-        : subtotal * (discountValue / 100);
-      const afterDiscount = subtotal - discountAmount;
-      const taxAmount = orgTaxRate > 0 ? afterDiscount * (orgTaxRate / 100) : 0;
-      const total = afterDiscount + taxAmount;
+      // Only discount or tax rate changed: the lines (and their own discounts) stay as stored
+      const lines = invoice.items.map((item) => ({
+        quantity: Number(item.quantity),
+        unitPrice: Number(item.unitPrice),
+        discountType: item.discountType,
+        discountValue: Number(item.discountValue),
+      }));
+      const { discountType, discountPercent, discountAmount, taxAmount, total } =
+        invoiceTotals(lines, this.editedDiscount(dto, invoice), orgTaxRate);
 
       updateData = {
         ...updateData,
@@ -533,6 +522,15 @@ export class InvoicesService {
     });
 
     return updated;
+  }
+
+  /** The invoice discount after an edit: what the edit sent, else what was stored (see storedInvoiceDiscount). */
+  private editedDiscount(
+    dto: Pick<UpdateInvoiceDto, 'discountType' | 'discountPercent'>,
+    invoice: { discountType: string; discountPercent: unknown; discountAmount: unknown },
+  ) {
+    const stored = storedInvoiceDiscount(invoice);
+    return { type: dto.discountType ?? stored.type, value: dto.discountPercent ?? stored.value };
   }
 
   async markAsSent(id: string, organizationId: string) {
@@ -846,6 +844,9 @@ export class InvoicesService {
               description: item.description,
               quantity: item.quantity,
               unitPrice: item.unitPrice,
+              discountType: item.discountType,
+              discountValue: item.discountValue,
+              discountAmount: item.discountAmount,
               amount: item.amount,
               ...(item.serviceItemId && { serviceItemId: item.serviceItemId }),
               ...(item.menuItemId && {
@@ -963,6 +964,9 @@ export class InvoicesService {
             description: true,
             quantity: true,
             unitPrice: true,
+            discountType: true,
+            discountValue: true,
+            discountAmount: true,
             amount: true,
           },
         },
@@ -1095,6 +1099,9 @@ export class InvoicesService {
                   description: true,
                   quantity: true,
                   unitPrice: true,
+                  discountType: true,
+                  discountValue: true,
+                  discountAmount: true,
                   amount: true,
                 },
               },
@@ -1140,6 +1147,9 @@ export class InvoicesService {
         description: item.description,
         quantity: Number(item.quantity),
         unitPrice: Number(item.unitPrice),
+        discountType: item.discountType,
+        discountValue: Number(item.discountValue),
+        discountAmount: Number(item.discountAmount),
         amount: Number(item.amount),
       })),
       installments: invoice.installments.map(inst => ({

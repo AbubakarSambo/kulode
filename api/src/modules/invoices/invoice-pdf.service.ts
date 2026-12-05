@@ -64,6 +64,9 @@ interface InvoiceData {
     description: string;
     quantity: number;
     unitPrice: number;
+    discountType?: string | null;
+    discountValue?: number;
+    discountAmount?: number;
     amount: number;
   }>;
   installments?: Installment[];
@@ -232,6 +235,9 @@ export class InvoicePdfService {
         description: item.description,
         quantity: item.quantity,
         unitPriceLabel: this.formatCurrency(item.unitPrice),
+        discountLabel: Number(item.discountAmount) > 0
+          ? `-${this.formatCurrency(item.discountAmount!)}${item.discountType === 'PERCENTAGE' ? ` (${Number(item.discountValue)}%)` : ''}`
+          : null,
         amountLabel: this.formatCurrency(item.amount),
       })),
       subtotalLabel: this.formatCurrency(invoice.subtotal),

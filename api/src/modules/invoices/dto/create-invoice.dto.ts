@@ -61,6 +61,17 @@ export class CreateInvoiceItemDto {
   @IsNumber()
   @Min(0)
   unitPrice: number;
+
+  @ApiPropertyOptional({ enum: ['PERCENTAGE', 'FIXED'], description: 'Discount on this line: a % or a fixed amount off the line total' })
+  @IsOptional()
+  @IsIn(['PERCENTAGE', 'FIXED'])
+  discountType?: string;
+
+  @ApiPropertyOptional({ example: 10, description: 'Line discount value (percentage 0-100, or amount off the line total)' })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  discountValue?: number;
 }
 
 export class CreateInvoiceDto {
