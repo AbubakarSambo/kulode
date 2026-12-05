@@ -754,6 +754,38 @@ describe('OrdersService — status transitions across the waiter/cashier split',
       );
     });
   });
+  // ─── moving an order onto a table ────────────────────────────────────────────
+
+  describe('setSource onto a table', () => {
+    beforeEach(() => {
+      orderTypesService.requiresTable.mockResolvedValue(true);
+      (prisma as unknown as { restaurantTable: { findFirst: jest.Mock } }).restaurantTable = {
+        findFirst: jest.fn().mockResolvedValue({ id: 'table-2', name: 'T2' }),
+      };
+      prisma.order.findFirst.mockResolvedValue(orderWith({ tableId: 'table-1' }));
+      prisma.__tx.order.update.mockResolvedValue(orderWith({ tableId: 'table-2' }));
+    });
+
+    it('refuses a table that already has an open order', async () => {
+      prisma.__tx.order.findFirst.mockResolvedValue({ id: 'someone-elses-order' });
+      await expect(service.setSource(ORG_ID, ORDER_ID, { source: 'Dine In', tableId: 'table-2' })).rejects.toThrow(
+        'T2 already has an open order',
+      );
+      expect(prisma.__tx.order.update).not.toHaveBeenCalled();
+    });
+
+    it('moves the order when the table is free', async () => {
+      prisma.__tx.order.findFirst.mockResolvedValue(null);
+      await service.setSource(ORG_ID, ORDER_ID, { source: 'Dine In', tableId: 'table-2' });
+      expect(prisma.__tx.order.update).toHaveBeenCalled();
+    });
+
+    it('does not check when the order stays on its own table', async () => {
+      await service.setSource(ORG_ID, ORDER_ID, { source: 'Dine In', tableId: 'table-1' });
+      expect(prisma.__tx.order.findFirst).not.toHaveBeenCalled();
+    });
+  });
+
   // ─── setCustomer on a paid order (loyalty spend moves with the order) ────────
 
   describe('setCustomer on a paid order', () => {
