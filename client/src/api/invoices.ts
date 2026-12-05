@@ -1,6 +1,17 @@
 import apiClient from './client'
 import type { Invoice, InvoiceStatus, ServiceItem, PaginatedResponse, ApiResponse } from '@/types'
 
+export type WriteOffReason = 'DISPUTED' | 'GOODWILL' | 'BAD_DEBT' | 'OTHER'
+
+export interface InvoiceWriteOff {
+  id: string
+  amount: string | number
+  reason: WriteOffReason
+  note: string | null
+  createdAt: string
+  reversedAt: string | null
+}
+
 export interface InvoiceFilters {
   page?: number
   limit?: number
@@ -72,6 +83,22 @@ export const invoicesApi = {
 
   send: async (id: string): Promise<Invoice & { paymentLinkWarning?: string | null }> => {
     const response = await apiClient.post<ApiResponse<Invoice & { paymentLinkWarning?: string | null }>>(`/invoices/${id}/send`)
+    return response.data.data
+  },
+
+  /** Write off (part of) the balance of a partially paid invoice. Leave the amount out for the whole balance. */
+  writeOff: async (id: string, data: { reason: WriteOffReason; amount?: number; note?: string }): Promise<{ status: string; total: number; writtenOffAmount: number }> => {
+    const response = await apiClient.post<ApiResponse<{ status: string; total: number; writtenOffAmount: number }>>(`/invoices/${id}/write-off`, data)
+    return response.data.data
+  },
+
+  writeOffs: async (id: string): Promise<InvoiceWriteOff[]> => {
+    const response = await apiClient.get<ApiResponse<InvoiceWriteOff[]>>(`/invoices/${id}/write-offs`)
+    return response.data.data
+  },
+
+  undoWriteOff: async (id: string, writeOffId: string): Promise<{ status: string; total: number }> => {
+    const response = await apiClient.post<ApiResponse<{ status: string; total: number }>>(`/invoices/${id}/write-offs/${writeOffId}/undo`)
     return response.data.data
   },
 

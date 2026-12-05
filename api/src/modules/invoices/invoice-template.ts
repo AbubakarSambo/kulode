@@ -43,6 +43,8 @@ export interface RenderableInvoice {
   subtotalLabel: string;
   discount?: { label: string; amountLabel: string } | null;
   tax?: { label: string; amountLabel: string } | null;
+  /** Shown above the total, so subtotal, tax and write-off add up to what is payable. */
+  writtenOff?: { amountLabel: string } | null;
   totalLabel: string;
   amountPaidLabel?: string | null;
   balanceDueLabel?: string | null;
@@ -320,6 +322,11 @@ export function buildInvoiceHtml(invoice: RenderableInvoice): string {
         <div class="totals-row">
           <div>${escapeHtml(invoice.tax.label)}</div>
           <div class="value">${escapeHtml(invoice.tax.amountLabel)}</div>
+        </div>` : ''}
+        ${invoice.writtenOff ? `
+        <div class="totals-row positive">
+          <div>Written off</div>
+          <div class="value">-${escapeHtml(invoice.writtenOff.amountLabel)}</div>
         </div>` : ''}
         <div class="totals-divider"></div>
         <div class="totals-row total">
