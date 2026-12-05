@@ -32,6 +32,8 @@ interface InvoiceData {
   taxAmount: number;
   total: number;
   amountPaid: number;
+  /** Balance the business agreed not to collect; `total` is already reduced by it. */
+  writtenOffAmount?: number;
   notes?: string | null;
   terms?: string | null;
   paymentUrl?: string | null;
@@ -250,6 +252,7 @@ export class InvoicePdfService {
       tax: Number(invoice.taxAmount) > 0
         ? { label: `VAT (${invoice.taxRate ?? 7.5}%)`, amountLabel: this.formatCurrency(invoice.taxAmount) }
         : null,
+      writtenOff: Number(invoice.writtenOffAmount ?? 0) > 0 ? { amountLabel: this.formatCurrency(invoice.writtenOffAmount!) } : null,
       totalLabel: this.formatCurrency(invoice.total),
       amountPaidLabel: Number(invoice.amountPaid) > 0 ? this.formatCurrency(invoice.amountPaid) : null,
       balanceDueLabel: Number(invoice.amountPaid) > 0 ? this.formatCurrency(balanceDue) : null,

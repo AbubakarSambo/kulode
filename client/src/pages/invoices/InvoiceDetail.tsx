@@ -46,6 +46,7 @@ function MenuIcon({ className }: { className?: string }) {
 import { Header } from '@/components/layout'
 import { Button, Input, Label, Select, Textarea, Card, CardContent, CardHeader, CardTitle, ConfirmDialog, DropdownPanel } from '@/components/ui'
 import { Modal } from '@/components/shared/Modal'
+import { WriteOffDialog, WriteOffHistory } from './WriteOff'
 import { invoicesApi, paymentsApi, organizationsApi } from '@/api'
 import apiClient from '@/api/client'
 import type { ApiResponse } from '@/types'
@@ -116,6 +117,7 @@ export function InvoiceDetailPage() {
   const [lifecycleOpen, setLifecycleOpen] = useState(false)
   const [isFabMenuOpen, setIsFabMenuOpen] = useState(false)
   const [isMoreDropdownOpen, setIsMoreDropdownOpen] = useState(false)
+  const [writeOffOpen, setWriteOffOpen] = useState(false)
 
   const { data: invoice, isLoading } = useQuery({
     queryKey: ['invoices', id],
@@ -338,6 +340,10 @@ export function InvoiceDetailPage() {
   const canRecordPayment = invoice.status !== 'DRAFT' && invoice.status !== 'CANCELLED' && invoice.status !== 'PAID'
   const canSend = invoice.status === 'DRAFT'
   const hasReceivedPayment = Number(invoice.amountPaid) > 0
+  // Agreed not to collect the rest of a part-paid invoice (a dispute settled for less). Admins only.
+  const isAdmin = !!user?.roles.some((r) => r === 'ADMIN' || r === 'SUPER_ADMIN')
+  const canWriteOff = isAdmin && hasReceivedPayment && outstanding > 0 && ['SENT', 'OVERDUE', 'PARTIALLY_PAID'].includes(invoice.status)
+  const writtenOff = Number(invoice.writtenOffAmount ?? 0)
   const canCancel = invoice.status !== 'PAID' && invoice.status !== 'CANCELLED' && !hasReceivedPayment
   const canDelete = (isSuperAdmin || invoice.status === 'DRAFT') && !hasReceivedPayment
   const hasInstallments = (invoice.installments?.length ?? 0) > 0
@@ -621,6 +627,12 @@ export function InvoiceDetailPage() {
                 <td className="py-1.5 text-right text-sm font-semibold text-slate-705 tabular-nums w-32">{formatCurrency(invoice.taxAmount)}</td>
               </tr>
             )}
+            {writtenOff > 0 && (
+              <tr className="text-slate-500">
+                <td className="py-1.5 text-left sm:text-right text-xs font-bold uppercase tracking-wider text-slate-400 sm:pr-32">Written off</td>
+                <td className="py-1.5 text-right text-sm font-semibold tabular-nums w-32">-{formatCurrency(writtenOff)}</td>
+              </tr>
+            )}
             <tr className="border-t border-[#eef4ff]/60 bg-[#0037b0]/02">
               <td className="py-4 text-left sm:text-right text-xs font-bold uppercase tracking-wider text-slate-700 sm:pr-32">Total</td>
               <td className="py-4 text-right text-lg font-bold text-slate-900 tabular-nums w-32">{formatCurrency(invoice.total)}</td>
@@ -640,6 +652,8 @@ export function InvoiceDetailPage() {
           </tbody>
         </table>
       </div>
+
+      {writtenOff > 0 && <WriteOffHistory invoiceId={invoice.id} canUndo={isAdmin && !isExpired} />}
 
       {/* Notes */}
       {invoice.notes && (
@@ -801,6 +815,20 @@ export function InvoiceDetailPage() {
                   </button>
                 )}
 
+                {!isExpired && canWriteOff && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMoreDropdownOpen(false)
+                      setWriteOffOpen(true)
+                    }}
+                    className="w-full text-left px-3.5 py-2.5 text-xs font-semibold rounded-lg text-slate-700 hover:bg-slate-50 transition-colors flex items-center gap-2 cursor-pointer"
+                  >
+                    <HugeiconsIcon icon={Cancel01Icon} size={14} strokeWidth={1.5} />
+                    Write off balance
+                  </button>
+                )}
+
                 {!isExpired && canCancel && (
                   <button
                     type="button"
@@ -932,6 +960,20 @@ export function InvoiceDetailPage() {
                   >
                     <HugeiconsIcon icon={Copy01Icon} size={14} strokeWidth={1.5} />
                     Duplicate
+                  </button>
+                )}
+
+                {!isExpired && canWriteOff && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMoreDropdownOpen(false)
+                      setWriteOffOpen(true)
+                    }}
+                    className="w-full text-left px-3.5 py-2.5 text-xs font-semibold rounded-lg text-slate-700 hover:bg-slate-50 transition-colors flex items-center gap-2 cursor-pointer"
+                  >
+                    <HugeiconsIcon icon={Cancel01Icon} size={14} strokeWidth={1.5} />
+                    Write off balance
                   </button>
                 )}
 
@@ -1445,6 +1487,8 @@ export function InvoiceDetailPage() {
           </div>
         </form>
       </Modal>
+
+      <WriteOffDialog invoiceId={invoice.id} balance={outstanding} isOpen={writeOffOpen} onClose={() => setWriteOffOpen(false)} />
 
       {/* Confirm Delete Dialog */}
       <ConfirmDialog

@@ -336,6 +336,8 @@ export interface Invoice {
   taxAmount: number
   total: number
   amountPaid: number
+  /** Balance agreed not to collect. `total` is already reduced by it; the amount originally invoiced is total + this. */
+  writtenOffAmount?: number
   notes?: string
   terms?: string
   paymentUrl?: string
