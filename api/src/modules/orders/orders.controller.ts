@@ -10,6 +10,7 @@ import {
   Res,
   ParseUUIDPipe,
   BadRequestException,
+  ForbiddenException,
   Logger,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -90,12 +91,13 @@ export class OrdersController {
 
   @Post(':id/items')
   @Can('ORDER_SELL')
-  addItems(
-    @CurrentUser('organizationId') organizationId: string,
+  async addItems(
+    @CurrentUser() user: CurrentUserData,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: AddOrderItemsDto,
   ) {
-    return this.ordersService.addItems(organizationId, id, dto);
+    await this.ordersService.assertWaiterOwnsOrder(user, id);
+    return this.ordersService.addItems(user.organizationId, id, dto);
   }
 
   @Patch(':id/items/:itemId/status')
@@ -120,83 +122,98 @@ export class OrdersController {
 
   @Patch(':id/items/:itemId')
   @Can('ORDER_SELL')
-  updateItem(
+  async updateItem(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('itemId', ParseUUIDPipe) itemId: string,
     @Body() dto: UpdateOrderItemDto,
     @CurrentUser() user: CurrentUserData,
   ) {
+    await this.ordersService.assertWaiterOwnsOrder(user, id);
     return this.ordersService.updateItem(user.organizationId, id, itemId, dto, user);
   }
 
   @Patch(':id/customer')
   @Can('ORDER_SELL')
-  setCustomer(
+  async setCustomer(
     @CurrentUser() user: CurrentUserData,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateOrderCustomerDto,
   ) {
+    await this.ordersService.assertWaiterOwnsOrder(user, id);
     return this.ordersService.setCustomer(user.organizationId, id, dto, user);
   }
 
   @Post(':id/member-discount')
   @Can('LOYALTY_ENROL')
-  applyMemberDiscount(
+  async applyMemberDiscount(
     @CurrentUser() user: CurrentUserData,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ApplyMemberDiscountDto,
   ) {
+    await this.ordersService.assertWaiterOwnsOrder(user, id);
     return this.ordersService.applyMemberDiscount(user.organizationId, id, user, dto.approverPin);
   }
 
   @Delete(':id/member-discount')
   @Can('LOYALTY_ENROL')
-  removeMemberDiscount(@CurrentUser('organizationId') organizationId: string, @Param('id', ParseUUIDPipe) id: string) {
-    return this.ordersService.removeMemberDiscount(organizationId, id);
+  async removeMemberDiscount(@CurrentUser() user: CurrentUserData, @Param('id', ParseUUIDPipe) id: string) {
+    await this.ordersService.assertWaiterOwnsOrder(user, id);
+    return this.ordersService.removeMemberDiscount(user.organizationId, id);
   }
 
   @Post(':id/redeem-reward')
   @Can('LOYALTY_ENROL')
-  redeemReward(
+  async redeemReward(
     @CurrentUser() user: CurrentUserData,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: RedeemRewardDto,
   ) {
+    await this.ordersService.assertWaiterOwnsOrder(user, id);
     return this.ordersService.redeemReward(user.organizationId, id, dto, user);
   }
 
   @Patch(':id/waiter')
   @Can('ORDER_SELL')
-  setWaiter(
-    @CurrentUser('organizationId') organizationId: string,
+  async setWaiter(
+    @CurrentUser() user: CurrentUserData,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateOrderWaiterDto,
   ) {
-    return this.ordersService.setWaiter(organizationId, id, dto);
+    if (await this.ordersService.assertWaiterOwnsOrder(user, id)) {
+      throw new ForbiddenException(OrdersService.TRANSFER_REFUSED);
+    }
+    return this.ordersService.setWaiter(user.organizationId, id, dto);
   }
 
   @Patch(':id/notes')
   @Can('ORDER_SELL')
-  setNotes(
-    @CurrentUser('organizationId') organizationId: string,
+  async setNotes(
+    @CurrentUser() user: CurrentUserData,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateOrderNotesDto,
   ) {
-    return this.ordersService.setNotes(organizationId, id, dto);
+    await this.ordersService.assertWaiterOwnsOrder(user, id);
+    return this.ordersService.setNotes(user.organizationId, id, dto);
   }
 
   @Patch(':id/source')
   @Can('ORDER_SELL')
-  setSource(
-    @CurrentUser('organizationId') organizationId: string,
+  async setSource(
+    @CurrentUser() user: CurrentUserData,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateOrderSourceDto,
   ) {
-    return this.ordersService.setSource(organizationId, id, dto);
+    // A waiter held to their own tables can still reclassify the order where it sits, but not
+    // move it to another table or off its table.
+    const own = await this.ordersService.assertWaiterOwnsOrder(user, id);
+    if (own && (dto.tableId ?? null) !== own.tableId) {
+      throw new ForbiddenException(OrdersService.TRANSFER_REFUSED);
+    }
+    return this.ordersService.setSource(user.organizationId, id, dto);
   }
 
   @Post(':id/merge')
-  @Can('ORDER_MERGE_MOVE')
+  @Can('ORDER_MERGE')
   merge(
     @CurrentUser('organizationId') organizationId: string,
     @Param('id', ParseUUIDPipe) id: string,
@@ -207,21 +224,29 @@ export class OrdersController {
 
   @Post(':id/move-items')
   @Can('ORDER_MERGE_MOVE')
-  moveItems(
-    @CurrentUser('organizationId') organizationId: string,
+  async moveItems(
+    @CurrentUser() user: CurrentUserData,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: MoveOrderItemsDto,
   ) {
-    return this.ordersService.moveItems(organizationId, id, dto);
+    // Splitting a bill on the waiter's own table stays open to them; moving items to another
+    // table, or onto someone else's order, does not.
+    const own = await this.ordersService.assertWaiterOwnsOrder(user, id);
+    if (own) {
+      if (dto.tableId && dto.tableId !== own.tableId) throw new ForbiddenException(OrdersService.TRANSFER_REFUSED);
+      if (dto.destinationOrderId) await this.ordersService.assertWaiterOwnsOrder(user, dto.destinationOrderId);
+    }
+    return this.ordersService.moveItems(user.organizationId, id, dto);
   }
 
   @Post(':id/mark-awaiting-payment')
   @Can('ORDER_MERGE_MOVE')
-  markAwaitingPayment(
-    @CurrentUser('organizationId') organizationId: string,
+  async markAwaitingPayment(
+    @CurrentUser() user: CurrentUserData,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.ordersService.markAwaitingPayment(organizationId, id);
+    await this.ordersService.assertWaiterOwnsOrder(user, id);
+    return this.ordersService.markAwaitingPayment(user.organizationId, id);
   }
 
   @Post(':id/cancel')

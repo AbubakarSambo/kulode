@@ -15,6 +15,7 @@ export interface UpdateOrganizationData {
   serviceChargeEnabled?: boolean
   showQrCode?: boolean
   showTakingsStrip?: boolean
+  waitersOwnTablesOnly?: boolean
   shiftStartTime?: string
   shiftEndTime?: string
   paymentTerms?: string

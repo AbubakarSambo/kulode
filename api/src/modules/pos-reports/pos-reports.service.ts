@@ -26,7 +26,9 @@ export class PosReportsService {
   /**
    * Mirrors a POS Z-report: sales/quantity by menu category, per-product totals, and
    * order/cashier counts, for an inclusive day (or day range). Only fully paid orders count
-   * as "sales" — CLOSED_UNPAID orders never get a closedAt, so they fall outside any range.
+   * as "sales": the CLOSED_PAID filter below leaves out CLOSED_UNPAID (awaiting payment) orders,
+   * even though they do get a closedAt when marked ready. Paying one later resets closedAt, so it
+   * counts on the day the money came in.
    */
   async getItemSalesReport(organizationId: string, from: string, to?: string, fromTime?: string, toTime?: string, waiterId?: string) {
     const rangeEnd = to ?? from;
