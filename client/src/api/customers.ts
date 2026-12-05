@@ -112,6 +112,12 @@ export const customersApi = {
     return response.data.data
   },
 
+  /** Record or withdraw the customer's agreement to WhatsApp messages. Independent of loyalty. */
+  setMessageConsent: async (id: string, consent: boolean): Promise<Customer> => {
+    const response = await apiClient.put<ApiResponse<Customer>>(`/customers/${id}/message-consent`, { consent })
+    return response.data.data
+  },
+
   updateCredit: async (id: string, creditLimit: number): Promise<Customer> => {
     const response = await apiClient.patch<ApiResponse<Customer>>(`/customers/${id}/credit`, { creditLimit })
     return response.data.data

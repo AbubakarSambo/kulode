@@ -99,7 +99,7 @@ function SendCard({ preview, onSendAll, sending }: { preview: WrappedSendPreview
         <div>
           <p className="font-medium">Send on WhatsApp</p>
           <p className="mt-1 text-sm text-muted-foreground">
-            Each person gets one message with their own link. Only customers with a phone number who agreed to be messaged are included.
+            Each person gets one message with their own link. Only customers with a phone number who agreed to be messaged are included. You can record that on the customer's page.
           </p>
         </div>
         {preview.testAccount ? (

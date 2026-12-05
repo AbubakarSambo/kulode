@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, OrderStatus, PhoneCreditSource } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateCustomerDto, UpdateCustomerDto, UpdateCustomerCreditDto, CustomerFilterDto } from './dto';
@@ -288,6 +288,25 @@ export class CustomersService {
       await this.phoneCapture.setPhone({ organizationId, actorId, source: PhoneCreditSource.CUSTOMER_FORM }, id, phone);
     }
     return this.prisma.customer.update({ where: { id }, data: rest });
+  }
+
+  /**
+   * Record (or withdraw) that the customer agreed to receive WhatsApp messages from the restaurant.
+   * This is the one consent record every message feature reads; it does not need loyalty and does not
+   * enrol anyone. Granting again keeps the original time and person.
+   */
+  async setMessageConsent(id: string, organizationId: string, actorId: string, consent: boolean) {
+    const customer = await this.prisma.customer.findFirst({
+      where: { id, organizationId },
+      select: { id: true, phone: true, messageConsentAt: true },
+    });
+    if (!customer) throw new NotFoundException('Customer not found');
+    if (!consent) {
+      return this.prisma.customer.update({ where: { id }, data: { messageConsentAt: null, messageConsentById: null } });
+    }
+    if (!customer.phone) throw new BadRequestException('Add a phone number first');
+    if (customer.messageConsentAt) return this.prisma.customer.findUniqueOrThrow({ where: { id } });
+    return this.prisma.customer.update({ where: { id }, data: { messageConsentAt: new Date(), messageConsentById: actorId } });
   }
 
   async updateCreditLimit(id: string, organizationId: string, dto: UpdateCustomerCreditDto) {

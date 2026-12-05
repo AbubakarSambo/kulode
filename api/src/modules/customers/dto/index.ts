@@ -4,3 +4,4 @@ export * from './update-customer-credit.dto';
 export * from './customer-filter.dto';
 export * from './quick-add-customer.dto';
 export * from './capture-phone.dto';
+export * from './message-consent.dto';
