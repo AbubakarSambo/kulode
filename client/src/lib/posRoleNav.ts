@@ -71,6 +71,36 @@ export const RESTRICTED_ROLE_HREFS: Partial<Record<UserRole, readonly AllowedHre
   STOREKEEPER: STOREKEEPER_ALLOWED_HREFS,
 }
 
+// The mobile/tablet bottom dock holds at most this many links, plus "More". It used to show every
+// href a role could reach: a cashier who also works the pass got 12 buttons in a ~450px bar, the
+// labels crushed and "More" pushed off the edge. Everything else is still in the More drawer,
+// which lists every page the role can open.
+export const DOCK_MAX = 4
+
+// Most-used first: the till, then the floor, then the kitchen boards, then the rest.
+const DOCK_PRIORITY: readonly AllowedHref[] = [
+  '/pos/order/new',
+  '/pos/orders',
+  '/pos/tables',
+  '/pos/kitchen',
+  '/pos/drinks',
+  '/inventory',
+  '/pos/customers',
+  '/pos/shift',
+  '/pos/payments',
+  '/pos/dashboard',
+  '/pos/reports',
+  '/pos/leaderboard',
+  '/pos/unreconciled-transfers',
+  '/pos/menu',
+  '/pos/categories',
+]
+
+/** The hrefs a restricted user gets in the bottom dock: their top DOCK_MAX by DOCK_PRIORITY. */
+export function dockHrefs(allowed: readonly AllowedHref[]): AllowedHref[] {
+  return DOCK_PRIORITY.filter((href) => allowed.includes(href)).slice(0, DOCK_MAX)
+}
+
 /** Null means "unrestricted" — at least one of the user's roles isn't in RESTRICTED_ROLE_HREFS. */
 export function getRestrictedHrefsUnion(userRoles: UserRole[]): AllowedHref[] | null {
   const hasUnrestrictedRole = userRoles.some((r) => !(r in RESTRICTED_ROLE_HREFS))

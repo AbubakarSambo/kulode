@@ -58,7 +58,7 @@ import { useLoyaltyOn } from '@/hooks/useLoyaltyOn'
 import { cn } from '@/lib/utils'
 import { isPinEligible } from '@/lib/pin'
 import { can, canHoldPin } from '@/lib/permissions'
-import { getRestrictedHrefsUnion, type AllowedHref } from '@/lib/posRoleNav'
+import { dockHrefs, getRestrictedHrefsUnion, type AllowedHref } from '@/lib/posRoleNav'
 import { isRetailHidden, retailNavLabel, retailPageTitle } from '@/lib/retailNav'
 import { RESTAURANT_GROUP_HREFS, RESTAURANT_NAV_LABELS } from '@/lib/restaurantNav'
 import { navPageTitle } from '@/lib/navTitle'
@@ -159,10 +159,12 @@ export function AppLayout() {
   }
 
   const navItems = restrictedHrefsUnion
-    ? restrictedHrefsUnion
+    ? // Only the top few go in the dock; the More drawer lists the rest (see DOCK_MAX)
+      dockHrefs(
         // Same retail filtering/naming the desktop sidebar applies — without it a retail cashier's
         // dock linked to Menu/Categories/Tables, which just bounce back to Sell
-        .filter((href) => !(isRetail && isRetailHidden(href)))
+        restrictedHrefsUnion.filter((href) => !(isRetail && isRetailHidden(href))),
+      )
         .map((href) => {
           const item = RESTRICTED_NAV_ITEMS_BY_HREF[href]
           return { href, ...item, name: isRetail ? retailNavLabel(href, item.name) : item.name }
