@@ -1370,7 +1370,7 @@ function SyncedOrderView({ id }: { id: string }) {
           </div>
         )}
 
-        {isOpenStatus && (canVoid || canAcceptPayment) && (
+        {isOpenStatus && can(currentUser, 'ORDER_MERGE') && (
           <div className="mt-3">
             <Button variant="outline" className="w-full" onClick={() => setMergeModalOpen(true)}>
               Merge Another Order In

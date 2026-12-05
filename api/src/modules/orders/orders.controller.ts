@@ -196,7 +196,7 @@ export class OrdersController {
   }
 
   @Post(':id/merge')
-  @Can('ORDER_MERGE_MOVE')
+  @Can('ORDER_MERGE')
   merge(
     @CurrentUser('organizationId') organizationId: string,
     @Param('id', ParseUUIDPipe) id: string,
