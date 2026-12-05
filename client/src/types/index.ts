@@ -303,6 +303,10 @@ export interface InvoiceItem {
   description: string
   quantity: number
   unitPrice: number
+  /** Optional discount on this line; null/absent when there is none (see lib/invoiceTotals.ts) */
+  discountType?: 'PERCENTAGE' | 'FIXED' | null
+  discountValue?: number
+  discountAmount?: number
   amount: number
 }
 
@@ -323,6 +327,7 @@ export interface Invoice {
   issueDate: string
   dueDate: string
   subtotal: number
+  discountType?: 'PERCENTAGE' | 'FIXED'
   discountPercent?: number
   discountAmount?: number
   taxRate?: number

@@ -26,6 +26,8 @@ export interface CreateInvoiceData {
     description: string
     quantity: number
     unitPrice: number
+    discountType?: 'PERCENTAGE' | 'FIXED'
+    discountValue?: number
   }>
   discountType?: 'PERCENTAGE' | 'FIXED'
   discountPercent?: number

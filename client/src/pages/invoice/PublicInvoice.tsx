@@ -19,6 +19,7 @@ import { formatCurrency, formatDate } from '@/lib/utils'
 import { posthog } from '@/lib/posthog'
 import { toast } from 'sonner'
 import type { InvoiceStatus } from '@/types'
+import { lineDiscountLabel } from '@/lib/invoiceLineDiscount'
 
 interface PublicInvoiceData {
   invoiceNumber: string
@@ -60,6 +61,9 @@ interface PublicInvoiceData {
     description: string
     quantity: number
     unitPrice: number
+    discountType?: 'PERCENTAGE' | 'FIXED' | null
+    discountValue?: number
+    discountAmount?: number
     amount: number
   }>
   installments?: Array<{
@@ -528,7 +532,12 @@ export function PublicInvoicePage() {
                       index % 2 === 1 ? 'bg-[#f8f9ff]' : 'bg-white'
                     }`}
                   >
-                    <span className="font-semibold text-[#121c28] leading-snug pr-2">{item.description}</span>
+                    <span className="font-semibold text-[#121c28] leading-snug pr-2">
+                      {item.description}
+                      {lineDiscountLabel(item) && (
+                        <span className="block font-medium text-[#006c49] tabular-nums">Discount {lineDiscountLabel(item)}</span>
+                      )}
+                    </span>
                     <span className="text-[#434655] text-right tabular-nums self-start">{item.quantity}</span>
                     <span className="text-[#434655] text-right tabular-nums self-start">{formatCurrency(item.unitPrice)}</span>
                     <span className="font-bold text-[#121c28] text-right tabular-nums self-start">{formatCurrency(item.amount)}</span>
