@@ -178,7 +178,7 @@ export function OnlineOrdersPage() {
           <section>
             <h2 className="mb-1 text-lg font-semibold">Refunds to make</h2>
             <p className="mb-2 text-sm text-muted-foreground">
-              Refund these from your Paystack dashboard (search the reference), then mark them here.
+              Tari1 makes these refunds: send us the reference. Mark each one here once the guest has their money.
             </p>
             <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
               {refunds.map((order) => (
@@ -214,7 +214,7 @@ export function OnlineOrdersPage() {
           <div className="space-y-4">
             <p className="text-sm">
               {declining.customerName} paid {formatPrice(declining.paidAmount)}. They'll be told the restaurant can't take the
-              order, and you'll need to refund them.
+              order, and their money will need to be refunded.
             </p>
             <div>
               <Label htmlFor="decline-reason">Reason (for your records)</Label>
@@ -231,8 +231,8 @@ export function OnlineOrdersPage() {
         {refunding && (
           <div className="space-y-4">
             <p className="text-sm">
-              Only do this once you have sent {formatPrice(refunding.paidAmount)} back to {refunding.customerName}. This doesn't
-              send any money.
+              Only do this once {formatPrice(refunding.paidAmount)} has gone back to {refunding.customerName}. This doesn't send
+              any money; it removes the payment from your takings.
             </p>
             <Button className="w-full" isLoading={refunded.isPending} onClick={() => refunded.mutate(refunding)}>
               I've refunded it
