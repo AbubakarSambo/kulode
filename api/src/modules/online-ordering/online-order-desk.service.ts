@@ -1,6 +1,7 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional, Logger, NotFoundException } from '@nestjs/common';
 import { OrderStatus, Prisma } from '@prisma/client';
 import { OrdersService } from '../orders/orders.service';
+import { AnalyticsService } from '../analytics/analytics.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { WhatsappService } from '../whatsapp';
 
@@ -36,6 +37,7 @@ export class OnlineOrderDeskService {
     private readonly prisma: PrismaService,
     private readonly orders: OrdersService,
     private readonly whatsapp: WhatsappService,
+    @Optional() private readonly analytics?: AnalyticsService,
   ) {}
 
   /** Cheap enough to poll: drives the strip that tells staff something is waiting. */
@@ -96,6 +98,7 @@ export class OnlineOrderDeskService {
       data: { acceptedAt: new Date(), acceptedById: userId },
     });
     if (claimed.count === 0) throw new BadRequestException('This order has already been handled');
+    this.analytics?.capture(organizationId, 'online_order_accepted', { fulfilment: checkout.fulfilment, minutes_waiting: this.minutesSince(checkout.paidAt) });
     return this.tellGuest(checkout, TEMPLATES.accepted, [
       checkout.customerName,
       checkout.organization.name,
@@ -112,6 +115,7 @@ export class OnlineOrderDeskService {
       data: { readyAt: new Date() },
     });
     if (claimed.count === 0) throw new BadRequestException('Accept the order first, or it has already been marked');
+    this.analytics?.capture(organizationId, 'online_order_ready', { fulfilment: checkout.fulfilment, minutes_since_paid: this.minutesSince(checkout.paidAt) });
     const template = checkout.fulfilment === 'DELIVERY' ? TEMPLATES.outForDelivery : TEMPLATES.ready;
     return this.tellGuest(checkout, template, [
       checkout.customerName,
@@ -131,6 +135,7 @@ export class OnlineOrderDeskService {
     const why = reason?.trim();
     await this.orders.cancel(organizationId, checkout.orderId, actor, undefined, why ? `Online order declined: ${why}` : 'Online order declined');
     await this.prisma.onlineOrder.update({ where: { id }, data: { reviewReason: why ? `Declined: ${why}` : 'Declined by the restaurant' } });
+    this.analytics?.capture(organizationId, 'online_order_declined', { fulfilment: checkout.fulfilment, minutes_waiting: this.minutesSince(checkout.paidAt) });
     return this.tellGuest(checkout, TEMPLATES.declined, [
       checkout.customerName,
       checkout.organization.name,
@@ -160,6 +165,7 @@ export class OnlineOrderDeskService {
       });
       if (removed.count > 0) await tx.order.update({ where: { id: orderId }, data: { amountPaid: 0 } });
     });
+    this.analytics?.capture(organizationId, 'online_order_refunded');
     return { success: true };
   }
 
@@ -192,6 +198,7 @@ export class OnlineOrderDeskService {
       });
       if (claimed.count === 0) continue;
       const waited = Math.floor((now.getTime() - checkout.paidAt!.getTime()) / 60_000);
+      this.analytics?.capture(checkout.organizationId, 'online_order_late_alert', { minutes_waiting: waited, numbers: numbers.length });
       for (const to of numbers) {
         try {
           await this.whatsapp.sendCustomerTemplate({
@@ -208,6 +215,10 @@ export class OnlineOrderDeskService {
       }
     }
     return sent;
+  }
+
+  private minutesSince(at: Date | null | undefined) {
+    return at ? Math.round((Date.now() - at.getTime()) / 60_000) : undefined;
   }
 
   private async find(organizationId: string, id: string): Promise<Checkout> {

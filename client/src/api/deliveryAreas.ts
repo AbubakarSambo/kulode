@@ -20,6 +20,6 @@ export const deliveryAreasApi = {
   remove: async (id: string) => {
     await apiClient.delete(`${base}/${id}`)
   },
-  importFromMenu: async (menuItemIds: string[]) =>
-    (await apiClient.post<ApiResponse<{ added: number; hidden: number }>>(`${base}/import`, { menuItemIds })).data.data,
+  importFromMenu: async (items: { menuItemId: string; name: string; price: number }[]) =>
+    (await apiClient.post<ApiResponse<{ added: number; hidden: number }>>(`${base}/import`, { items })).data.data,
 }

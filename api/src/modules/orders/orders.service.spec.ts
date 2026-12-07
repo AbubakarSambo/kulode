@@ -1109,6 +1109,7 @@ describe('OrdersService — status transitions across the waiter/cashier split',
       prisma.order.findFirst.mockResolvedValue(orderWith({ total: 10750, deliveryFee: 0 }));
       prisma.deliveryArea.findFirst.mockResolvedValue({ id: 'a1', name: 'Gwarinpa', price: 3500 });
       prisma.order.updateMany.mockResolvedValue({ count: 1 });
+      prisma.order.findUniqueOrThrow.mockResolvedValue(orderWith({ source: 'Takeaway' }));
       await service.setDelivery(ORG_ID, ORDER_ID, { areaId: 'a1' }, { id: USER_ID, roles: ['WAITER'] });
       expect(prisma.order.updateMany.mock.calls[0][0].data).toMatchObject({ deliveryFee: 3500, deliveryAreaName: 'Gwarinpa', total: 14250 });
     });

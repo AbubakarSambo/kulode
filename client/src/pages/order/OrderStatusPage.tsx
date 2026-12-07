@@ -5,6 +5,7 @@ import { CheckCircle, Clock, Loader2, XCircle } from 'lucide-react'
 import { Button, Card, CardContent } from '@/components/ui'
 import { onlineOrderingApi } from '@/api/onlineOrdering'
 import { formatPrice } from '@/lib/utils'
+import { posthog } from '@/lib/posthog'
 
 const POLL_MS = 5000
 // About two minutes; after that the guest can check again by hand.
@@ -36,6 +37,19 @@ export function OrderStatusPage() {
       // Storage unavailable: nothing was remembered anyway.
     }
   }, [data?.status, data?.slug])
+
+  // The last step of the guest's funnel, counted once per order however often the page is reopened.
+  useEffect(() => {
+    if (data?.status !== 'PAID') return
+    try {
+      const key = `online-order-counted:${reference}`
+      if (localStorage.getItem(key)) return
+      localStorage.setItem(key, '1')
+    } catch {
+      // Storage unavailable: better counted twice than not at all.
+    }
+    posthog.capture('online_order_confirmed', { restaurant_slug: data.slug, fulfilment: data.fulfilment, amount: data.amountCharged })
+  }, [data?.status, data?.slug, data?.fulfilment, data?.amountCharged, reference])
 
   const call = data?.restaurantPhone && (
     <p className="text-sm text-muted-foreground">

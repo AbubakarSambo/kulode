@@ -27,7 +27,7 @@ export class DeliveryAreasController {
   @Post('import')
   @Can('MENU_MANAGE')
   importFromMenu(@CurrentUser('organizationId') organizationId: string, @Body() dto: ImportDeliveryAreasDto) {
-    return this.service.importFromMenu(organizationId, dto.menuItemIds);
+    return this.service.importFromMenu(organizationId, dto.items);
   }
 
   @Put(':id')

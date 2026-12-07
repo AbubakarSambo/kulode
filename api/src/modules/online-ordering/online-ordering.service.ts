@@ -1,10 +1,11 @@
-import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Optional, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { normalisePhone, PHONE_REJECTION_MESSAGES, phoneDigitVariants } from '../../common/phone';
 import { computeOrderCharges } from '../orders/order-charges';
 import { OnlineOrderPayment, PaystackService } from '../paystack/paystack.service';
 import { PrintingService } from '../printers';
+import { AnalyticsService } from '../analytics/analytics.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CheckoutDto, UpdateOnlineOrderingSettingsDto } from './online-ordering.dto';
 import { cleanText, isOpenAt, PAYMENT_WINDOW_MINUTES, paymentProblem } from './online-ordering.rules';
@@ -32,6 +33,7 @@ export class OnlineOrderingService implements OnModuleInit {
     private readonly prisma: PrismaService,
     private readonly paystack: PaystackService,
     private readonly printing: PrintingService,
+    @Optional() private readonly analytics?: AnalyticsService,
   ) {}
 
   onModuleInit(): void {
@@ -216,6 +218,14 @@ export class OnlineOrderingService implements OnModuleInit {
       throw error;
     }
     const saved = await this.prisma.onlineOrder.update({ where: { id: checkout.id }, data: { paymentUrl } });
+    this.analytics?.capture(org.id, 'online_checkout_started', {
+      fulfilment: dto.fulfilment,
+      traffic_source: dto.source,
+      total,
+      delivery_fee: deliveryFee,
+      delivery_area: area?.name,
+      item_count: lines.reduce((n, l) => n + l.quantity, 0),
+    });
     return this.toCheckoutResponse(saved);
   }
 
@@ -261,7 +271,10 @@ export class OnlineOrderingService implements OnModuleInit {
         where: claim,
         data: { status: 'NEEDS_REVIEW', reviewReason: problem, paidAt, paidAmount },
       });
-      if (held.count > 0) this.logger.error(`Online order ${checkout.id} needs review: ${problem}`);
+      if (held.count > 0) {
+        this.logger.error(`Online order ${checkout.id} needs review: ${problem}`);
+        this.analytics?.capture(checkout.organizationId, 'online_payment_held', { reason: problem, amount: paidAmount });
+      }
       return { success: true, alreadyProcessed: held.count === 0 };
     }
 
@@ -331,6 +344,13 @@ export class OnlineOrderingService implements OnModuleInit {
     if (!created) return { success: true, alreadyProcessed: true };
 
     this.logger.log(`Online order ${checkout.id} paid, kitchen order ${created.orderId} created`);
+    this.analytics?.capture(checkout.organizationId, 'online_order_paid', {
+      fulfilment: checkout.fulfilment,
+      traffic_source: checkout.source,
+      total: Number(checkout.total),
+      delivery_fee: Number(checkout.deliveryFee),
+      delivery_area: checkout.deliveryAreaName,
+    });
     // After the commit and not awaited: a printer being down must never fail a payment.
     const kind = checkout.fulfilment === 'DELIVERY' ? 'DELIVERY' : 'PICKUP';
     this.printing
@@ -339,7 +359,10 @@ export class OnlineOrderingService implements OnModuleInit {
         {
           id: created.orderId,
           source: `Online ${kind}`,
-          heading: `ONLINE ${kind} - ${checkout.customerName.replace(/[^\x20-\x7e]/g, '?')}`,
+          heading: [`ONLINE ${kind} - ${checkout.customerName}`, checkout.deliveryAreaName]
+            .filter(Boolean)
+            .join('\n')
+            .replace(/[^\x20-\x7e\n]/g, '?'),
         },
         created.items.map((i) => ({ id: i.id, menuItemId: i.menuItemId, itemName: i.itemName, quantity: Number(i.quantity), notes: i.notes })),
       )
