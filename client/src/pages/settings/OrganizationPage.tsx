@@ -24,6 +24,7 @@ const organizationSchema = z.object({
   showQrCode: z.boolean().optional(),
   showTakingsStrip: z.boolean().optional(),
   waitersOwnTablesOnly: z.boolean().optional(),
+  creditSaleApproval: z.boolean().optional(),
   shiftStartTime: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'Use HH:mm format').optional(),
   shiftEndTime: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'Use HH:mm format').optional(),
   taxRate: z.number().min(0).max(100).optional(),
@@ -105,6 +106,7 @@ export function OrganizationPage() {
       showQrCode: false,
       showTakingsStrip: false,
       waitersOwnTablesOnly: false,
+      creditSaleApproval: false,
       shiftStartTime: '00:00',
       shiftEndTime: '23:59',
       taxRate: 0,
@@ -136,6 +138,7 @@ export function OrganizationPage() {
         showQrCode: organization.showQrCode ?? false,
         showTakingsStrip: organization.showTakingsStrip ?? false,
         waitersOwnTablesOnly: organization.waitersOwnTablesOnly ?? false,
+        creditSaleApproval: organization.creditSaleApproval ?? false,
         shiftStartTime: organization.shiftStartTime || '00:00',
         shiftEndTime: organization.shiftEndTime || '23:59',
         taxRate: Number(organization.taxRate) || 0,
@@ -163,6 +166,7 @@ export function OrganizationPage() {
         showQrCode: !!data.showQrCode,
         showTakingsStrip: !!data.showTakingsStrip,
         waitersOwnTablesOnly: !!data.waitersOwnTablesOnly,
+        creditSaleApproval: !!data.creditSaleApproval,
         taxRate: Number(data.taxRate) || 0,
         entertainmentTaxEnabled: !!data.entertainmentTaxEnabled,
         entertainmentTaxRate: Number(data.entertainmentTaxRate) || 0,
@@ -607,6 +611,21 @@ export function OrganizationPage() {
                   Waiters see free tables and their own. Other waiters' tables show as taken and can't be
                   opened or changed. Moving a table or changing its waiter is for cashiers and above, so
                   at handover a supervisor reassigns the tables of anyone going home.
+                </p>
+              </div>
+              <div className="space-y-3 border-t border-border pt-4">
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={watch('creditSaleApproval') || false}
+                    onChange={(e) => setValue('creditSaleApproval', e.target.checked, { shouldDirty: true })}
+                    className="h-4 w-4 rounded border-gray-300"
+                  />
+                  <span className="text-sm font-medium">Credit sales need approval</span>
+                </label>
+                <p className="text-xs text-muted-foreground">
+                  A wallet payment that puts a customer into debt needs a supervisor's or manager's PIN.
+                  Paying from money already in the wallet doesn't. Set up their PINs before turning this on.
                 </p>
               </div>
             </CardContent>

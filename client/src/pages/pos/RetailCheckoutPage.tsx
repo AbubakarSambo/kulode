@@ -8,6 +8,9 @@ import { Header } from '@/components/layout'
 import { Button, Card, CardContent, Input, Label, SearchableSelect } from '@/components/ui'
 import { customersApi, heldSalesApi, inventoryApi, ordersApi, organizationsApi, paymentTypesApi } from '@/api'
 import { cn, formatCurrency, formatDateTime, formatPaymentMethod } from '@/lib/utils'
+import { ApproverPinField, APPROVER_PIN } from '@/components/pos/ApproverPinField'
+import { can } from '@/lib/permissions'
+import { useAuthStore } from '@/stores/auth'
 import { printOrderBill } from '@/lib/sendBill'
 import { computeOrderCharges } from '@/lib/orderCharges'
 import type { Customer, InventoryItem } from '@/types'
@@ -233,6 +236,21 @@ export function RetailCheckoutPage() {
   const balanceAfter = walletCustomer ? walletCustomer.walletBalance - total : undefined
   const exceedsCredit = walletCustomer !== null && balanceAfter !== undefined && balanceAfter < -walletCustomer.creditLimit
 
+  // Organisations can require a supervisor's PIN for a sale on credit; supervisors approve their own.
+  const user = useAuthStore((s) => s.user)
+  const [creditPin, setCreditPin] = useState('')
+  const needsCreditPin =
+    !!organization?.creditSaleApproval &&
+    !can(user, 'ORDER_APPROVE') &&
+    isWallet &&
+    balanceAfter !== undefined &&
+    balanceAfter < 0 &&
+    !exceedsCredit &&
+    cart.length > 0
+
+  // A PIN approves the sale in front of the supervisor, not whatever it is changed into afterwards.
+  useEffect(() => setCreditPin(''), [total, walletCustomer?.id, paymentMethod])
+
   // ── Hold / recall ─────────────────────────────────────────────────────────────────────────────
   // A customer who left to fetch something doesn't lose their place: the cart is parked on the
   // server, so it shows up at EVERY lane and can be picked up wherever they come back to.
@@ -344,6 +362,9 @@ export function RetailCheckoutPage() {
     }
     setIsCharging(true)
     try {
+      // Checked before the sale is created, so a mistyped PIN doesn't leave an unpaid order behind
+      if (needsCreditPin) await ordersApi.verifyApprover(creditPin)
+
       // "Retail Sale" is the dedicated order type OrderTypesService seeds for RETAIL-posMode orgs
       // (doesn't require a table) — kept distinct from the restaurant defaults like "Takeaway" so
       // platform-wide reports that group orders by source never conflate a supermarket checkout
@@ -360,7 +381,7 @@ export function RetailCheckoutPage() {
         return
       }
 
-      const closed = await ordersApi.close(order.id, { paymentMethod })
+      const closed = await ordersApi.close(order.id, { paymentMethod, ...(needsCreditPin && { approverPin: creditPin }) })
       posthog.capture('pos_retail_sale_completed', {
         payment_method: paymentMethod,
         item_count: cart.reduce((n, l) => n + l.quantity, 0),
@@ -389,6 +410,7 @@ export function RetailCheckoutPage() {
     } catch (err) {
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
       posthog.capture('pos_retail_sale_failed', { payment_method: paymentMethod })
+      setCreditPin('')
       toast.error(message || 'Failed to complete sale')
     } finally {
       setIsCharging(false)
@@ -422,7 +444,8 @@ export function RetailCheckoutPage() {
               }}
               onKeyDown={handleScanKeyDown}
               onBlur={() => {
-                if (!isPickingCustomer) refocusScanInput()
+                // The PIN box also has to be able to take focus
+                if (!isPickingCustomer && !needsCreditPin) refocusScanInput()
               }}
               autoComplete="off"
               className="pl-9"
@@ -665,6 +688,7 @@ export function RetailCheckoutPage() {
                       : 'This will put the customer on account (approved credit).'}
                   </p>
                 )}
+                {needsCreditPin && <ApproverPinField value={creditPin} onChange={setCreditPin} />}
               </>
             ) : (
               <>
@@ -684,7 +708,7 @@ export function RetailCheckoutPage() {
         <Button
           className="w-full"
           size="lg"
-          disabled={cart.length === 0 || isCharging || (isWallet && (!walletCustomer || exceedsCredit))}
+          disabled={cart.length === 0 || isCharging || (isWallet && (!walletCustomer || exceedsCredit)) || (needsCreditPin && !APPROVER_PIN.test(creditPin))}
           isLoading={isCharging}
           onClick={charge}
         >

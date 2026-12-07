@@ -14,6 +14,7 @@ import { CustomerPhoneCapture } from '@/components/pos/CustomerPhoneCapture'
 import { useLoyaltyOn } from '@/hooks/useLoyaltyOn'
 import { MemberPanel } from '@/components/pos/MemberPanel'
 import { ordersApi, menuCategoriesApi, menuItemsApi, customersApi, walletApi, usersApi, tablesApi, orderTypesApi, paymentTypesApi, organizationsApi } from '@/api'
+import { ApproverPinField, APPROVER_PIN } from '@/components/pos/ApproverPinField'
 import { getQueuedActionsForLocalOrder, discardFailedAction, LOCAL_ORDER_PREFIX } from '@/lib/offlineOrderQueue'
 import { formatCurrency, formatPaymentMethod, normalizePhoneForWhatsApp, cn } from '@/lib/utils'
 import { printOrderBill } from '@/lib/sendBill'
@@ -571,9 +572,11 @@ function SyncedOrderView({ id }: { id: string }) {
     },
   })
 
+  const [reassignPin, setReassignPin] = useState('')
   const reassignPayment = useMutation({
-    mutationFn: (data: { toCustomerId: string; reason: string }) => ordersApi.reassignPayment(id, data),
+    mutationFn: (data: { toCustomerId: string; reason: string; approverPin?: string }) => ordersApi.reassignPayment(id, data),
     onSuccess: (updated) => {
+      setReassignPin('')
       toast.success('Payment reassigned')
       setReassignModalOpen(false)
       setReassignCustomerId('')
@@ -926,6 +929,18 @@ function SyncedOrderView({ id }: { id: string }) {
 
   const [rewardEarned, setRewardEarned] = useState<LoyaltyEarned | null>(null)
 
+  // Organisations can require a supervisor's PIN for a sale on credit; supervisors approve their own.
+  const [creditPin, setCreditPin] = useState('')
+  const onCredit = walletBalance ? Math.min(paymentAmount, walletBalance.creditLimit, Math.max(0, paymentAmount - walletBalance.balance)) : 0
+  const needsCreditPin =
+    !!organization?.creditSaleApproval &&
+    needsApproval &&
+    !nothingToCollect &&
+    paymentMethod === 'WALLET' &&
+    onCredit > 0 &&
+    !!walletBalance &&
+    walletBalance.balance - paymentAmount >= -walletBalance.creditLimit
+
   const closeOrder = useMutation({
     mutationFn: async () => {
       if (nothingToCollect) {
@@ -938,9 +953,12 @@ function SyncedOrderView({ id }: { id: string }) {
         paymentMethod,
         amount: paymentAmount,
         notes: paymentMethod === 'OTHER' ? otherPaymentNote : undefined,
+        ...(needsCreditPin && { approverPin: creditPin }),
       })
     },
     onSuccess: (result) => {
+      // Each credit sale is approved on its own, including each part of a split bill
+      setCreditPin('')
       const closeProps = {
         payment_method: nothingToCollect ? 'NO_CHARGE' : paymentMethod,
         no_charge: nothingToPay,
@@ -992,7 +1010,8 @@ function SyncedOrderView({ id }: { id: string }) {
     onError: (err: unknown) => {
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
       posthog.capture('pos_order_close_failed', { payment_method: nothingToCollect ? 'NO_CHARGE' : paymentMethod })
-      toast.error(message || 'Failed to close order')
+      setCreditPin('')
+      toast.error(message || (err as Error).message || 'Failed to close order')
     },
   })
 
@@ -1146,6 +1165,16 @@ function SyncedOrderView({ id }: { id: string }) {
                 </button>
               )}
         </div>
+
+        {order.payments
+          .flatMap((p) => p.walletTransactions ?? [])
+          .map((t, index) =>
+            t.approvedBy ? (
+              <p key={index} className="mb-2 text-sm text-muted-foreground">
+                Credit sale approved by <span className="font-medium text-foreground">{t.approvedBy.firstName} {t.approvedBy.lastName}</span>
+              </p>
+            ) : null,
+          )}
 
         <div className="mb-4 flex items-center justify-between rounded-xl border border-border p-3">
           {order.waiter ? (
@@ -1606,6 +1635,12 @@ function SyncedOrderView({ id }: { id: string }) {
                       : 'This will put the customer on account (approved credit).'}
                   </p>
                 )}
+                {needsCreditPin && (
+                  <div className="mt-3">
+                    <p className="mb-1 font-semibold text-foreground">{formatCurrency(onCredit)} on credit</p>
+                    <ApproverPinField value={creditPin} onChange={setCreditPin} />
+                  </div>
+                )}
               </div>
             )
           })()}
@@ -1706,6 +1741,7 @@ function SyncedOrderView({ id }: { id: string }) {
               !nothingToCollect &&
               ((paymentMethod === 'PAYSTACK' && !customerEmail) ||
               (paymentMethod === 'OTHER' && !otherPaymentNote.trim()) ||
+              (needsCreditPin && !APPROVER_PIN.test(creditPin)) ||
               (paymentMethod === 'WALLET' &&
                 !!walletBalance &&
                 walletBalance.balance - paymentAmount < -walletBalance.creditLimit) ||
@@ -1842,11 +1878,23 @@ function SyncedOrderView({ id }: { id: string }) {
               placeholder="e.g. Wrong customer selected at checkout"
             />
           </div>
+          {organization?.creditSaleApproval && needsApproval && (
+            <div>
+              <ApproverPinField value={reassignPin} onChange={setReassignPin} />
+              <p className="text-xs text-muted-foreground">Only needed if this puts the customer into debt.</p>
+            </div>
+          )}
           <Button
             className="w-full"
             isLoading={reassignPayment.isPending}
             disabled={!reassignCustomerId || !reassignReason.trim()}
-            onClick={() => reassignPayment.mutate({ toCustomerId: reassignCustomerId, reason: reassignReason.trim() })}
+            onClick={() =>
+              reassignPayment.mutate({
+                toCustomerId: reassignCustomerId,
+                reason: reassignReason.trim(),
+                ...(reassignPin && { approverPin: reassignPin }),
+              })
+            }
           >
             Reassign Payment
           </Button>
@@ -2297,20 +2345,3 @@ export function OrderDetailPage() {
 const PIN_PATTERN = /^\d{4}$/
 
 // The supervisor/manager types their own PIN on the cashier's screen to authorise a void/discount.
-function ApproverPinField({ value, onChange }: { value: string; onChange: (pin: string) => void }) {
-  return (
-    <div>
-      <Label>Supervisor or manager PIN</Label>
-      <Input
-        type="password"
-        inputMode="numeric"
-        autoComplete="off"
-        maxLength={4}
-        value={value}
-        onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 4))}
-        placeholder="••••"
-      />
-      <p className="mt-1 text-xs text-muted-foreground">A supervisor or manager needs to approve this.</p>
-    </div>
-  )
-}

@@ -209,7 +209,9 @@ export class OrdersService {
         assignedTo: { select: { id: true, firstName: true, lastName: true } },
       },
     },
-    payments: true,
+    payments: {
+      include: { walletTransactions: { select: { approvedBy: { select: { firstName: true, lastName: true } } } } },
+    },
   } as const;
 
   // For list views (table floor board, the plain orders browse list, the merge/move order
@@ -1825,6 +1827,34 @@ export class OrdersService {
   }
 
   /**
+   * For organisations that want credit sales approved: who is approving this wallet charge, if it
+   * takes the customer into debt. The wallet debit enforces it; this only resolves the person.
+   * No PIN is asked for a charge the credit limit will refuse anyway.
+   */
+  private async creditApproval(
+    organizationId: string,
+    actor: { id: string; roles: string[] },
+    customerId: string,
+    amount: number,
+    approverPin?: string,
+  ): Promise<{ requireCreditApproval?: boolean; approvedById?: string }> {
+    const org = await this.prisma.organization.findUnique({
+      where: { id: organizationId },
+      select: { creditSaleApproval: true },
+    });
+    if (!org?.creditSaleApproval) return {};
+
+    const customer = await this.prisma.customer.findFirst({
+      where: { id: customerId, organizationId },
+      select: { walletBalance: true, creditLimit: true },
+    });
+    const balanceAfter = toNumber(customer?.walletBalance ?? 0) - amount;
+    if (balanceAfter >= 0 || -balanceAfter > toNumber(customer?.creditLimit ?? 0)) return { requireCreditApproval: true };
+
+    return { requireCreditApproval: true, approvedById: await this.resolveApprover(organizationId, actor, approverPin) };
+  }
+
+  /**
    * Corrects an order that was paid from the wrong customer's wallet (e.g. a cashier had the
    * wrong customer selected when charging a WALLET payment). Reverses the erroneous charge,
    * re-attributes the order, and charges the correct customer — all in one transaction, so a
@@ -1840,7 +1870,18 @@ export class OrdersService {
     id: string,
     userId: string,
     dto: ReassignOrderPaymentDto,
+    roles: string[] = [],
   ) {
+    // Resolved before the transaction: comparing PINs is too slow to do while holding one open.
+    const charged = await this.prisma.walletTransaction.findFirst({
+      where: { organizationId, orderId: id, type: 'ORDER_DEBIT' },
+      orderBy: { createdAt: 'desc' },
+      select: { amount: true },
+    });
+    const approval = charged
+      ? await this.creditApproval(organizationId, { id: userId, roles }, dto.toCustomerId, Math.abs(toNumber(charged.amount)), dto.approverPin)
+      : {};
+
     let fromCustomerId: string | null = null;
     const reassigned = await runIdempotent(this.prisma, organizationId, 'ORDER_REASSIGN_PAYMENT', dto.clientRequestId, async (tx) => {
       const order = await tx.order.findFirst({ where: { id, organizationId } });
@@ -1902,6 +1943,7 @@ export class OrdersService {
         orderId: id,
         paymentId: payment.id,
         notes: dto.reason,
+        ...approval,
       });
 
       return tx.order.findUniqueOrThrow({ where: { id }, include: this.orderInclude });
@@ -1933,6 +1975,7 @@ export class OrdersService {
     id: string,
     userId: string,
     dto: CloseOrderDto,
+    roles: string[] = [],
   ) {
     if (!dto.clientRequestId) {
       throw new BadRequestException('clientRequestId is required to close an order');
@@ -1984,6 +2027,11 @@ export class OrdersService {
     const rawAmountPaid = Math.round((toNumber(order.amountPaid) + amount) * 100) / 100;
     const { amountPaid: newAmountPaid, isComplete: isFinalPayment, writeOff } = resolvePayment(rawAmountPaid, toNumber(order.total));
 
+    const approval =
+      !nothingToCollect && dto.paymentMethod === 'WALLET'
+        ? await this.creditApproval(organizationId, { id: userId, roles }, order.customerId as string, amount, dto.approverPin)
+        : {};
+
     const closed = await runIdempotent(this.prisma, organizationId, 'ORDER_CLOSE', clientRequestId, async (tx) => {
       // Conditional update guards against a concurrent close/cancel racing past the check above —
       // only an order still in a payable status actually transitions, so double-submits (e.g. a
@@ -2026,6 +2074,7 @@ export class OrdersService {
           type: 'ORDER_DEBIT',
           orderId: id,
           paymentId: payment.id,
+          ...approval,
         });
       }
 

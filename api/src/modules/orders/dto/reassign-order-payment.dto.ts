@@ -1,5 +1,5 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsString, IsUUID } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsNotEmpty, IsString, IsUUID, IsOptional } from 'class-validator';
 
 export class ReassignOrderPaymentDto {
   @ApiProperty({ description: 'Customer who should actually have been charged for this order' })
@@ -14,4 +14,9 @@ export class ReassignOrderPaymentDto {
   @ApiProperty({ description: 'Client-generated UUID for idempotent retries' })
   @IsUUID()
   clientRequestId: string;
+
+  @ApiPropertyOptional({ description: "Supervisor's or manager's PIN, when the charge puts the customer into debt and the organisation requires approval" })
+  @IsOptional()
+  @IsString()
+  approverPin?: string;
 }

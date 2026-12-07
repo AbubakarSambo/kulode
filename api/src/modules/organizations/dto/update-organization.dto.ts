@@ -109,6 +109,11 @@ export class UpdateOrganizationDto {
   @IsBoolean()
   waitersOwnTablesOnly?: boolean;
 
+  @ApiPropertyOptional({ description: 'Need a supervisor or manager to approve wallet payments that put a customer into debt' })
+  @IsOptional()
+  @IsBoolean()
+  creditSaleApproval?: boolean;
+
   @ApiPropertyOptional({
     example: '06:00',
     description: 'Start of the business day ("HH:mm", 24-hour) that reports/dashboards bucket "today" against',
