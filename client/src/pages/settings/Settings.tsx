@@ -1,7 +1,7 @@
 import { Header } from '@/components/layout'
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui'
 import { Link } from 'react-router-dom'
-import { Building, CreditCard, Tags, Sparkles, UserCog, Printer, Radio, Gift, BellRing, PartyPopper } from 'lucide-react'
+import { Building, CreditCard, Tags, Sparkles, UserCog, Printer, Radio, Gift, BellRing, PartyPopper, ShoppingBag } from 'lucide-react'
 import { useSubscription } from '@/hooks/useSubscription'
 import { useOverscrollBounce, useOrgModules } from '@/hooks'
 
@@ -53,6 +53,12 @@ export function SettingsPage() {
       : []),
     ...(hasPos
       ? [
+          {
+            title: 'Online ordering',
+            description: 'Let guests order and pay from a link',
+            icon: ShoppingBag,
+            href: '/settings/online-ordering',
+          },
           {
             title: 'Printers',
             description: 'Set up kitchen and bar printers for order dockets',
