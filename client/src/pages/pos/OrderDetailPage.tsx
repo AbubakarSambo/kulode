@@ -6,6 +6,8 @@ import { toast } from 'sonner'
 import { ArrowLeft, Download, Plus, X, UserPlus, Pencil, Search } from 'lucide-react'
 import { Header } from '@/components/layout'
 import { DeliveryRow } from '@/components/pos/DeliveryRow'
+import { DeliveryTiles } from '@/components/pos/DeliveryTiles'
+import { deliveryAreasApi, type DeliveryArea } from '@/api/deliveryAreas'
 import { Button, Card, CardContent, Badge, Input, Label, SearchableSelect, Textarea } from '@/components/ui'
 import { Modal } from '@/components/shared/Modal'
 import { CustomerPhoneCapture } from '@/components/pos/CustomerPhoneCapture'
@@ -45,16 +47,25 @@ const OFFLINE_PAYMENT_METHODS = PAYMENT_METHODS.filter(
 interface AddItemsModalProps {
   isOpen: boolean
   onClose: () => void
-  onSubmit: (items: CreateOrderItemData[]) => void
+  onSubmit: (items: CreateOrderItemData[], area?: DeliveryArea) => void
   isSubmitting: boolean
+  /** Offer delivery areas too: only for an order that has no delivery yet (changing it is done from the totals) */
+  offerDelivery?: boolean
 }
 
-function AddItemsModal({ isOpen, onClose, onSubmit, isSubmitting }: AddItemsModalProps) {
+function AddItemsModal({ isOpen, onClose, onSubmit, isSubmitting, offerDelivery }: AddItemsModalProps) {
   const [cart, setCart] = useState<Record<string, { menuItem: MenuItem; quantity: number; notes?: string }>>({})
   const { data: categories } = useQuery({ queryKey: ['menu-categories'], queryFn: () => menuCategoriesApi.list(), enabled: isOpen })
   const { data: items } = useQuery({ queryKey: ['menu-items'], queryFn: () => menuItemsApi.list(), enabled: isOpen })
   const [activeCategory, setActiveCategory] = useState<string | 'all'>('all')
   const [search, setSearch] = useState('')
+  const { data: allAreas } = useQuery({ queryKey: ['delivery-areas'], queryFn: deliveryAreasApi.list, enabled: isOpen && !!offerDelivery })
+  const areas = offerDelivery ? (allAreas ?? []) : []
+  const [area, setArea] = useState<DeliveryArea | undefined>()
+  const areaTiles =
+    activeCategory === 'all' || activeCategory === 'delivery'
+      ? areas.filter((a) => `${a.name} delivery`.toLowerCase().includes(search.trim().toLowerCase()))
+      : []
 
   const visibleItems = useMemo(() => {
     if (!items) return []
@@ -98,7 +109,8 @@ function AddItemsModal({ isOpen, onClose, onSubmit, isSubmitting }: AddItemsModa
   }
 
   const handleSubmit = () => {
-    onSubmit(lines.map((l) => ({ menuItemId: l.menuItem.id, quantity: l.quantity, notes: l.notes || undefined })))
+    onSubmit(lines.map((l) => ({ menuItemId: l.menuItem.id, quantity: l.quantity, notes: l.notes || undefined })), area)
+    setArea(undefined)
     setCart({})
     setSearch('')
   }
@@ -138,9 +150,20 @@ function AddItemsModal({ isOpen, onClose, onSubmit, isSubmitting }: AddItemsModa
               {cat.name}
             </button>
           ))}
+          {areas.length > 0 && (
+            <button
+              onClick={() => setActiveCategory('delivery')}
+              className={cn(
+                'shrink-0 rounded-full px-3 py-1.5 text-xs font-medium',
+                activeCategory === 'delivery' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground',
+              )}
+            >
+              Delivery
+            </button>
+          )}
         </div>
 
-        {visibleItems.length === 0 ? (
+        {visibleItems.length === 0 && areaTiles.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted-foreground">No menu items match your search.</p>
         ) : (
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -160,6 +183,7 @@ function AddItemsModal({ isOpen, onClose, onSubmit, isSubmitting }: AddItemsModa
                 </button>
               )
             })}
+            <DeliveryTiles areas={areaTiles} selectedId={area?.id} onToggle={(a) => setArea(a.id === area?.id ? undefined : a)} className="rounded-xl p-3" />
           </div>
         )}
 
@@ -190,8 +214,13 @@ function AddItemsModal({ isOpen, onClose, onSubmit, isSubmitting }: AddItemsModa
           </div>
         )}
 
-        <Button className="w-full" disabled={lines.length === 0} isLoading={isSubmitting} onClick={handleSubmit}>
-          Add {lines.length > 0 ? `${lines.reduce((n, l) => n + l.quantity, 0)} item(s)` : 'items'} to order
+        {area && (
+          <p className="text-sm text-muted-foreground">
+            Delivery – {area.name}: {formatCurrency(area.price)}
+          </p>
+        )}
+        <Button className="w-full" disabled={lines.length === 0 && !area} isLoading={isSubmitting} onClick={handleSubmit}>
+          {lines.length > 0 ? `Add ${lines.reduce((n, l) => n + l.quantity, 0)} item(s) to order` : area ? 'Add delivery to order' : 'Add items to order'}
         </Button>
       </div>
     </Modal>
@@ -228,7 +257,10 @@ function PendingOrderView({ localOrderId }: { localOrderId: string }) {
     ]
   }, [queuedActions])
 
-  const estimatedTotal = allItems.reduce((sum, i) => sum + (menuItemById.get(i.menuItemId ?? '')?.price ?? 0) * i.quantity, 0)
+  const { data: deliveryAreas } = useQuery({ queryKey: ['delivery-areas'], queryFn: deliveryAreasApi.list })
+  const queuedArea = createAction?.type === 'CREATE_ORDER' ? deliveryAreas?.find((x) => x.id === createAction.payload.deliveryAreaId) : undefined
+  const estimatedTotal =
+    allItems.reduce((sum, i) => sum + (menuItemById.get(i.menuItemId ?? '')?.price ?? 0) * i.quantity, 0) + (queuedArea?.price ?? 0)
 
   const addItems = useMutation({
     mutationFn: (items: CreateOrderItemData[]) => ordersApi.addItems(localOrderId, items),
@@ -744,16 +776,21 @@ function SyncedOrderView({ id }: { id: string }) {
   })
 
   const addItems = useMutation({
-    mutationFn: (items: CreateOrderItemData[]) => ordersApi.addItems(id, items),
-    onSuccess: (result, items) => {
+    mutationFn: async ({ items, area }: { items: CreateOrderItemData[]; area?: DeliveryArea }) => {
+      const result = items.length ? await ordersApi.addItems(id, items) : undefined
+      if (area && !(result && '__offlinePending' in result)) await ordersApi.setDelivery(id, { areaId: area.id })
+      return result
+    },
+    onSuccess: (result, { items, area }) => {
       posthog.capture('pos_items_added', {
         item_count: items.reduce((n, i) => n + i.quantity, 0),
-        offline: '__offlinePending' in result,
+        offline: !!result && '__offlinePending' in result,
       })
-      if ('__offlinePending' in result) {
+      if (result && '__offlinePending' in result) {
         toast.success('No connection — items queued and will sync automatically')
+        if (area) toast.error('Add the delivery once you are back online')
       } else {
-        toast.success('Items added')
+        toast.success(items.length ? 'Items added' : 'Delivery added')
       }
       setAddItemsOpen(false)
       queryClient.invalidateQueries({ queryKey: ['order', id] })
@@ -1364,7 +1401,7 @@ function SyncedOrderView({ id }: { id: string }) {
               orderId={order.id}
               fee={Number(order.deliveryFee ?? 0)}
               areaName={order.deliveryAreaName}
-              editable={isOpenStatus && can(currentUser, 'ORDER_SELL') && Number(order.amountPaid) === 0 && !order.table}
+              editable={canAddItems && can(currentUser, 'ORDER_SELL') && Number(order.amountPaid) === 0}
               needsApproval={needsApproval}
             />
             <div className="flex justify-between text-lg font-bold text-foreground">
@@ -1460,7 +1497,8 @@ function SyncedOrderView({ id }: { id: string }) {
       <AddItemsModal
         isOpen={addItemsOpen}
         onClose={() => setAddItemsOpen(false)}
-        onSubmit={(items) => addItems.mutate(items)}
+        onSubmit={(items, area) => addItems.mutate({ items, area })}
+        offerDelivery={Number(order.deliveryFee ?? 0) === 0 && Number(order.amountPaid) === 0}
         isSubmitting={addItems.isPending}
       />
 
