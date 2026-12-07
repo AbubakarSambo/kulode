@@ -1,0 +1,222 @@
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { OrderStatus, Prisma } from '@prisma/client';
+import { OrdersService } from '../orders/orders.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { WhatsappService } from '../whatsapp';
+
+// An online order stays on the desk until the till closes or voids it.
+const OPEN: OrderStatus[] = ['OPEN', 'IN_KITCHEN', 'READY', 'CLOSED_UNPAID'];
+
+export const ACCEPT_ALERT_MINUTES = 5;
+
+// Approved in Meta; each list of values must match its template's placeholders in order.
+export const TEMPLATES = {
+  accepted: 'online_order_confirmed_v1',
+  ready: 'online_order_ready_v1',
+  outForDelivery: 'online_order_out_for_delivery_v1',
+  declined: 'online_order_declined_v1',
+  waiting: 'online_order_waiting_v1',
+} as const;
+
+type Checkout = Prisma.OnlineOrderGetPayload<{ include: { organization: { select: { name: true; phone: true } } } }>;
+
+const code = (orderId: string) => `#${orderId.slice(0, 8).toUpperCase()}`;
+const money = (amount: Prisma.Decimal | number) => `NGN ${Number(amount).toLocaleString('en-NG', { maximumFractionDigits: 2 })}`;
+
+/**
+ * What staff do with a paid online order: accept it, say it's ready, turn it down, and keep track of
+ * the money to give back. The guest is told on WhatsApp; a failed message never undoes the action,
+ * it is reported back so staff can phone instead.
+ */
+@Injectable()
+export class OnlineOrderDeskService {
+  private readonly logger = new Logger(OnlineOrderDeskService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly orders: OrdersService,
+    private readonly whatsapp: WhatsappService,
+  ) {}
+
+  /** Cheap enough to poll: drives the strip that tells staff something is waiting. */
+  async summary(organizationId: string) {
+    const [settings, waiting, inProgress, refunds] = await Promise.all([
+      this.prisma.onlineOrderingSettings.findUnique({ where: { organizationId }, select: { enabled: true } }),
+      this.prisma.onlineOrder.count({ where: { organizationId, status: 'PAID', acceptedAt: null, order: { status: { in: OPEN } } } }),
+      this.prisma.onlineOrder.count({ where: { organizationId, status: 'PAID', acceptedAt: { not: null }, order: { status: { in: OPEN } } } }),
+      this.prisma.onlineOrder.count({ where: { organizationId, status: 'NEEDS_REVIEW', refundedAt: null } }),
+    ]);
+    return { enabled: settings?.enabled ?? false, waiting, inProgress, refunds };
+  }
+
+  async list(organizationId: string) {
+    const [active, refunds] = await Promise.all([
+      this.prisma.onlineOrder.findMany({
+        where: { organizationId, status: 'PAID', order: { status: { in: OPEN } } },
+        orderBy: { paidAt: 'asc' },
+      }),
+      this.prisma.onlineOrder.findMany({
+        where: { organizationId, status: 'NEEDS_REVIEW', refundedAt: null },
+        orderBy: { paidAt: 'asc' },
+      }),
+    ]);
+    const view = (c: (typeof active)[number]) => ({
+      id: c.id,
+      orderId: c.orderId,
+      code: c.orderId ? code(c.orderId) : null,
+      fulfilment: c.fulfilment,
+      customerName: c.customerName,
+      customerPhone: c.customerPhone,
+      address: c.address,
+      notes: c.notes,
+      source: c.source,
+      items: (c.items as unknown as { itemName: string; quantity: number; notes: string | null }[]).map((i) => ({
+        name: i.itemName,
+        quantity: i.quantity,
+        notes: i.notes,
+      })),
+      total: Number(c.total),
+      paidAmount: Number(c.paidAmount ?? c.chargeAmount),
+      paidAt: c.paidAt,
+      acceptedAt: c.acceptedAt,
+      readyAt: c.readyAt,
+      reviewReason: c.reviewReason,
+      // What to search for in Paystack when refunding.
+      reference: c.reference,
+    });
+    return { active: active.map(view), refunds: refunds.map(view) };
+  }
+
+  async accept(organizationId: string, id: string, userId: string) {
+    const checkout = await this.find(organizationId, id);
+    // Conditional so two tills tapping together send the guest one message.
+    const claimed = await this.prisma.onlineOrder.updateMany({
+      where: { id, organizationId, status: 'PAID', acceptedAt: null, order: { status: { in: OPEN } } },
+      data: { acceptedAt: new Date(), acceptedById: userId },
+    });
+    if (claimed.count === 0) throw new BadRequestException('This order has already been handled');
+    return this.tellGuest(checkout, TEMPLATES.accepted, [
+      checkout.customerName,
+      checkout.organization.name,
+      code(checkout.orderId!),
+      money(checkout.chargeAmount),
+    ]);
+  }
+
+  /** "Ready for pickup" or "out for delivery", depending on the order. */
+  async markReady(organizationId: string, id: string) {
+    const checkout = await this.find(organizationId, id);
+    const claimed = await this.prisma.onlineOrder.updateMany({
+      where: { id, organizationId, status: 'PAID', acceptedAt: { not: null }, readyAt: null, order: { status: { in: OPEN } } },
+      data: { readyAt: new Date() },
+    });
+    if (claimed.count === 0) throw new BadRequestException('Accept the order first, or it has already been marked');
+    const template = checkout.fulfilment === 'DELIVERY' ? TEMPLATES.outForDelivery : TEMPLATES.ready;
+    return this.tellGuest(checkout, template, [
+      checkout.customerName,
+      code(checkout.orderId!),
+      checkout.organization.name,
+      this.helpLine(checkout),
+    ]);
+  }
+
+  /**
+   * Turns an order down. It is a void of a paid order, so it goes through the till's own void (cancel
+   * ticket to the kitchen, who did it, money flagged for refund) rather than a second way round it.
+   */
+  async decline(organizationId: string, id: string, actor: { id: string; roles: string[] }, reason?: string) {
+    const checkout = await this.find(organizationId, id);
+    if (checkout.status !== 'PAID' || !checkout.orderId) throw new BadRequestException('This order has already been handled');
+    const why = reason?.trim();
+    await this.orders.cancel(organizationId, checkout.orderId, actor, undefined, why ? `Online order declined: ${why}` : 'Online order declined');
+    await this.prisma.onlineOrder.update({ where: { id }, data: { reviewReason: why ? `Declined: ${why}` : 'Declined by the restaurant' } });
+    return this.tellGuest(checkout, TEMPLATES.declined, [
+      checkout.customerName,
+      checkout.organization.name,
+      code(checkout.orderId),
+      money(checkout.paidAmount ?? checkout.chargeAmount),
+      this.helpLine(checkout),
+    ]);
+  }
+
+  /** Records that the money was given back. Refunds themselves are made in Paystack. */
+  async markRefunded(organizationId: string, id: string, userId: string) {
+    const done = await this.prisma.onlineOrder.updateMany({
+      where: { id, organizationId, status: 'NEEDS_REVIEW', refundedAt: null },
+      data: { refundedAt: new Date(), refundedById: userId },
+    });
+    if (done.count === 0) throw new BadRequestException('Nothing to refund on this order');
+    return { success: true };
+  }
+
+  /** Nudges a manager, once, about a paid order nobody has accepted. */
+  async alertUnaccepted(now = new Date()): Promise<number> {
+    const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000);
+    const late = await this.prisma.onlineOrder.findMany({
+      where: {
+        status: 'PAID',
+        acceptedAt: null,
+        managerAlertedAt: null,
+        // Nothing older than a few hours: an alert about yesterday helps nobody.
+        paidAt: { lte: ago(ACCEPT_ALERT_MINUTES), gte: ago(3 * 60) },
+        order: { status: { in: OPEN } },
+      },
+      include: {
+        organization: { select: { name: true, ownerWhatsappPhone: true, onlineOrderingSettings: { select: { alertPhone: true } } } },
+      },
+      take: 50,
+    });
+
+    let sent = 0;
+    for (const checkout of late) {
+      const to = checkout.organization.onlineOrderingSettings?.alertPhone || checkout.organization.ownerWhatsappPhone;
+      const claimed = await this.prisma.onlineOrder.updateMany({
+        where: { id: checkout.id, managerAlertedAt: null, acceptedAt: null },
+        data: { managerAlertedAt: now },
+      });
+      if (claimed.count === 0 || !to) continue;
+      const waited = Math.floor((now.getTime() - checkout.paidAt!.getTime()) / 60_000);
+      try {
+        await this.whatsapp.sendCustomerTemplate({
+          organizationId: checkout.organizationId,
+          toPhone: to,
+          templateName: TEMPLATES.waiting,
+          bodyValues: [code(checkout.orderId!), checkout.organization.name, String(waited)],
+        });
+        sent++;
+      } catch (error) {
+        this.logger.warn(`Waiting-order alert failed for online order ${checkout.id}: ${(error as Error).message}`);
+      }
+    }
+    return sent;
+  }
+
+  private async find(organizationId: string, id: string): Promise<Checkout> {
+    const checkout = await this.prisma.onlineOrder.findFirst({
+      where: { id, organizationId },
+      include: { organization: { select: { name: true, phone: true } } },
+    });
+    if (!checkout) throw new NotFoundException('Online order not found');
+    return checkout;
+  }
+
+  // Meta rejects an empty value.
+  private helpLine(checkout: Checkout) {
+    return checkout.organization.phone?.trim() || 'the restaurant';
+  }
+
+  private async tellGuest(checkout: Checkout, templateName: string, bodyValues: string[]) {
+    try {
+      await this.whatsapp.sendCustomerTemplate({
+        organizationId: checkout.organizationId,
+        toPhone: checkout.customerPhone,
+        templateName,
+        bodyValues,
+      });
+      return { notified: true };
+    } catch (error) {
+      this.logger.warn(`"${templateName}" failed for online order ${checkout.id}: ${(error as Error).message}`);
+      return { notified: false };
+    }
+  }
+}

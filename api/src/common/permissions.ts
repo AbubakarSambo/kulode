@@ -53,6 +53,10 @@ export const PERMISSIONS = {
   PAYMENT_TAKE: [...CASHIER_UP, ...LEGACY],
   // Move a payment that landed on the wrong customer — a correction, so it sits above the cashier
   PAYMENT_REASSIGN: [...SUPERVISOR_UP, 'ACCOUNTANT'],
+  // Online orders: see them, accept them, say they're ready. Declining needs ORDER_APPROVE.
+  ONLINE_ORDERS_HANDLE: [...CASHIER_UP, ...LEGACY],
+  // Record that a declined or held payment has been refunded
+  ONLINE_ORDERS_REFUND: MANAGER_UP,
   // POS payments list
   POS_PAYMENTS_VIEW: CASHIER_UP,
   // Unreconciled Moniepoint transfers: list, assign, resolve to wallet, ignore

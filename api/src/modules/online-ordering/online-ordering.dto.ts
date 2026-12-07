@@ -106,4 +106,17 @@ export class UpdateOnlineOrderingSettingsDto {
   @IsOptional()
   @IsBoolean()
   applyServiceCharge?: boolean;
+
+  /** Empty clears it. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(25)
+  alertPhone?: string;
+}
+
+export class DeclineOnlineOrderDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  reason?: string;
 }
