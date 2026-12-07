@@ -255,6 +255,8 @@ export interface Customer {
   isActive: boolean
   walletBalance: number
   creditLimit: number
+  /** Who set the credit limit and when, newest first. Only on a single customer. */
+  creditChanges?: CustomerCreditChange[]
   /** Loyalty member: enrolled on purpose, separate from having a phone number */
   isMember?: boolean
   enrolledAt?: string | null
@@ -265,6 +267,14 @@ export interface Customer {
   _count?: {
     orders: number
   }
+}
+
+export interface CustomerCreditChange {
+  id: string
+  previousLimit: number | string
+  newLimit: number | string
+  createdAt: string
+  changedBy?: { firstName: string; lastName: string } | null
 }
 
 export type WalletTransactionType = 'TOPUP' | 'ORDER_DEBIT' | 'REFUND' | 'ADJUSTMENT'

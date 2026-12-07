@@ -102,6 +102,17 @@ export class CustomersService {
             closedAt: true,
           },
         },
+        creditChanges: {
+          orderBy: { createdAt: 'desc' },
+          take: 10,
+          select: {
+            id: true,
+            previousLimit: true,
+            newLimit: true,
+            createdAt: true,
+            changedBy: { select: { firstName: true, lastName: true } },
+          },
+        },
       },
     });
 
@@ -389,7 +400,7 @@ export class CustomersService {
     return { removed: res.count };
   }
 
-  async updateCreditLimit(id: string, organizationId: string, dto: UpdateCustomerCreditDto) {
+  async updateCreditLimit(id: string, organizationId: string, userId: string, dto: UpdateCustomerCreditDto) {
     const customer = await this.prisma.customer.findFirst({
       where: { id, organizationId },
     });
@@ -398,9 +409,21 @@ export class CustomersService {
       throw new NotFoundException('Customer not found');
     }
 
+    const previousLimit = Number(customer.creditLimit);
+    // Saving an unchanged limit adds nothing, unless it was set before changes were recorded: then
+    // saving it again is how a manager puts their name to it.
+    const recorded =
+      previousLimit !== dto.creditLimit ||
+      (dto.creditLimit > 0 && (await this.prisma.customerCreditChange.count({ where: { customerId: id } })) === 0);
+
     return this.prisma.customer.update({
       where: { id },
-      data: { creditLimit: dto.creditLimit },
+      data: {
+        creditLimit: dto.creditLimit,
+        ...(recorded && {
+          creditChanges: { create: { organizationId, previousLimit, newLimit: dto.creditLimit, changedById: userId } },
+        }),
+      },
     });
   }
 
