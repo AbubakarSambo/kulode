@@ -2067,6 +2067,8 @@ model OnlineOrderingSettings {
   opensAt            String   @default("00:00") @map("opens_at")
   closesAt           String   @default("23:59") @map("closes_at")
   applyServiceCharge Boolean  @default(false) @map("apply_service_charge")
+  // WhatsApp number told about an order nobody has accepted; the owner's number when empty.
+  alertPhone         String?  @map("alert_phone")
   createdAt          DateTime @default(now()) @map("created_at")
   updatedAt          DateTime @updatedAt @map("updated_at")
 
@@ -2115,6 +2117,15 @@ model OnlineOrder {
   paidAmount    Decimal?  @map("paid_amount") @db.Decimal(12, 2)
   reviewReason  String?   @map("review_reason")
   orderId       String?   @unique @map("order_id")
+
+  // What staff did with it once paid.
+  acceptedAt       DateTime? @map("accepted_at")
+  acceptedById     String?   @map("accepted_by_id")
+  readyAt          DateTime? @map("ready_at")
+  managerAlertedAt DateTime? @map("manager_alerted_at")
+  // Set once the money has been given back (the refund itself is made in Paystack).
+  refundedAt       DateTime? @map("refunded_at")
+  refundedById     String?   @map("refunded_by_id")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")

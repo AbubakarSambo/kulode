@@ -65,6 +65,7 @@ export interface OnlineOrderingSettings {
   opensAt: string
   closesAt: string
   applyServiceCharge: boolean
+  alertPhone: string | null
 }
 
 export interface OnlineOrderingConfig {
@@ -72,6 +73,44 @@ export interface OnlineOrderingConfig {
   paystackReady: boolean
   serviceChargeAvailable: boolean
   settings: OnlineOrderingSettings | null
+}
+
+export interface DeskOrder {
+  id: string
+  orderId: string | null
+  code: string | null
+  fulfilment: Fulfilment
+  customerName: string
+  customerPhone: string
+  address: string | null
+  notes: string | null
+  source: string | null
+  items: { name: string; quantity: number; notes: string | null }[]
+  total: number
+  paidAmount: number
+  paidAt: string | null
+  acceptedAt: string | null
+  readyAt: string | null
+  reviewReason: string | null
+  reference: string
+}
+
+const desk = '/online-ordering/orders'
+
+const act = async (id: string, action: 'accept' | 'ready' | 'decline', body?: { reason?: string }) =>
+  (await apiClient.post<ApiResponse<{ notified: boolean }>>(`${desk}/${id}/${action}`, body)).data.data
+
+export const onlineOrderDeskApi = {
+  summary: async () =>
+    (await apiClient.get<ApiResponse<{ enabled: boolean; waiting: number; inProgress: number; refunds: number }>>(`${desk}/summary`))
+      .data.data,
+  list: async () => (await apiClient.get<ApiResponse<{ active: DeskOrder[]; refunds: DeskOrder[] }>>(desk)).data.data,
+  accept: (id: string) => act(id, 'accept'),
+  ready: (id: string) => act(id, 'ready'),
+  decline: (id: string, reason?: string) => act(id, 'decline', { reason }),
+  refunded: async (id: string) => {
+    await apiClient.post(`${desk}/${id}/refunded`)
+  },
 }
 
 const base = '/public/online-ordering'

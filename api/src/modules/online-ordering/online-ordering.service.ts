@@ -95,18 +95,29 @@ export class OnlineOrderingService implements OnModuleInit {
   }
 
   async updateSettings(organizationId: string, userId: string, dto: UpdateOnlineOrderingSettingsDto) {
+    const org = await this.prisma.organization.findUniqueOrThrow({
+      where: { id: organizationId },
+      select: { posMode: true, paystackSubaccountCode: true, phoneCountry: true },
+    });
     if (dto.enabled) {
-      const org = await this.prisma.organization.findUniqueOrThrow({
-        where: { id: organizationId },
-        select: { posMode: true, paystackSubaccountCode: true },
-      });
       if (org.posMode !== 'RESTAURANT') throw new BadRequestException('Online ordering is for restaurants');
       if (!org.paystackSubaccountCode) throw new BadRequestException('Set up Paystack before switching on online ordering');
     }
+    const { alertPhone, ...rest } = dto;
+    let phone: string | null | undefined;
+    if (alertPhone !== undefined) {
+      phone = null;
+      if (alertPhone.trim()) {
+        const parsed = normalisePhone(alertPhone, org.phoneCountry, []);
+        if (!parsed.ok) throw new BadRequestException(PHONE_REJECTION_MESSAGES[parsed.reason]);
+        phone = parsed.e164;
+      }
+    }
+    const data = { ...rest, actorUserId: userId, alertPhone: phone };
     return this.prisma.onlineOrderingSettings.upsert({
       where: { organizationId },
-      create: { organizationId, actorUserId: userId, ...dto },
-      update: { actorUserId: userId, ...dto },
+      create: { organizationId, ...data },
+      update: data,
     });
   }
 

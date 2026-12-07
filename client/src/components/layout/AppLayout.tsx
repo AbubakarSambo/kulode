@@ -50,6 +50,7 @@ import { useAnalyticsContext } from '@/hooks/useAnalyticsContext'
 import { SubscriptionExpiredBanner } from '../shared/SubscriptionExpiredBanner'
 import { OfflineQueueBanner } from '../pos/OfflineQueueBanner'
 import { TodayTakingsStrip } from '../pos/TodayTakingsStrip'
+import { OnlineOrdersStrip } from '../pos/OnlineOrdersStrip'
 import { useAuthStore } from '@/stores/auth'
 import { useLogout, useSwitchUser, useIdleLogout } from '@/hooks'
 import { useSubscription } from '@/hooks/useSubscription'
@@ -342,6 +343,7 @@ export function AppLayout() {
 
         <TrialBanner />
         <OfflineQueueBanner />
+        {hasPos && !isRetail && location.pathname !== '/pos/online-orders' && <OnlineOrdersStrip />}
         {/* Floor pages only — the dashboard already shows these figures, and the kitchen boards aren't about money */}
         {location.pathname.startsWith('/pos/') &&
           !['/pos/dashboard', '/pos/kitchen', '/pos/drinks'].some((p) => location.pathname.startsWith(p)) && <TodayTakingsStrip />}

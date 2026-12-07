@@ -99,6 +99,7 @@ const OwnerYearReviewPage = lazyPage(() => import('@/pages/year-review/OwnerYear
 const WrappedSettingsPage = lazyPage(() => import('@/pages/settings/WrappedSettingsPage'), 'WrappedSettingsPage')
 const OrderPage = lazyPage(() => import('@/pages/order/OrderPage'), 'OrderPage')
 const OrderStatusPage = lazyPage(() => import('@/pages/order/OrderStatusPage'), 'OrderStatusPage')
+const OnlineOrdersPage = lazyPage(() => import('@/pages/pos/OnlineOrdersPage'), 'OnlineOrdersPage')
 const OnlineOrderingPage = lazyPage(() => import('@/pages/settings/OnlineOrderingPage'), 'OnlineOrderingPage')
 const WrappedStoryPage = lazyPage(() => import('@/pages/wrapped/WrappedStoryPage'), 'WrappedStoryPage')
 const BusinessSetupsPage = lazyPage(() => import('@/pages/setups/BusinessSetupsPage'), 'BusinessSetupsPage')
@@ -289,6 +290,9 @@ function App() {
                 <Route path="/pos/order/new" element={<PosCheckoutRoute />} />
                 <Route path="/pos/orders" element={<OrdersListPage />} />
                 <Route path="/pos/orders/:id" element={<OrderDetailPage />} />
+                <Route element={<ProtectedRoute allowedRoles={PERMISSIONS.ONLINE_ORDERS_HANDLE} />}>
+                  <Route path="/pos/online-orders" element={<OnlineOrdersPage />} />
+                </Route>
                 <Route path="/pos/shift" element={<ShiftPage />} />
                 <Route path="/pos/customers" element={<CustomersListPage />} />
                 <Route path="/pos/customers/:id" element={<CustomerDetailPage />} />

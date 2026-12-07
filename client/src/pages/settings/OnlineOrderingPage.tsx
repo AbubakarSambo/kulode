@@ -13,6 +13,7 @@ const DEFAULTS: OnlineOrderingSettings = {
   opensAt: '00:00',
   closesAt: '23:59',
   applyServiceCharge: false,
+  alertPhone: '',
 }
 
 function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
@@ -37,6 +38,7 @@ function SettingsForm({ config }: { config: OnlineOrderingConfig }) {
           opensAt: saved.opensAt,
           closesAt: saved.closesAt,
           applyServiceCharge: saved.applyServiceCharge,
+          alertPhone: saved.alertPhone ?? '',
         }
       : DEFAULTS,
   )
@@ -82,6 +84,13 @@ function SettingsForm({ config }: { config: OnlineOrderingConfig }) {
           {config.serviceChargeAvailable && (
             <Toggle label="Add your service charge to online orders" checked={form.applyServiceCharge} onChange={(applyServiceCharge) => set({ applyServiceCharge })} />
           )}
+          <div>
+            <Label htmlFor="alert-phone">WhatsApp number for late orders (optional)</Label>
+            <Input id="alert-phone" type="tel" inputMode="tel" value={form.alertPhone ?? ''} onChange={(e) => set({ alertPhone: e.target.value })} />
+            <p className="mt-1 text-xs text-muted-foreground">
+              Messaged when a paid order isn't accepted within 5 minutes. Left empty, the owner's WhatsApp number is used.
+            </p>
+          </div>
           <Button onClick={() => save.mutate()} isLoading={save.isPending}>
             Save
           </Button>

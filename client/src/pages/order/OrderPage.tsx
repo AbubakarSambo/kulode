@@ -95,7 +95,7 @@ function Review({ summary, onBack }: { summary: CheckoutSummary; onBack: () => v
         Pay {formatPrice(summary.amountToPay)}
       </Button>
       <p className="text-center text-xs text-muted-foreground">
-        You'll pay securely on Paystack. Please pay within 45 minutes. Your order is sent to the kitchen once payment is confirmed.
+        You'll pay securely on Paystack. Please pay within 45 minutes. Your order reaches the restaurant once payment is confirmed.
       </p>
     </div>
   )
