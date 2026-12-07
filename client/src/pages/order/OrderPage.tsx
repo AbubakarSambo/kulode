@@ -11,11 +11,12 @@ interface Basket {
   name: string
   phone: string
   address: string
+  areaId: string
   notes: string
   fulfilment: Fulfilment
 }
 
-const EMPTY: Basket = { quantities: {}, name: '', phone: '', address: '', notes: '', fulfilment: 'PICKUP' }
+const EMPTY: Basket = { quantities: {}, name: '', phone: '', address: '', areaId: '', notes: '', fulfilment: 'PICKUP' }
 const MAX_QUANTITY = 50
 
 const storageKey = (slug: string) => `online-order:${slug}`
@@ -64,7 +65,7 @@ function Line({ label, amount, bold }: { label: string; amount: number; bold?: b
 }
 
 // The last screen before Paystack: every charge, from the server, so the guest is never surprised.
-function Review({ summary, onBack }: { summary: CheckoutSummary; onBack: () => void }) {
+function Review({ summary, areaName, onBack }: { summary: CheckoutSummary; areaName?: string; onBack: () => void }) {
   const [leaving, setLeaving] = useState(false)
   return (
     <div className="space-y-4">
@@ -77,7 +78,7 @@ function Review({ summary, onBack }: { summary: CheckoutSummary; onBack: () => v
         {summary.vatAmount > 0 && <Line label="VAT" amount={summary.vatAmount} />}
         {summary.entertainmentTaxAmount > 0 && <Line label="Entertainment tax" amount={summary.entertainmentTaxAmount} />}
         {summary.serviceChargeAmount > 0 && <Line label="Service charge" amount={summary.serviceChargeAmount} />}
-        {summary.deliveryFee > 0 && <Line label="Delivery" amount={summary.deliveryFee} />}
+        {summary.deliveryFee > 0 && <Line label={areaName ? `Delivery to ${areaName}` : 'Delivery'} amount={summary.deliveryFee} />}
         <Line label="Payment processing fee" amount={summary.processingFee} />
         <div className="border-t pt-2">
           <Line label="You pay" amount={summary.amountToPay} bold />
@@ -131,6 +132,10 @@ function Ordering({ slug, menu }: { slug: string; menu: PublicMenu }) {
   const fulfilment: Fulfilment =
     basket.fulfilment === 'DELIVERY' ? (menu.deliveryEnabled ? 'DELIVERY' : 'PICKUP') : menu.pickupEnabled ? 'PICKUP' : 'DELIVERY'
 
+  const areas = menu.deliveryAreas ?? []
+  // An area since removed by the restaurant drops out, so the guest picks again.
+  const area = fulfilment === 'DELIVERY' ? areas.find((a) => a.id === basket.areaId) : undefined
+
   const set = (patch: Partial<Basket>) => setBasket((b) => ({ ...b, ...patch }))
   const setQuantity = (id: string, quantity: number) => set({ quantities: { ...basket.quantities, [id]: quantity } })
 
@@ -144,6 +149,7 @@ function Ordering({ slug, menu }: { slug: string; menu: PublicMenu }) {
       phone: basket.phone.trim(),
       fulfilment,
       address: fulfilment === 'DELIVERY' ? basket.address.trim() : undefined,
+      deliveryAreaId: area?.id,
       notes: basket.notes.trim() || undefined,
       source: /^[a-z0-9_-]{1,40}$/.test(source) ? source : undefined,
       items: lines.map((l) => ({ menuItemId: l.dish.id, quantity: l.quantity })),
@@ -161,7 +167,7 @@ function Ordering({ slug, menu }: { slug: string; menu: PublicMenu }) {
     }
   }
 
-  if (summary) return <Review summary={summary} onBack={() => setSummary(null)} />
+  if (summary) return <Review summary={summary} areaName={area?.name} onBack={() => setSummary(null)} />
 
   if (step === 'details' && count > 0) {
     return (
@@ -192,7 +198,7 @@ function Ordering({ slug, menu }: { slug: string; menu: PublicMenu }) {
                 aria-pressed={fulfilment === option}
                 onClick={() => set({ fulfilment: option })}
               >
-                {option === 'PICKUP' ? 'Pickup' : `Delivery · ${formatPrice(menu.deliveryFee)}`}
+                {option === 'PICKUP' ? 'Pickup' : areas.length > 0 ? 'Delivery' : `Delivery · ${formatPrice(menu.deliveryFee)}`}
               </Button>
             ))}
           </div>
@@ -210,6 +216,28 @@ function Ordering({ slug, menu }: { slug: string; menu: PublicMenu }) {
           <Input id="order-phone" required type="tel" inputMode="tel" maxLength={25} autoComplete="tel" placeholder="0803 123 4567" value={basket.phone} onChange={(e) => set({ phone: e.target.value })} />
           <p className="mt-1 text-xs text-muted-foreground">So the restaurant can reach you about this order.</p>
         </div>
+        {fulfilment === 'DELIVERY' && areas.length > 0 && (
+          <div>
+            <Label htmlFor="order-area">Delivery area</Label>
+            <select
+              id="order-area"
+              required
+              className="h-11 w-full rounded-lg border border-border bg-background px-3 text-base"
+              value={area?.id ?? ''}
+              onChange={(e) => set({ areaId: e.target.value })}
+            >
+              <option value="" disabled>Choose your area</option>
+              {areas.map((a) => (
+                <option key={a.id} value={a.id}>{a.name} · {formatPrice(a.price)}</option>
+              ))}
+            </select>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Area not listed? We can't deliver there online.{menu.pickupEnabled && ' Choose pickup'}
+              {menu.restaurant.phone && <>{menu.pickupEnabled ? ' or call ' : ' Call '}<a className="underline" href={`tel:${menu.restaurant.phone}`}>{menu.restaurant.phone}</a></>}
+              .
+            </p>
+          </div>
+        )}
         {fulfilment === 'DELIVERY' && (
           <div>
             <Label htmlFor="order-address">Delivery address</Label>

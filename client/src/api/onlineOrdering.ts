@@ -17,6 +17,8 @@ export interface PublicMenu {
   pickupEnabled: boolean
   deliveryEnabled: boolean
   deliveryFee: number
+  /** When set, the guest picks one and pays its price instead of deliveryFee */
+  deliveryAreas?: { id: string; name: string; price: number }[]
   categories: { id: string; name: string; items: MenuDish[] }[]
 }
 
@@ -28,6 +30,7 @@ export interface CheckoutRequest {
   phone: string
   fulfilment: Fulfilment
   address?: string
+  deliveryAreaId?: string
   notes?: string
   source?: string
   items: { menuItemId: string; quantity: number }[]
@@ -83,6 +86,7 @@ export interface DeskOrder {
   customerName: string
   customerPhone: string
   address: string | null
+  deliveryAreaName: string | null
   notes: string | null
   source: string | null
   items: { name: string; quantity: number; notes: string | null }[]

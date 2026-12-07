@@ -5,6 +5,7 @@ import { posthog } from '@/lib/posthog'
 import { toast } from 'sonner'
 import { ArrowLeft, Download, Plus, X, UserPlus, Pencil, Search } from 'lucide-react'
 import { Header } from '@/components/layout'
+import { DeliveryRow } from '@/components/pos/DeliveryRow'
 import { Button, Card, CardContent, Badge, Input, Label, SearchableSelect, Textarea } from '@/components/ui'
 import { Modal } from '@/components/shared/Modal'
 import { CustomerPhoneCapture } from '@/components/pos/CustomerPhoneCapture'
@@ -832,6 +833,9 @@ function SyncedOrderView({ id }: { id: string }) {
           ? [`Tax: ${formatCurrency(order.taxAmount)}`]
           : []),
       ...(order.serviceChargeAmount > 0 ? [`Service Charge: ${formatCurrency(order.serviceChargeAmount)}`] : []),
+      ...(Number(order.deliveryFee) > 0
+        ? [`Delivery${order.deliveryAreaName ? ` (${order.deliveryAreaName})` : ''}: ${formatCurrency(Number(order.deliveryFee))}`]
+        : []),
       ``,
       `Total Bill = ${formatCurrency(order.total)}`,
       ...(organization?.receiptBankName
@@ -1356,6 +1360,13 @@ function SyncedOrderView({ id }: { id: string }) {
                 <span>{formatCurrency(order.serviceChargeAmount)}</span>
               </div>
             )}
+            <DeliveryRow
+              orderId={order.id}
+              fee={Number(order.deliveryFee ?? 0)}
+              areaName={order.deliveryAreaName}
+              editable={isOpenStatus && can(currentUser, 'ORDER_SELL') && Number(order.amountPaid) === 0 && !order.table}
+              needsApproval={needsApproval}
+            />
             <div className="flex justify-between text-lg font-bold text-foreground">
               <span>Total</span>
               <span>{formatCurrency(order.total)}</span>

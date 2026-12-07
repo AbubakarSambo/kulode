@@ -23,7 +23,7 @@ type TxMock = ReturnType<typeof createTxMock>;
 
 function createTxMock() {
   return {
-    order: { updateMany: jest.fn(), findUniqueOrThrow: jest.fn(), update: jest.fn(), findFirst: jest.fn() },
+    order: { updateMany: jest.fn(), findUniqueOrThrow: jest.fn(), update: jest.fn(), findFirst: jest.fn(), findUnique: jest.fn() },
     orderItem: {
       create: jest.fn(),
       // recomputeOrderTotals always re-derives subtotal from this — defaults to "no rows"
@@ -60,6 +60,7 @@ function createMockPrisma() {
       findUniqueOrThrow: jest.fn(),
     },
     menuItem: { findMany: jest.fn() },
+    deliveryArea: { findFirst: jest.fn() },
     organization: { findUniqueOrThrow: jest.fn() },
     customer: { findFirst: jest.fn() },
     // setCustomer checks for redeemed-reward lines before moving an order to someone else.
@@ -1091,6 +1092,36 @@ describe('OrdersService — status transitions across the waiter/cashier split',
       await expect(service.setCustomer(ORG_ID, ORDER_ID, { customerId: 'c2' }, WAITER)).rejects.toMatchObject({
         response: expect.objectContaining({ code: 'ORDER_HAS_MEMBER_DISCOUNT' }),
       });
+    });
+  });
+
+  describe('delivery fee', () => {
+    const org = { taxRate: 7.5, entertainmentTaxRate: 0, serviceChargeRate: 0 };
+
+    it('survives a discount, which only ever comes off the food', async () => {
+      prisma.order.findFirst.mockResolvedValue(orderWith({ subtotal: 10000, deliveryFee: 3500, vatApplied: true }));
+      prisma.organization.findUniqueOrThrow.mockResolvedValue(org);
+      await service.applyDiscount(ORG_ID, ORDER_ID, SUPERVISOR, { discountType: 'FIXED', value: 1000, reason: 'Regular' } as never);
+      expect(prisma.order.update.mock.calls[0][0].data).toMatchObject({ vatAmount: 675, total: 13175 });
+    });
+
+    it('is added untaxed to an open order', async () => {
+      prisma.order.findFirst.mockResolvedValue(orderWith({ total: 10750, deliveryFee: 0 }));
+      prisma.deliveryArea.findFirst.mockResolvedValue({ id: 'a1', name: 'Gwarinpa', price: 3500 });
+      prisma.order.updateMany.mockResolvedValue({ count: 1 });
+      await service.setDelivery(ORG_ID, ORDER_ID, { areaId: 'a1' }, { id: USER_ID, roles: ['WAITER'] });
+      expect(prisma.order.updateMany.mock.calls[0][0].data).toMatchObject({ deliveryFee: 3500, deliveryAreaName: 'Gwarinpa', total: 14250 });
+    });
+
+    it('needs approval to take off again', async () => {
+      prisma.order.findFirst.mockResolvedValue(orderWith({ total: 14250, deliveryFee: 3500 }));
+      await expect(service.setDelivery(ORG_ID, ORDER_ID, {}, { id: USER_ID, roles: ['WAITER'] })).rejects.toThrow();
+      expect(prisma.order.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('cannot change once money is on the order', async () => {
+      prisma.order.findFirst.mockResolvedValue(orderWith({ amountPaid: 100 }));
+      await expect(service.setDelivery(ORG_ID, ORDER_ID, {}, SUPERVISOR)).rejects.toThrow(/payment recorded/);
     });
   });
 });

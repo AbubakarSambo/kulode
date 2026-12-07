@@ -74,4 +74,30 @@ describe('online ordering pages', () => {
     at('/payment/callback?reference=ONL-abc')
     expect(await screen.findByText('status page')).toBeInTheDocument()
   })
+
+  it('makes the guest pick an area when the restaurant prices by area', async () => {
+    vi.mocked(onlineOrderingApi.getMenu).mockResolvedValue({
+      ...menu,
+      deliveryEnabled: true,
+      pickupEnabled: false,
+      deliveryAreas: [{ id: 'a1', name: 'Gwarinpa', price: 3500 }],
+    })
+    vi.mocked(onlineOrderingApi.checkout).mockResolvedValue({
+      reference: 'ONL-1', paymentUrl: 'https://pay.example', subtotal: 4000, vatAmount: 0, entertainmentTaxAmount: 0,
+      serviceChargeAmount: 0, deliveryFee: 3500, total: 7500, processingFee: 0, amountToPay: 7500,
+    })
+    const user = userEvent.setup()
+    at('/order/demo')
+
+    await user.click(await screen.findByRole('button', { name: 'Add Jollof' }))
+    await user.click(screen.getByRole('button', { name: /View order/ }))
+    await user.type(screen.getByLabelText('Your name'), 'Ada')
+    await user.type(screen.getByLabelText('Phone number'), '08031234511')
+    await user.type(screen.getByLabelText('Delivery address'), '4 Sample Close')
+    await user.selectOptions(screen.getByLabelText('Delivery area'), 'a1')
+    await user.click(screen.getByRole('button', { name: 'See total and pay' }))
+
+    expect(await screen.findByText('Delivery to Gwarinpa')).toBeInTheDocument()
+    expect(onlineOrderingApi.checkout).toHaveBeenCalledWith('demo', expect.objectContaining({ deliveryAreaId: 'a1' }))
+  })
 })

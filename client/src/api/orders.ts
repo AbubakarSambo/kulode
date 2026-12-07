@@ -27,6 +27,7 @@ export interface CreateOrderData {
   applyVat?: boolean
   applyEntertainmentTax?: boolean
   applyServiceCharge?: boolean
+  deliveryAreaId?: string
 }
 
 export interface CloseOrderData {
@@ -188,6 +189,12 @@ export const ordersApi = {
   /** On a paid order (loyalty on) the server also needs a reason, and a supervisor PIN from anyone below supervisor. */
   setCustomer: async (id: string, customerId: string | null, approval?: { reason: string; approverPin?: string }): Promise<Order> => {
     const response = await apiClient.patch<ApiResponse<Order>>(`/orders/${id}/customer`, { customerId, ...approval })
+    return response.data.data
+  },
+
+  /** No areaId takes delivery off the order. */
+  setDelivery: async (id: string, body: { areaId?: string; approverPin?: string }): Promise<Order> => {
+    const response = await apiClient.patch<ApiResponse<Order>>(`/orders/${id}/delivery`, body)
     return response.data.data
   },
 
@@ -403,6 +410,8 @@ export interface BillPreviewData {
   entertainmentTaxAmount?: number
   serviceChargeRate?: number
   serviceChargeAmount?: number
+  deliveryFee?: number
+  deliveryAreaName?: string
 }
 
 export interface ReceiptData {
@@ -443,6 +452,8 @@ export interface ReceiptData {
     receiptBankAccountNumber?: string | null
     receiptBankAccountName?: string | null
   }
+  deliveryFee?: number
+  deliveryAreaName?: string | null
 }
 
 export { flushOfflineQueue }

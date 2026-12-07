@@ -44,6 +44,7 @@ import {
   EmailReceiptDto,
 } from './dto';
 import { CurrentUser, CurrentUserData, Can } from '../../common';
+import { SetOrderDeliveryDto } from './dto/set-order-delivery.dto';
 
 @ApiTags('Orders')
 @ApiBearerAuth()
@@ -130,6 +131,17 @@ export class OrdersController {
   ) {
     await this.ordersService.assertWaiterOwnsOrder(user, id);
     return this.ordersService.updateItem(user.organizationId, id, itemId, dto, user);
+  }
+
+  @Patch(':id/delivery')
+  @Can('ORDER_SELL')
+  async setDelivery(
+    @CurrentUser() user: CurrentUserData,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: SetOrderDeliveryDto,
+  ) {
+    await this.ordersService.assertWaiterOwnsOrder(user, id);
+    return this.ordersService.setDelivery(user.organizationId, id, dto, user);
   }
 
   @Patch(':id/customer')

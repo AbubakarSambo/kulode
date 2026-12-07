@@ -39,7 +39,7 @@ function Details({ order }: { order: DeskOrder }) {
               {order.customerPhone}
             </a>
           </p>
-          {order.address && <p className="text-sm">{order.address}</p>}
+          {order.address && <p className="text-sm">{order.deliveryAreaName && <strong>{order.deliveryAreaName} · </strong>}{order.address}</p>}
         </div>
         <div className="text-right">
           <p className="font-semibold">{formatPrice(order.paidAmount)}</p>

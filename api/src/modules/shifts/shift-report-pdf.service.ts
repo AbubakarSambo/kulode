@@ -20,6 +20,7 @@ interface ShiftReportData {
     vatAmount: number;
     entertainmentTaxAmount: number;
     serviceChargeAmount: number;
+    deliveryFees?: number;
     vatRate: number;
     entertainmentTaxRate: number;
     serviceChargeRate: number;
@@ -105,6 +106,12 @@ export class ShiftReportPdfService {
           this.formatCurrency(vatAmount + entertainmentTaxAmount + serviceChargeAmount, currency),
         );
         doc.font('Helvetica');
+        this.divider(doc, width);
+      }
+
+      // Often owed on to riders, so it is shown apart from sales and tax.
+      if (shift.taxTotals.deliveryFees) {
+        this.row(doc, width, 'Delivery fees', this.formatCurrency(shift.taxTotals.deliveryFees, currency));
         this.divider(doc, width);
       }
 

@@ -43,6 +43,7 @@ import { InvoiceCollectionsModule } from './modules/invoice-collections';
 import { LoyaltyModule } from './modules/loyalty';
 import { PrintersModule } from './modules/printers';
 import { OnlineOrderingModule } from './modules/online-ordering/online-ordering.module';
+import { DeliveryAreasModule } from './modules/delivery-areas/delivery-areas.module';
 import { OrderTypesModule } from './modules/order-types';
 import { HeldSalesModule } from './modules/held-sales';
 import { PaymentTypesModule } from './modules/payment-types';
@@ -115,6 +116,7 @@ import {
     PrintersModule,
     OrderTypesModule,
     OnlineOrderingModule,
+    DeliveryAreasModule,
     HeldSalesModule,
     PaymentTypesModule,
     FeedModule,
