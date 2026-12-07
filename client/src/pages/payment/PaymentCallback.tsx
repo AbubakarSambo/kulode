@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Navigate, useSearchParams } from 'react-router-dom'
 import { CheckCircle, XCircle, Loader2 } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui'
 import apiClient from '@/api/client'
@@ -39,9 +39,11 @@ export function PaymentCallbackPage() {
   // Linking a bank account takes no payment, so there is nothing to verify here: the bank confirms
   // the mandate in its own time and Paystack tells our server when it is ready.
   const isDirectDebit = searchParams.get('type') === 'direct_debit'
+  // A guest's food order has its own return page.
+  const isOnlineOrder = !!reference?.startsWith('ONL-')
 
   useEffect(() => {
-    if (isDirectDebit) return
+    if (isDirectDebit || isOnlineOrder) return
     const verifyPayment = async () => {
       if (!reference) {
         setStatus('failed')
@@ -98,7 +100,9 @@ export function PaymentCallbackPage() {
     }
 
     verifyPayment()
-  }, [reference, isSubscription, isDirectDebit])
+  }, [reference, isSubscription, isDirectDebit, isOnlineOrder])
+
+  if (isOnlineOrder) return <Navigate to={`/order-status/${reference}`} replace />
 
   if (isDirectDebit) {
     return (

@@ -1,11 +1,13 @@
-import { Body, Controller, Get, Header, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Get, Header, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import { CurrentUser, Public, Role, Roles } from '../../common';
-import { CheckoutDto, UpdateOnlineOrderingSettingsDto } from './online-ordering.dto';
+import { CurrentUser, CurrentUserData, Public, Role, Roles } from '../../common';
+import { Can } from '../../common/decorators/roles.decorator';
+import { OnlineOrderDeskService } from './online-order-desk.service';
+import { CheckoutDto, DeclineOnlineOrderDto, UpdateOnlineOrderingSettingsDto } from './online-ordering.dto';
 import { OnlineOrderingService } from './online-ordering.service';
 
-// No login: guests. Prices and availability are decided server-side and both routes are rate-limited.
+// No login: guests. Prices and availability are decided server-side and every route is rate-limited.
 @ApiTags('Online ordering')
 @Public()
 @Controller('public/online-ordering')
@@ -17,6 +19,13 @@ export class OnlineOrderingPublicController {
   @Header('Cache-Control', 'no-store')
   status(@Param('reference') reference: string) {
     return this.service.getStatus(reference);
+  }
+
+  @Get(':slug/menu')
+  @Throttle({ global: { limit: 60, ttl: 60000 } })
+  @Header('Cache-Control', 'no-store')
+  menu(@Param('slug') slug: string) {
+    return this.service.getMenu(slug);
   }
 
   @Post(':slug/checkout')
@@ -45,5 +54,49 @@ export class OnlineOrderingController {
     @Body() dto: UpdateOnlineOrderingSettingsDto,
   ) {
     return this.service.updateSettings(organizationId, userId, dto);
+  }
+}
+
+@ApiTags('Online ordering')
+@ApiBearerAuth()
+@Controller('online-ordering/orders')
+export class OnlineOrderDeskController {
+  constructor(private readonly desk: OnlineOrderDeskService) {}
+
+  @Get()
+  @Can('ONLINE_ORDERS_HANDLE')
+  list(@CurrentUser('organizationId') organizationId: string) {
+    return this.desk.list(organizationId);
+  }
+
+  @Get('summary')
+  @Can('ONLINE_ORDERS_HANDLE')
+  summary(@CurrentUser('organizationId') organizationId: string) {
+    return this.desk.summary(organizationId);
+  }
+
+  @Post(':id/accept')
+  @Can('ONLINE_ORDERS_HANDLE')
+  accept(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: CurrentUserData) {
+    return this.desk.accept(user.organizationId, id, user.id);
+  }
+
+  @Post(':id/ready')
+  @Can('ONLINE_ORDERS_HANDLE')
+  ready(@Param('id', ParseUUIDPipe) id: string, @CurrentUser('organizationId') organizationId: string) {
+    return this.desk.markReady(organizationId, id);
+  }
+
+  // Declining voids a paid order, so it needs someone who may approve a void.
+  @Post(':id/decline')
+  @Can('ORDER_APPROVE')
+  decline(@Param('id', ParseUUIDPipe) id: string, @Body() dto: DeclineOnlineOrderDto, @CurrentUser() user: CurrentUserData) {
+    return this.desk.decline(user.organizationId, id, user, dto.reason);
+  }
+
+  @Post(':id/refunded')
+  @Can('ONLINE_ORDERS_REFUND')
+  refunded(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: CurrentUserData) {
+    return this.desk.markRefunded(user.organizationId, id, user.id);
   }
 }
