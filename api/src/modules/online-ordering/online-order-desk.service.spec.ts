@@ -16,7 +16,12 @@ describe('OnlineOrderDeskService', () => {
     paidAmount: 10355,
     organization: { name: 'Living Room', phone: '08031234567' },
   };
-  const prisma = { onlineOrder: { findFirst: jest.fn(), findMany: jest.fn(), update: jest.fn(), updateMany: jest.fn() } };
+  const prisma = {
+    onlineOrder: { findFirst: jest.fn(), findMany: jest.fn(), findUniqueOrThrow: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
+    payment: { deleteMany: jest.fn() },
+    order: { update: jest.fn() },
+    $transaction: jest.fn(),
+  };
   const orders = { cancel: jest.fn() };
   const whatsapp = { sendCustomerTemplate: jest.fn() };
   const desk = new OnlineOrderDeskService(prisma as never, orders as never, whatsapp as never);
@@ -27,6 +32,9 @@ describe('OnlineOrderDeskService', () => {
     prisma.onlineOrder.findFirst.mockResolvedValue(checkout);
     prisma.onlineOrder.updateMany.mockResolvedValue({ count: 1 });
     whatsapp.sendCustomerTemplate.mockResolvedValue({});
+    prisma.$transaction.mockImplementation((run: (tx: unknown) => unknown) => run(prisma));
+    prisma.onlineOrder.findUniqueOrThrow.mockResolvedValue({ reference: 'ONL-1', orderId: ORDER_ID });
+    prisma.payment.deleteMany.mockResolvedValue({ count: 1 });
   });
 
   it('tells the guest once an order is accepted', async () => {
@@ -73,6 +81,20 @@ describe('OnlineOrderDeskService', () => {
     orders.cancel.mockRejectedValue(new BadRequestException('Order was already closed or cancelled'));
     await expect(desk.decline('org1', 'c1', { id: 'u1', roles: [] })).rejects.toThrow(/already closed/);
     expect(whatsapp.sendCustomerTemplate).not.toHaveBeenCalled();
+  });
+
+  it('takes a refunded payment out of the takings, only for a voided order', async () => {
+    await desk.markRefunded('org1', 'c1', 'u1');
+    expect(prisma.payment.deleteMany).toHaveBeenCalledWith({
+      where: { organizationId: 'org1', orderId: ORDER_ID, paystackReference: 'ONL-1', order: { status: 'CANCELLED' } },
+    });
+    expect(prisma.order.update).toHaveBeenCalledWith({ where: { id: ORDER_ID }, data: { amountPaid: 0 } });
+  });
+
+  it('has no payment to remove for a held payment that never became an order', async () => {
+    prisma.onlineOrder.findUniqueOrThrow.mockResolvedValue({ reference: 'ONL-1', orderId: null });
+    await desk.markRefunded('org1', 'c1', 'u1');
+    expect(prisma.payment.deleteMany).not.toHaveBeenCalled();
   });
 
   it("alerts each of the owner's numbers when no alert number is set, even if one fails", async () => {

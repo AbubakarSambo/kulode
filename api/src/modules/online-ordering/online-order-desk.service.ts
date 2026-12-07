@@ -139,13 +139,26 @@ export class OnlineOrderDeskService {
     ]);
   }
 
-  /** Records that the money was given back. Refunds themselves are made in Paystack. */
+  /**
+   * Records that the money was given back (the refund itself is made in Paystack) and takes the
+   * payment out of the restaurant's takings. The online order keeps what was paid, who and when.
+   */
   async markRefunded(organizationId: string, id: string, userId: string) {
-    const done = await this.prisma.onlineOrder.updateMany({
-      where: { id, organizationId, status: 'NEEDS_REVIEW', refundedAt: null },
-      data: { refundedAt: new Date(), refundedById: userId },
+    await this.prisma.$transaction(async (tx) => {
+      const done = await tx.onlineOrder.updateMany({
+        where: { id, organizationId, status: 'NEEDS_REVIEW', refundedAt: null },
+        data: { refundedAt: new Date(), refundedById: userId },
+      });
+      if (done.count === 0) throw new BadRequestException('Nothing to refund on this order');
+
+      // A held payment (late, wrong amount) never made an order, so there is nothing to remove.
+      const { reference, orderId } = await tx.onlineOrder.findUniqueOrThrow({ where: { id } });
+      if (!orderId) return;
+      const removed = await tx.payment.deleteMany({
+        where: { organizationId, orderId, paystackReference: reference, order: { status: 'CANCELLED' } },
+      });
+      if (removed.count > 0) await tx.order.update({ where: { id: orderId }, data: { amountPaid: 0 } });
     });
-    if (done.count === 0) throw new BadRequestException('Nothing to refund on this order');
     return { success: true };
   }
 
