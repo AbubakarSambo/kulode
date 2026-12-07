@@ -70,6 +70,18 @@ describe('online ordering pages', () => {
     })
   })
 
+  it('narrows the menu as the guest searches, keeping what is in the basket', async () => {
+    const user = userEvent.setup()
+    at('/order/demo')
+    await user.click(await screen.findByRole('button', { name: 'Add Jollof' }))
+    await user.type(screen.getByRole('searchbox', { name: 'Search the menu' }), 'suya')
+    expect(screen.getByText(/Nothing on the menu matches/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /View order · 1 item/ })).toBeInTheDocument()
+    await user.clear(screen.getByRole('searchbox'))
+    await user.type(screen.getByRole('searchbox'), 'mains jol')
+    expect(screen.getByText('Jollof')).toBeInTheDocument()
+  })
+
   it('moves a guest returning from Paystack to their order page', async () => {
     at('/payment/callback?reference=ONL-abc')
     expect(await screen.findByText('status page')).toBeInTheDocument()
