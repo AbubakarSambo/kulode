@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Loader2, Minus, Plus } from 'lucide-react'
+import { ArrowLeft, Loader2, Minus, Plus, Search } from 'lucide-react'
 import { Button, Input, Label, Textarea } from '@/components/ui'
 import { onlineOrderingApi, type CheckoutSummary, type Fulfilment, type MenuDish, type PublicMenu } from '@/api/onlineOrdering'
 import { cn, formatPrice } from '@/lib/utils'
@@ -111,6 +111,7 @@ function Ordering({ slug, menu }: { slug: string; menu: PublicMenu }) {
   const [summary, setSummary] = useState<CheckoutSummary | null>(null)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [search, setSearch] = useState('')
   // Re-sending an unchanged order reuses the same id, so a retry can't create a second one.
   const attempt = useRef<{ signature: string; id: string } | null>(null)
 
@@ -130,6 +131,16 @@ function Ordering({ slug, menu }: { slug: string; menu: PublicMenu }) {
   })
   const count = lines.reduce((n, l) => n + l.quantity, 0)
   const subtotal = lines.reduce((n, l) => n + l.dish.price * l.quantity, 0)
+
+  // Every word must appear in the dish's name, description or category: "chicken rice" finds jollof.
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean)
+  const shown = menu.categories.flatMap((category) => {
+    const items = category.items.filter((dish) => {
+      const text = `${dish.name} ${dish.description ?? ''} ${category.name}`.toLowerCase()
+      return words.every((word) => text.includes(word))
+    })
+    return items.length > 0 ? [{ ...category, items }] : []
+  })
 
   const fulfilment: Fulfilment =
     basket.fulfilment === 'DELIVERY' ? (menu.deliveryEnabled ? 'DELIVERY' : 'PICKUP') : menu.pickupEnabled ? 'PICKUP' : 'DELIVERY'
@@ -267,7 +278,18 @@ function Ordering({ slug, menu }: { slug: string; menu: PublicMenu }) {
   return (
     <div className="space-y-6 pb-24">
       {menu.categories.length === 0 && <p className="text-center text-muted-foreground">Nothing is available to order right now.</p>}
-      {menu.categories.map((category) => (
+      {menu.categories.length > 0 && (
+        <div className="sticky top-0 z-10 -mx-4 bg-background px-4 py-2">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input type="search" aria-label="Search the menu" placeholder="Search the menu" className="pl-10" value={search} onChange={(e) => setSearch(e.target.value)} />
+          </div>
+        </div>
+      )}
+      {menu.categories.length > 0 && shown.length === 0 && (
+        <p className="text-center text-muted-foreground">Nothing on the menu matches "{search.trim()}".</p>
+      )}
+      {shown.map((category) => (
         <section key={category.id}>
           <h2 className="mb-2 text-lg font-semibold">{category.name}</h2>
           <ul className="divide-y rounded-xl border">
@@ -334,20 +356,23 @@ export function OrderPage() {
 
   const { restaurant, open, opensAt, closesAt } = menu.data
   return (
-    <main className="mx-auto min-h-screen max-w-xl bg-background p-4">
-      <header className="mb-4 flex items-center gap-3">
-        {restaurant.logo && <img src={restaurant.logo} alt="" className="h-12 w-12 rounded-xl object-cover" />}
-        <div>
-          <h1 className="text-xl font-semibold">{restaurant.name}</h1>
-          <p className="text-sm text-muted-foreground">Order online</p>
-        </div>
-      </header>
-      {!open && (
-        <p className="mb-4 rounded-xl bg-warning/10 p-3 text-sm">
-          We're closed for online orders right now. We take them from {opensAt} to {closesAt}.
-        </p>
-      )}
-      <Ordering slug={slug} menu={menu.data} />
-    </main>
+    // Scrolls itself: the global overflow-x on body stops the search box from sticking otherwise.
+    <div className="h-dvh overflow-y-auto">
+      <main className="mx-auto max-w-xl bg-background p-4">
+        <header className="mb-4 flex items-center gap-3">
+          {restaurant.logo && <img src={restaurant.logo} alt="" className="h-12 w-12 rounded-xl object-cover" />}
+          <div>
+            <h1 className="text-xl font-semibold">{restaurant.name}</h1>
+            <p className="text-sm text-muted-foreground">Order online</p>
+          </div>
+        </header>
+        {!open && (
+          <p className="mb-4 rounded-xl bg-warning/10 p-3 text-sm">
+            We're closed for online orders right now. We take them from {opensAt} to {closesAt}.
+          </p>
+        )}
+        <Ordering slug={slug} menu={menu.data} />
+      </main>
+    </div>
   )
 }
