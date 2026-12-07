@@ -169,23 +169,28 @@ export class OnlineOrderDeskService {
 
     let sent = 0;
     for (const checkout of late) {
-      const to = checkout.organization.onlineOrderingSettings?.alertPhone || checkout.organization.ownerWhatsappPhone;
+      const { alertPhone } = checkout.organization.onlineOrderingSettings ?? {};
+      // The owner field may list several numbers, separated by commas.
+      const numbers = (alertPhone || checkout.organization.ownerWhatsappPhone || '').split(/[,;\n]/).map((p) => p.trim()).filter(Boolean);
       const claimed = await this.prisma.onlineOrder.updateMany({
         where: { id: checkout.id, managerAlertedAt: null, acceptedAt: null },
         data: { managerAlertedAt: now },
       });
-      if (claimed.count === 0 || !to) continue;
+      if (claimed.count === 0) continue;
       const waited = Math.floor((now.getTime() - checkout.paidAt!.getTime()) / 60_000);
-      try {
-        await this.whatsapp.sendCustomerTemplate({
-          organizationId: checkout.organizationId,
-          toPhone: to,
-          templateName: TEMPLATES.waiting,
-          bodyValues: [code(checkout.orderId!), checkout.organization.name, String(waited)],
-        });
-        sent++;
-      } catch (error) {
-        this.logger.warn(`Waiting-order alert failed for online order ${checkout.id}: ${(error as Error).message}`);
+      for (const to of numbers) {
+        try {
+          await this.whatsapp.sendCustomerTemplate({
+            organizationId: checkout.organizationId,
+            toPhone: to,
+            templateName: TEMPLATES.waiting,
+            bodyValues: [code(checkout.orderId!), checkout.organization.name, String(waited)],
+          });
+          sent++;
+        } catch (error) {
+          // One bad number must not stop the others.
+          this.logger.warn(`Waiting-order alert failed for online order ${checkout.id}: ${(error as Error).message}`);
+        }
       }
     }
     return sent;

@@ -75,18 +75,18 @@ describe('OnlineOrderDeskService', () => {
     expect(whatsapp.sendCustomerTemplate).not.toHaveBeenCalled();
   });
 
-  it("alerts the owner's number about a late order when no alert number is set", async () => {
+  it("alerts each of the owner's numbers when no alert number is set, even if one fails", async () => {
     const now = new Date('2026-12-10T12:00:00Z');
     prisma.onlineOrder.findMany.mockResolvedValue([
       {
         ...checkout,
         paidAt: new Date(now.getTime() - 6 * 60_000),
-        organization: { name: 'Living Room', ownerWhatsappPhone: '08090000000', onlineOrderingSettings: { alertPhone: null } },
+        organization: { name: 'Living Room', ownerWhatsappPhone: '08090000000, 08090000001', onlineOrderingSettings: { alertPhone: null } },
       },
     ]);
+    whatsapp.sendCustomerTemplate.mockRejectedValueOnce(new Error('bad number'));
     await expect(desk.alertUnaccepted(now)).resolves.toBe(1);
-    expect(whatsapp.sendCustomerTemplate).toHaveBeenCalledWith(
-      expect.objectContaining({ toPhone: '08090000000', bodyValues: ['#A3F9B2C1', 'Living Room', '6'] }),
-    );
+    expect(whatsapp.sendCustomerTemplate.mock.calls.map((c) => c[0].toPhone)).toEqual(['08090000000', '08090000001']);
+    expect(whatsapp.sendCustomerTemplate.mock.calls[1][0].bodyValues).toEqual(['#A3F9B2C1', 'Living Room', '6']);
   });
 });
