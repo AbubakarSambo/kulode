@@ -5,6 +5,7 @@ import { ArrowLeft, Loader2, Minus, Plus } from 'lucide-react'
 import { Button, Input, Label, Textarea } from '@/components/ui'
 import { onlineOrderingApi, type CheckoutSummary, type Fulfilment, type MenuDish, type PublicMenu } from '@/api/onlineOrdering'
 import { cn, formatPrice } from '@/lib/utils'
+import { posthog } from '@/lib/posthog'
 
 interface Basket {
   quantities: Record<string, number>
@@ -90,6 +91,7 @@ function Review({ summary, areaName, onBack }: { summary: CheckoutSummary; areaN
         isLoading={leaving}
         onClick={() => {
           setLeaving(true)
+          posthog.capture('online_pay_clicked', { amount: summary.amountToPay })
           window.location.assign(summary.paymentUrl)
         }}
       >
@@ -137,7 +139,10 @@ function Ordering({ slug, menu }: { slug: string; menu: PublicMenu }) {
   const area = fulfilment === 'DELIVERY' ? areas.find((a) => a.id === basket.areaId) : undefined
 
   const set = (patch: Partial<Basket>) => setBasket((b) => ({ ...b, ...patch }))
-  const setQuantity = (id: string, quantity: number) => set({ quantities: { ...basket.quantities, [id]: quantity } })
+  const setQuantity = (id: string, quantity: number) => {
+    if (count === 0 && quantity > 0) posthog.capture('online_basket_started', { restaurant_slug: slug })
+    set({ quantities: { ...basket.quantities, [id]: quantity } })
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
@@ -158,10 +163,12 @@ function Ordering({ slug, menu }: { slug: string; menu: PublicMenu }) {
     if (attempt.current?.signature !== signature) attempt.current = { signature, id: crypto.randomUUID() }
     try {
       setSummary(await onlineOrderingApi.checkout(slug, { ...order, clientRequestId: attempt.current.id }))
+      posthog.capture('online_total_shown', { restaurant_slug: slug, fulfilment })
     } catch (err) {
       // A lapsed checkout can't be reused: the next try starts a new one.
       if ((err as { response?: { status?: number } })?.response?.status === 409) attempt.current = null
       setError(apiMessage(err))
+      posthog.capture('online_checkout_failed', { restaurant_slug: slug, fulfilment, message: apiMessage(err) })
     } finally {
       setSubmitting(false)
     }
@@ -280,7 +287,7 @@ function Ordering({ slug, menu }: { slug: string; menu: PublicMenu }) {
       ))}
       {count > 0 && (
         <div className="fixed inset-x-0 bottom-0 border-t bg-background p-3">
-          <Button size="lg" className="mx-auto flex w-full max-w-xl justify-between" onClick={() => setStep('details')}>
+          <Button size="lg" className="mx-auto flex w-full max-w-xl justify-between" onClick={() => { posthog.capture('online_details_opened', { restaurant_slug: slug }); setStep('details') }}>
             <span>
               View order · {count} {count === 1 ? 'item' : 'items'}
             </span>
@@ -299,6 +306,12 @@ export function OrderPage() {
   useEffect(() => {
     if (menu.data) document.title = `Order from ${menu.data.restaurant.name}`
   }, [menu.data])
+
+  const isOpen = menu.data?.open
+  useEffect(() => {
+    if (isOpen === undefined) return
+    posthog.capture('online_menu_viewed', { restaurant_slug: slug, open: isOpen, traffic_source: new URLSearchParams(window.location.search).get('src') })
+  }, [slug, isOpen])
 
   if (menu.isLoading) {
     return (

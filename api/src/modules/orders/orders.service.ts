@@ -93,6 +93,7 @@ export class OrdersService {
       table?: { name: string } | null;
       waiter?: { firstName: string; lastName: string } | null;
       createdBy?: { firstName: string; lastName: string } | null;
+      deliveryAreaName?: string | null;
     },
     items: Array<{
       id: string;
@@ -117,6 +118,8 @@ export class OrdersService {
               ? `${order.createdBy.firstName} ${order.createdBy.lastName}`
               : null,
           source: order.source,
+          // So whoever packs it knows it is going out, and where. Printers take plain ASCII.
+          heading: order.deliveryAreaName ? `DELIVERY - ${order.deliveryAreaName.replace(/[^\x20-\x7e]/g, '?')}` : undefined,
         },
         items.map((i) => ({
           id: i.id,
@@ -442,6 +445,15 @@ export class OrdersService {
       return tx.order.findUniqueOrThrow({ where: { id: order.id }, include: this.orderInclude });
     });
 
+    if (isFreshExecution && area) {
+      this.analytics?.capture(organizationId, 'order_delivery_changed', {
+        action: 'added_to_new_order',
+        delivery_area: area.name,
+        delivery_fee: deliveryFee,
+        order_type: source,
+      });
+    }
+
     // Skipped on an idempotent replay (isFreshExecution stays false) — a retried
     // "place order" request must not print the same docket twice.
     if (isFreshExecution) {
@@ -721,7 +733,20 @@ export class OrdersService {
       },
     });
     if (done.count === 0) throw new BadRequestException('This order just changed — try again');
-    return this.prisma.order.findUniqueOrThrow({ where: { id }, include: this.orderInclude });
+    this.analytics?.capture(organizationId, 'order_delivery_changed', {
+      action: !area ? 'removed' : before > 0 ? 'changed' : 'added',
+      delivery_area: area?.name,
+      delivery_fee: after,
+      order_type: order.source,
+    });
+    const updated = await this.prisma.order.findUniqueOrThrow({ where: { id }, include: this.orderInclude });
+    // Added after the order was sent: the kitchen is told, as it was when delivery was a menu item.
+    if (area && area.name !== order.deliveryAreaName) {
+      this.dispatchPrintDockets(organizationId, updated, [
+        { id: area.id, menuItemId: null, itemName: `Delivery - ${area.name}`, quantity: 1, notes: null },
+      ]);
+    }
+    return updated;
   }
 
   /**

@@ -16,6 +16,7 @@ import { BottomSheet } from '@/components/shared/BottomSheet'
 import { menuCategoriesApi, menuItemsApi, ordersApi, customersApi, tablesApi, organizationsApi, orderTypesApi } from '@/api'
 import type { ReceiptData } from '@/api/orders'
 import { deliveryAreasApi } from '@/api/deliveryAreas'
+import { DeliveryTiles } from '@/components/pos/DeliveryTiles'
 import { formatCurrency, cn } from '@/lib/utils'
 import { printBillPreview } from '@/lib/sendBill'
 import { posthog } from '@/lib/posthog'
@@ -313,9 +314,15 @@ export function OrderTakingPage() {
   const serviceChargeAmount =
     serviceChargeEnabled && applyServiceCharge ? roundCurrency(subtotal * (serviceChargeRate / 100)) : 0
   const { data: deliveryAreas } = useQuery({ queryKey: ['delivery-areas'], queryFn: deliveryAreasApi.list })
-  // A table order is eaten here, so delivery is only offered on the others.
-  const showDelivery = !!deliveryAreas?.length && !sourceRequiresTable && !tableId
-  const deliveryArea = showDelivery ? deliveryAreas?.find((a) => a.id === deliveryAreaId) : undefined
+  const deliveryArea = deliveryAreas?.find((a) => a.id === deliveryAreaId)
+  const areaTiles =
+    activeCategory === 'all' || activeCategory === 'delivery'
+      ? (deliveryAreas ?? []).filter((a) => `${a.name} delivery`.toLowerCase().includes(search.trim().toLowerCase()))
+      : []
+  // A "Delivery" menu category left empty by the move to areas would sit beside the Delivery tab.
+  const shownCategories = categories?.filter(
+    (c) => !(deliveryAreas?.length && /^deliver/i.test(c.name) && !items?.some((i) => i.isAvailable && i.categories.some((x) => x.id === c.id))),
+  )
   const deliveryFee = deliveryArea?.price ?? 0
   const total = subtotal + vatAmount + entertainmentTaxAmount + serviceChargeAmount + deliveryFee
 
@@ -419,6 +426,7 @@ export function OrderTakingPage() {
         line_count: cart.length,
         has_table: !!effectiveTableId,
         has_customer: !!customerId,
+        has_delivery: !!deliveryArea,
         offline: '__offlinePending' in result,
       })
       if ('__offlinePending' in result) {
@@ -500,7 +508,7 @@ export function OrderTakingPage() {
             >
               All
             </button>
-            {categories?.map((cat) => (
+            {shownCategories?.map((cat) => (
               <button
                 key={cat.id}
                 onClick={() => setActiveCategory(cat.id)}
@@ -512,9 +520,20 @@ export function OrderTakingPage() {
                 {cat.name}
               </button>
             ))}
+            {!!deliveryAreas?.length && (
+              <button
+                onClick={() => setActiveCategory('delivery')}
+                className={cn(
+                  'shrink-0 cursor-pointer rounded-full px-4 py-2 text-sm font-medium',
+                  activeCategory === 'delivery' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground',
+                )}
+              >
+                Delivery
+              </button>
+            )}
           </div>
 
-          {visibleItems.length === 0 && (
+          {visibleItems.length === 0 && areaTiles.length === 0 && (
             <p className="py-8 text-center text-sm text-muted-foreground">No menu items match your search.</p>
           )}
 
@@ -529,6 +548,12 @@ export function OrderTakingPage() {
                 <div className="mt-1 text-sm font-bold text-primary">{formatCurrency(item.price)}</div>
               </button>
             ))}
+            <DeliveryTiles
+              areas={areaTiles}
+              selectedId={deliveryArea?.id}
+              onToggle={(a) => setDeliveryAreaId(a.id === deliveryAreaId ? '' : a.id)}
+              className="rounded-2xl p-4"
+            />
           </div>
         </div>
 
@@ -650,22 +675,16 @@ export function OrderTakingPage() {
                   <span className="font-medium text-foreground">{formatCurrency(serviceChargeAmount)}</span>
                 </label>
               )}
-              {showDelivery && (
-                <label className="flex items-center justify-between gap-3 text-sm">
-                  <span className="text-muted-foreground">Delivery</span>
-                  <select
-                    className="h-10 min-w-0 rounded-lg border border-border bg-background px-2 text-foreground"
-                    value={deliveryArea?.id ?? ''}
-                    onChange={(e) => setDeliveryAreaId(e.target.value)}
-                  >
-                    <option value="">None</option>
-                    {deliveryAreas?.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name} · {formatCurrency(a.price)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+              {deliveryArea && (
+                <div className="flex items-center justify-between gap-2 text-sm">
+                  <span className="flex items-center gap-2 text-muted-foreground">
+                    Delivery – {deliveryArea.name}
+                    <button type="button" aria-label="Remove delivery" onClick={() => setDeliveryAreaId('')} className="rounded bg-muted p-1">
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </span>
+                  <span className="font-medium text-foreground">{formatCurrency(deliveryFee)}</span>
+                </div>
               )}
               <div
                 className={cn(
