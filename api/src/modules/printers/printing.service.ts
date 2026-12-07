@@ -9,6 +9,8 @@ export interface DocketOrderContext {
   tableName?: string | null;
   waiterName?: string | null;
   source: string;
+  /** Printed large above the items, e.g. "ONLINE DELIVERY". Plain ASCII only. */
+  heading?: string;
 }
 
 export interface DocketItem {
@@ -355,6 +357,7 @@ export class PrintingService {
     if (isCancelled) {
       lines.push(BOLD_ON, DOUBLE_HEIGHT_ON, '*** CANCELLED ***\n', DOUBLE_HEIGHT_OFF, BOLD_OFF);
     }
+    if (order.heading) lines.push(BOLD_ON, `${order.heading}\n`, BOLD_OFF);
     lines.push(LEFT);
     lines.push('\n');
     if (order.tableName) lines.push(`Table: ${order.tableName}\n`);

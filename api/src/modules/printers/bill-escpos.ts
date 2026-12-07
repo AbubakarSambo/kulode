@@ -13,6 +13,7 @@ export interface BillReceipt {
   items: Array<{ name: string; quantity: number; unitPrice: number; amount: number; notes?: string | null }>;
   subtotal: number;
   total: number;
+  deliveryFee?: number;
   amountPaid: number;
   discountType?: string | null;
   discountPercent: number;
@@ -211,6 +212,7 @@ export function formatBillEscPos(receipt: BillReceipt, paperWidthMm = 80): strin
       ),
     );
   }
+  if (receipt.deliveryFee) out.push(row('Delivery', money(receipt.deliveryFee), width));
   out.push(BOLD_ON, DOUBLE_HEIGHT_ON, row('TOTAL', `${currency} ${money(receipt.total)}`, width), DOUBLE_HEIGHT_OFF, BOLD_OFF);
 
   const hasBankDetails = !!(org.receiptBankName || org.receiptBankAccountNumber || org.receiptBankAccountName);
