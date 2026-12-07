@@ -28,7 +28,7 @@ export function OnlineOrdersStrip() {
   const parts = [
     data.waiting > 0 && `${count(data.waiting, 'order', 'orders')} to accept`,
     data.inProgress > 0 && `${data.inProgress} in progress`,
-    data.refunds > 0 && `${count(data.refunds, 'refund', 'refunds')} to make`,
+    data.refunds > 0 && `${count(data.refunds, 'refund', 'refunds')} pending`,
   ].filter(Boolean)
 
   return (

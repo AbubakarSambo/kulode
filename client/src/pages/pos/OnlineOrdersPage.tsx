@@ -176,9 +176,9 @@ export function OnlineOrdersPage() {
 
         {refunds.length > 0 && (
           <section>
-            <h2 className="mb-1 text-lg font-semibold">Refunds to make</h2>
+            <h2 className="mb-1 text-lg font-semibold">Refunds</h2>
             <p className="mb-2 text-sm text-muted-foreground">
-              Tari1 makes these refunds: send us the reference. Mark each one here once the guest has their money.
+              The money goes back automatically, and each one leaves this list once Paystack confirms it.
             </p>
             <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
               {refunds.map((order) => (
@@ -186,6 +186,15 @@ export function OnlineOrdersPage() {
                   <CardContent className="space-y-3 p-4">
                     <Details order={order} />
                     {order.reviewReason && <p className="text-sm text-destructive">{order.reviewReason}</p>}
+                    {order.refundError ? (
+                      <p className="text-sm font-medium text-destructive">
+                        Refund needs help: {order.refundError}. Send Tari1 the reference below.
+                      </p>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">
+                        {order.refundRequestedAt ? 'Refund sent. Waiting for Paystack to confirm.' : 'Refund being sent…'}
+                      </p>
+                    )}
                     <p className="break-all font-mono text-xs text-muted-foreground">{order.reference}</p>
                     <div className="flex gap-2">
                       <Button
@@ -214,7 +223,7 @@ export function OnlineOrdersPage() {
           <div className="space-y-4">
             <p className="text-sm">
               {declining.customerName} paid {formatPrice(declining.paidAmount)}. They'll be told the restaurant can't take the
-              order, and their money will need to be refunded.
+              order, and their money will be sent back to them.
             </p>
             <div>
               <Label htmlFor="decline-reason">Reason (for your records)</Label>
