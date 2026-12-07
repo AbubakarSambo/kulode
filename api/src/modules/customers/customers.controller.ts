@@ -170,9 +170,9 @@ export class CustomersController {
   async updateCredit(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateCustomerCreditDto,
-    @CurrentUser('organizationId') organizationId: string,
+    @CurrentUser() user: CurrentUserData,
   ) {
-    return this.customersService.updateCreditLimit(id, organizationId, dto);
+    return this.customersService.updateCreditLimit(id, user.organizationId, user.id, dto);
   }
 
   @Delete(':id')

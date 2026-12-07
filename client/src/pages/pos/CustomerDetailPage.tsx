@@ -31,6 +31,7 @@ import { Header } from '@/components/layout'
 import { Button, Input, Label, Select, Card, CardHeader, CardTitle, CardContent, Badge, EmptyState, ConfirmDialog } from '@/components/ui'
 import { Modal } from '@/components/shared/Modal'
 import { LoyaltyEnrolSection } from '@/components/pos/CustomerPhoneCapture'
+import { CreditHistory } from '@/components/pos/CreditHistory'
 import { MessageConsentRow } from '@/components/pos/MessageConsentRow'
 import { customersApi, walletApi, organizationsApi } from '@/api'
 import type { CustomerStats } from '@/api'
@@ -269,12 +270,14 @@ function WalletSection({
   customerPhone,
   balance,
   creditLimit,
+  creditChanges,
 }: {
   customerId: string
   customerName: string
   customerPhone?: string
   balance: number
   creditLimit: number
+  creditChanges: Customer['creditChanges']
 }) {
   const queryClient = useQueryClient()
   const user = useAuthStore((s) => s.user)
@@ -429,6 +432,7 @@ function WalletSection({
               ? `Approved for up to ${formatCurrency(creditLimit)} in credit purchases`
               : 'Not approved for credit purchases'}
           </div>
+          <CreditHistory creditLimit={creditLimit} changes={creditChanges} />
         </div>
 
         {isLoading ? (
@@ -772,6 +776,7 @@ export function CustomerDetailPage() {
           customerPhone={customer.phone}
           balance={customer.walletBalance}
           creditLimit={customer.creditLimit}
+          creditChanges={customer.creditChanges}
         />
       </div>
 

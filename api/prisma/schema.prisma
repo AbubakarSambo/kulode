@@ -476,6 +476,7 @@ model Organization {
 
   setup OrgSetup?
 
+  customerCreditChanges CustomerCreditChange[]
   @@map("organizations")
 }
 
@@ -544,6 +545,7 @@ model User {
   managedSetups           OrgSetup[]             @relation("OrgSetupManager")
   ownedSetups             OrgSetup[]             @relation("OrgSetupOwner")
 
+  creditLimitChanges            CustomerCreditChange[]           @relation("CustomerCreditChangedBy")
   @@index([organizationId])
   @@map("users")
 }
@@ -715,12 +717,33 @@ model Customer {
   loyaltyRewards            LoyaltyReward[]
   loyaltyMessages           LoyaltyMessage[]
   wrapped                   CustomerWrapped[]
+  creditChanges             CustomerCreditChange[]
 
   @@unique([organizationId, phone])
   @@index([organizationId])
   @@index([organizationId, isMember])
   @@index([messageConsentBatchId])
   @@map("customers")
+}
+
+// Append-only record of who set a customer's credit limit, and when. Limits set before this existed
+// have no row.
+model CustomerCreditChange {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  customerId     String   @map("customer_id")
+  previousLimit  Decimal  @map("previous_limit") @db.Decimal(12, 2)
+  newLimit       Decimal  @map("new_limit") @db.Decimal(12, 2)
+  changedById    String?  @map("changed_by")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  customer     Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  changedBy    User?        @relation("CustomerCreditChangedBy", fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([customerId, createdAt])
+  @@map("customer_credit_changes")
 }
 
 // One row per phone number a staff member captured for a customer who had no number before. The
