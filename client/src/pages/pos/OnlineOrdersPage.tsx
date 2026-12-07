@@ -192,7 +192,7 @@ export function OnlineOrdersPage() {
                       </p>
                     ) : (
                       <p className="text-sm text-muted-foreground">
-                        {order.refundRequestedAt ? 'Refund sent. Waiting for Paystack to confirm.' : 'Refund being sent…'}
+                        {order.refundRequestedAt ? 'Refund sent. It can take up to 12 working days.' : 'Refund being sent…'}
                       </p>
                     )}
                     <p className="break-all font-mono text-xs text-muted-foreground">{order.reference}</p>
