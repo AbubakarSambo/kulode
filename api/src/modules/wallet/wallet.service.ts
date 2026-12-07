@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { Prisma, WalletTransactionType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { paginate, runIdempotent } from '../../common';
@@ -10,6 +10,7 @@ function toNumber(val: Prisma.Decimal | number): number {
 }
 
 interface ApplyMovementParams {
+  approvedById?: string;
   signedDelta: number;
   type: WalletTransactionType;
   orderId?: string;
@@ -65,6 +66,7 @@ export class WalletService {
         orderBy: { createdAt: 'desc' },
         include: {
           createdBy: { select: { id: true, firstName: true, lastName: true } },
+          approvedBy: { select: { id: true, firstName: true, lastName: true } },
         },
       }),
       this.prisma.walletTransaction.count({ where }),
@@ -109,6 +111,7 @@ export class WalletService {
         orderId: params.orderId,
         paymentId: params.paymentId,
         createdById: userId,
+        approvedById: params.approvedById,
         reference: params.reference,
         notes: params.notes,
         paymentMethod: params.paymentMethod,
@@ -147,8 +150,18 @@ export class WalletService {
     organizationId: string,
     customerId: string,
     userId: string,
-    params: { amount: number; type: WalletTransactionType; orderId?: string; paymentId?: string; reference?: string; notes?: string },
+    params: {
+      amount: number;
+      type: WalletTransactionType;
+      orderId?: string;
+      paymentId?: string;
+      reference?: string;
+      notes?: string;
+      requireCreditApproval?: boolean;
+      approvedById?: string;
+    },
   ) {
+    const { requireCreditApproval, approvedById, ...movement } = params;
     const customer = await tx.customer.findFirst({
       where: { id: customerId, organizationId },
       select: { walletBalance: true, creditLimit: true },
@@ -162,8 +175,19 @@ export class WalletService {
       );
     }
 
+    // Checked here, against the balance this charge is actually applied to.
+    const onCredit = balanceAfter < 0;
+    if (onCredit && requireCreditApproval && !approvedById) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        code: 'APPROVAL_REQUIRED',
+        message: 'A supervisor or manager needs to approve this with their PIN',
+      });
+    }
+
     return this.applyMovement(tx, organizationId, customerId, userId, {
-      ...params,
+      ...movement,
+      ...(onCredit && requireCreditApproval && { approvedById }),
       signedDelta: -Math.abs(params.amount),
     });
   }

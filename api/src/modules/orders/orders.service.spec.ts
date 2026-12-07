@@ -61,7 +61,9 @@ function createMockPrisma() {
     },
     menuItem: { findMany: jest.fn() },
     deliveryArea: { findFirst: jest.fn() },
-    organization: { findUniqueOrThrow: jest.fn() },
+    // Credit sales need no approval unless a test turns it on
+    organization: { findUniqueOrThrow: jest.fn(), findUnique: jest.fn() },
+    walletTransaction: { findFirst: jest.fn().mockResolvedValue(null) },
     customer: { findFirst: jest.fn() },
     // setCustomer checks for redeemed-reward lines before moving an order to someone else.
     orderItem: { count: jest.fn().mockResolvedValue(0) },
@@ -1123,6 +1125,45 @@ describe('OrdersService — status transitions across the waiter/cashier split',
     it('cannot change once money is on the order', async () => {
       prisma.order.findFirst.mockResolvedValue(orderWith({ amountPaid: 100 }));
       await expect(service.setDelivery(ORG_ID, ORDER_ID, {}, SUPERVISOR)).rejects.toThrow(/payment recorded/);
+    });
+  });
+
+  describe('credit sales that need approval', () => {
+    const CASHIER_ROLES = ['CASHIER'];
+    const dto = { paymentMethod: 'WALLET', clientRequestId: 'req-credit' };
+    const approvalPassedToWallet = () => walletService.debit.mock.calls[0][4];
+
+    const arrange = ({ on = true, balance = 0, limit = 10000 } = {}) => {
+      prisma.organization.findUnique.mockResolvedValue({ creditSaleApproval: on });
+      prisma.customer.findFirst.mockResolvedValue({ walletBalance: balance, creditLimit: limit });
+      prisma.order.findFirst.mockResolvedValue(orderWith({ status: 'OPEN', total: 5000, amountPaid: 0, customerId: 'c1' }));
+      prisma.__tx.order.updateMany.mockResolvedValue({ count: 1 });
+      prisma.__tx.payment.create.mockResolvedValue({ id: 'payment-1' });
+      prisma.__tx.order.findUniqueOrThrow.mockResolvedValue(orderWith({ status: 'CLOSED_UNPAID' }));
+    };
+
+    it('asks a cashier for a PIN before charging', async () => {
+      arrange();
+      await expect(service.closeWithPayment(ORG_ID, ORDER_ID, USER_ID, dto, CASHIER_ROLES)).rejects.toThrow(/approve this with their PIN/);
+      expect(walletService.debit).not.toHaveBeenCalled();
+    });
+
+    it('lets a supervisor approve their own sale, and records them', async () => {
+      arrange();
+      await service.closeWithPayment(ORG_ID, ORDER_ID, SUPERVISOR.id, dto, SUPERVISOR.roles);
+      expect(approvalPassedToWallet()).toMatchObject({ requireCreditApproval: true, approvedById: SUPERVISOR.id });
+    });
+
+    it('asks nothing when the wallet already covers the sale', async () => {
+      arrange({ balance: 8000 });
+      await service.closeWithPayment(ORG_ID, ORDER_ID, USER_ID, dto, CASHIER_ROLES);
+      expect(approvalPassedToWallet().approvedById).toBeUndefined();
+    });
+
+    it('asks nothing when the organisation has not turned it on', async () => {
+      arrange({ on: false });
+      await service.closeWithPayment(ORG_ID, ORDER_ID, USER_ID, dto, CASHIER_ROLES);
+      expect(approvalPassedToWallet()).not.toHaveProperty('requireCreditApproval');
     });
   });
 });

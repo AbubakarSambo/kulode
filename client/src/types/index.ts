@@ -197,6 +197,8 @@ export interface Organization {
   showQrCode: boolean
   showTakingsStrip: boolean
   waitersOwnTablesOnly: boolean
+  /** Credit sales need a supervisor or manager to approve them */
+  creditSaleApproval?: boolean
   shiftStartTime: string
   shiftEndTime: string
   paymentTerms?: string
@@ -296,6 +298,11 @@ export interface WalletTransaction {
     firstName: string
     lastName: string
   }
+  approvedBy?: {
+    id: string
+    firstName: string
+    lastName: string
+  } | null
 }
 
 // Invoice types
@@ -605,6 +612,8 @@ export interface OrderPayment {
   // e.g. in a list showing when a payment was actually taken.
   paymentDate: string
   createdAt: string
+  /** For a wallet payment: who approved putting the customer into debt */
+  walletTransactions?: { approvedBy?: { firstName: string; lastName: string } | null }[]
 }
 
 /** What paying an order earned its loyalty member (sent back with the closing payment) */

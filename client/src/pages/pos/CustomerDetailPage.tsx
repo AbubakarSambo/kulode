@@ -453,6 +453,7 @@ function WalletSection({
                   <div className="text-xs text-muted-foreground">
                     {formatDate(tx.createdAt)}
                     {tx.createdBy && ` · ${tx.createdBy.firstName} ${tx.createdBy.lastName}`}
+                    {tx.approvedBy && ` · Approved by ${tx.approvedBy.firstName} ${tx.approvedBy.lastName}`}
                     {tx.notes && ` · ${formatWalletNote(tx.notes)}`}
                   </div>
                 </div>

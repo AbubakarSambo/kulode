@@ -39,4 +39,9 @@ export class CloseOrderDto {
   @IsOptional()
   @IsUUID()
   clientRequestId?: string;
+
+  @ApiPropertyOptional({ description: "Supervisor's or manager's PIN, when the charge puts the customer into debt and the organisation requires approval" })
+  @IsOptional()
+  @IsString()
+  approverPin?: string;
 }
