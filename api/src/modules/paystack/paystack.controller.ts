@@ -170,6 +170,19 @@ export class PaystackController {
       throw new BadRequestException('Reference is required');
     }
 
+    const onlineOrder = await this.prisma.onlineOrder.findUnique({ where: { reference } });
+    if (onlineOrder) {
+      return this.paystackService.handleWebhookEvent('charge.success', {
+        reference,
+        amount: Math.round(Number(onlineOrder.chargeAmount) * 100),
+        currency: 'NGN',
+        channel: 'bank_transfer',
+        paid_at: new Date().toISOString(),
+        fees: 0,
+        metadata: { type: 'online_order' },
+      });
+    }
+
     // Try finding installment first
     const installment = await this.prisma.paymentInstallment.findFirst({
       where: { paystackReference: reference },
