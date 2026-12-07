@@ -26,6 +26,7 @@ import {
   ReassignOrderPaymentDto,
   PrintBillPreviewDto,
 } from './dto';
+import { computeOrderCharges } from './order-charges';
 import { creditOrderSpendSafe, reverseOrderSpend } from '../loyalty/loyalty.earn';
 import { loyaltyReceipt } from '../loyalty/loyalty.receipt';
 import { discountReasonWith, memberDiscountFor, stripMemberLabel } from '../loyalty/loyalty.discount';
@@ -389,7 +390,7 @@ export class OrdersService {
     const applyVat = organization.vatEnabled && (dto.applyVat ?? true);
     const applyEntertainmentTax = organization.entertainmentTaxEnabled && (dto.applyEntertainmentTax ?? true);
     const applyServiceCharge = organization.serviceChargeEnabled && (dto.applyServiceCharge ?? true);
-    const { vatAmount, entertainmentTaxAmount, serviceChargeAmount, taxAmount } = this.computeOrderCharges(
+    const { vatAmount, entertainmentTaxAmount, serviceChargeAmount, taxAmount } = computeOrderCharges(
       subtotal,
       organization,
       applyVat,
@@ -489,6 +490,7 @@ export class OrdersService {
         order.vatApplied,
         order.entertainmentTaxApplied,
         order.serviceChargeApplied,
+        toNumber(order.deliveryFee ?? 0),
       );
 
       return tx.order.update({
@@ -508,28 +510,6 @@ export class OrdersService {
     }
 
     return updated;
-  }
-
-  // "Charges" rather than "tax" since service charge is a fee, not a tax — kept out of taxAmount,
-  // callers add serviceChargeAmount into the order total separately.
-  private computeOrderCharges(
-    subtotal: number,
-    organization: {
-      taxRate: Prisma.Decimal | number;
-      entertainmentTaxRate: Prisma.Decimal | number;
-      serviceChargeRate: Prisma.Decimal | number;
-    },
-    applyVat: boolean,
-    applyEntertainmentTax: boolean,
-    applyServiceCharge: boolean,
-  ) {
-    const vatRate = applyVat ? toNumber(organization.taxRate) : 0;
-    const entertainmentRate = applyEntertainmentTax ? toNumber(organization.entertainmentTaxRate) : 0;
-    const serviceChargeRate = applyServiceCharge ? toNumber(organization.serviceChargeRate) : 0;
-    const vatAmount = Math.round(subtotal * (vatRate / 100) * 100) / 100;
-    const entertainmentTaxAmount = Math.round(subtotal * (entertainmentRate / 100) * 100) / 100;
-    const serviceChargeAmount = Math.round(subtotal * (serviceChargeRate / 100) * 100) / 100;
-    return { vatAmount, entertainmentTaxAmount, serviceChargeAmount, taxAmount: vatAmount + entertainmentTaxAmount };
   }
 
   /**
@@ -557,10 +537,13 @@ export class OrdersService {
     vatApplied: boolean,
     entertainmentTaxApplied: boolean,
     serviceChargeApplied: boolean,
+    // Only an online order has one, and it never changes after checkout. Merging, moving and line
+    // edits are refused once money is on an order, so only adding items ever passes it.
+    deliveryFee = 0,
   ) {
     const { _sum } = await tx.orderItem.aggregate({ where: { orderId }, _sum: { amount: true } });
     const subtotal = toNumber(_sum.amount ?? 0);
-    const { vatAmount, entertainmentTaxAmount, serviceChargeAmount, taxAmount } = this.computeOrderCharges(
+    const { vatAmount, entertainmentTaxAmount, serviceChargeAmount, taxAmount } = computeOrderCharges(
       subtotal,
       organization,
       vatApplied,
@@ -573,7 +556,7 @@ export class OrdersService {
       vatAmount,
       entertainmentTaxAmount,
       serviceChargeAmount,
-      total: subtotal + taxAmount + serviceChargeAmount,
+      total: subtotal + taxAmount + serviceChargeAmount + deliveryFee,
     };
   }
 
@@ -1499,7 +1482,10 @@ export class OrdersService {
     approverPin?: string,
     reason?: string,
   ) {
-    const order = await this.prisma.order.findFirst({ where: { id, organizationId } });
+    const order = await this.prisma.order.findFirst({
+      where: { id, organizationId },
+      include: { onlineOrder: { select: { id: true } } },
+    });
     if (!order) throw new NotFoundException('Order not found');
     if (!VOIDABLE_STATUSES.includes(order.status)) {
       throw new BadRequestException(`Cannot cancel a ${order.status.toLowerCase()} order`);
@@ -1523,6 +1509,13 @@ export class OrdersService {
       }
       if (order.tableId) {
         await tx.restaurantTable.update({ where: { id: order.tableId }, data: { status: 'AVAILABLE' } });
+      }
+      // Voiding an order the guest already paid for online leaves their money with us.
+      if (order.onlineOrder) {
+        await tx.onlineOrder.update({
+          where: { id: order.onlineOrder.id },
+          data: { status: 'NEEDS_REVIEW', reviewReason: 'Order voided after payment: refund the guest' },
+        });
       }
       // Rewards redeemed on a voided order go back to the member.
       await this.restoreRewards(tx, { orderId: id });
@@ -1593,7 +1586,7 @@ export class OrdersService {
     const afterDiscount = subtotal - discountAmount;
 
     const organization = await this.prisma.organization.findUniqueOrThrow({ where: { id: organizationId } });
-    const { vatAmount, entertainmentTaxAmount, serviceChargeAmount, taxAmount } = this.computeOrderCharges(
+    const { vatAmount, entertainmentTaxAmount, serviceChargeAmount, taxAmount } = computeOrderCharges(
       afterDiscount,
       organization,
       order.vatApplied,
@@ -1678,7 +1671,7 @@ export class OrdersService {
     const discountAmount = Math.min(subtotal, Math.round((manual + memberAmount) * 100) / 100);
     const memberPart = Math.round((discountAmount - manual) * 100) / 100;
     const afterDiscount = subtotal - discountAmount;
-    const { vatAmount, entertainmentTaxAmount, serviceChargeAmount, taxAmount } = this.computeOrderCharges(
+    const { vatAmount, entertainmentTaxAmount, serviceChargeAmount, taxAmount } = computeOrderCharges(
       afterDiscount,
       organization,
       order.vatApplied,
@@ -1724,7 +1717,7 @@ export class OrdersService {
     const subtotal = toNumber(order.subtotal);
     const manual = Math.max(0, Math.round((toNumber(order.discountAmount) - toNumber(order.memberDiscountAmount)) * 100) / 100);
     const afterDiscount = subtotal - manual;
-    const { vatAmount, entertainmentTaxAmount, serviceChargeAmount, taxAmount } = this.computeOrderCharges(
+    const { vatAmount, entertainmentTaxAmount, serviceChargeAmount, taxAmount } = computeOrderCharges(
       afterDiscount,
       organization,
       order.vatApplied,
@@ -1866,7 +1859,10 @@ export class OrdersService {
     }
     const clientRequestId = dto.clientRequestId;
 
-    const order = await this.prisma.order.findFirst({ where: { id, organizationId } });
+    const order = await this.prisma.order.findFirst({
+      where: { id, organizationId },
+      include: { onlineOrder: { select: { id: true } } },
+    });
     if (!order) throw new NotFoundException('Order not found');
     if (!PAYABLE_STATUSES.includes(order.status)) {
       throw new BadRequestException(`Cannot close a ${order.status.toLowerCase()} order`);
@@ -1876,8 +1872,12 @@ export class OrdersService {
     // discounted to zero — has no payment to take, but still has to be closed so stock is
     // deducted and the table freed. It closes with no Payment row; the method sent is ignored.
     const nothingToPay = toNumber(order.total) <= 0;
+    const remaining = Math.round((toNumber(order.total) - toNumber(order.amountPaid)) * 100) / 100;
+    // An online order was paid before it was cooked: closing it takes no further payment.
+    const prepaid = !nothingToPay && !!order.onlineOrder && remaining <= 0;
+    const nothingToCollect = nothingToPay || prepaid;
 
-    if (!nothingToPay) {
+    if (!nothingToCollect) {
       if (dto.paymentMethod === 'PAYSTACK') {
         throw new BadRequestException('Use the Paystack checkout endpoint to close an order with PAYSTACK');
       }
@@ -1889,11 +1889,10 @@ export class OrdersService {
       }
     }
 
-    const remaining = Math.round((toNumber(order.total) - toNumber(order.amountPaid)) * 100) / 100;
-    if (remaining <= 0 && !nothingToPay) {
+    if (remaining <= 0 && !nothingToCollect) {
       throw new BadRequestException('Order is already fully paid');
     }
-    const amount = nothingToPay ? 0 : (dto.amount ?? remaining);
+    const amount = nothingToCollect ? 0 : (dto.amount ?? remaining);
     // Tiny epsilon guards against float/decimal rounding (e.g. three-way splits of an odd total)
     // flagging a final payment as "over" by a fraction of a kobo.
     if (amount > remaining + 0.01) {
@@ -1922,7 +1921,7 @@ export class OrdersService {
         throw new BadRequestException('Order was already closed or cancelled');
       }
 
-      const payment = nothingToPay
+      const payment = nothingToCollect
         ? null
         : await tx.payment.create({
             data: {
@@ -1981,7 +1980,7 @@ export class OrdersService {
             toNumber(updated.entertainmentTaxAmount),
             toNumber(updated.serviceChargeAmount),
             '',
-            nothingToPay ? 'No charge' : dto.paymentMethod,
+            prepaid ? 'PAYSTACK' : nothingToPay ? 'No charge' : dto.paymentMethod,
           ];
         });
         await this.sheetSync.enqueueMany(tx, organizationId, 'ORDER_ITEMS', sheetRows);
@@ -2124,6 +2123,7 @@ export class OrdersService {
       subtotal: toNumber(order.subtotal),
       taxAmount: toNumber(order.taxAmount),
       total: toNumber(order.total),
+      deliveryFee: toNumber(order.deliveryFee ?? 0),
       amountPaid: toNumber(order.amountPaid),
       discountType: order.discountType,
       discountPercent: toNumber(order.discountPercent),

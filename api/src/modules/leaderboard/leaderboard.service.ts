@@ -72,7 +72,7 @@ export class LeaderboardService {
           }),
           this.prisma.order.groupBy({
             by: ['createdById'],
-            where: { ...base, waiterId: null, createdById: { in: ids } },
+            where: { ...base, waiterId: null, createdById: { in: ids }, onlineOrder: { is: null } },
             _sum: { total: true },
             _count: true,
           }),
