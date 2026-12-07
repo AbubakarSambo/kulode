@@ -145,6 +145,11 @@ export function printBill(receipt: ReceiptData) {
               ? `<tr class="rate-line"><td colspan="2">Service Charge ${formatPercent(receipt.serviceChargeRate)} on ${formatCurrency(taxableBase)}</td><td class="right">${formatCurrency(receipt.serviceChargeAmount)}</td></tr>`
               : ''
           }
+          ${
+            receipt.deliveryFee
+              ? `<tr><td colspan="2">Delivery${receipt.deliveryAreaName ? ` - ${escapeHtml(receipt.deliveryAreaName)}` : ''}</td><td class="right">${formatCurrency(receipt.deliveryFee)}</td></tr>`
+              : ''
+          }
           <tr class="bold"><td>Total</td><td></td><td class="right">${formatCurrency(receipt.total)}</td></tr>
         </table>
         ${

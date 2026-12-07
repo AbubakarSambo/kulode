@@ -14,6 +14,7 @@ export interface BillReceipt {
   subtotal: number;
   total: number;
   deliveryFee?: number;
+  deliveryAreaName?: string | null;
   amountPaid: number;
   discountType?: string | null;
   discountPercent: number;
@@ -212,7 +213,9 @@ export function formatBillEscPos(receipt: BillReceipt, paperWidthMm = 80): strin
       ),
     );
   }
-  if (receipt.deliveryFee) out.push(row('Delivery', money(receipt.deliveryFee), width));
+  if (receipt.deliveryFee) {
+    out.push(row(receipt.deliveryAreaName ? `Delivery - ${receipt.deliveryAreaName}`.slice(0, width - 12) : 'Delivery', money(receipt.deliveryFee), width));
+  }
   out.push(BOLD_ON, DOUBLE_HEIGHT_ON, row('TOTAL', `${currency} ${money(receipt.total)}`, width), DOUBLE_HEIGHT_OFF, BOLD_OFF);
 
   const hasBankDetails = !!(org.receiptBankName || org.receiptBankAccountNumber || org.receiptBankAccountName);

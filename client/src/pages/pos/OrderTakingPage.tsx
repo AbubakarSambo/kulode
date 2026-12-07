@@ -15,6 +15,7 @@ import { Modal } from '@/components/shared/Modal'
 import { BottomSheet } from '@/components/shared/BottomSheet'
 import { menuCategoriesApi, menuItemsApi, ordersApi, customersApi, tablesApi, organizationsApi, orderTypesApi } from '@/api'
 import type { ReceiptData } from '@/api/orders'
+import { deliveryAreasApi } from '@/api/deliveryAreas'
 import { formatCurrency, cn } from '@/lib/utils'
 import { printBillPreview } from '@/lib/sendBill'
 import { posthog } from '@/lib/posthog'
@@ -114,6 +115,7 @@ export function OrderTakingPage() {
   const [selectedTableId, setSelectedTableId] = useState(() =>
     typeof initialDraft?.selectedTableId === 'string' ? initialDraft.selectedTableId : '',
   )
+  const [deliveryAreaId, setDeliveryAreaId] = useState(() => (typeof initialDraft?.deliveryAreaId === 'string' ? initialDraft.deliveryAreaId : ''))
   const [orderNotes, setOrderNotes] = useState(() => (typeof initialDraft?.orderNotes === 'string' ? initialDraft.orderNotes : ''))
   const [assignmentsOpen, setAssignmentsOpen] = useState(false)
   const [newTableOpen, setNewTableOpen] = useState(false)
@@ -142,13 +144,14 @@ export function OrderTakingPage() {
             applyVat,
             applyEntertainmentTax,
             applyServiceCharge,
+            deliveryAreaId,
           }),
         )
       }
     } catch {
       // Storage unavailable (private browsing, quota) — draft just won't persist this time.
     }
-  }, [draftKey, cart, customerId, orderNotes, selectedTableId, source, applyVat, applyEntertainmentTax, applyServiceCharge])
+  }, [draftKey, cart, customerId, orderNotes, selectedTableId, source, applyVat, applyEntertainmentTax, applyServiceCharge, deliveryAreaId])
 
   const { data: tables } = useQuery({
     queryKey: ['restaurant-tables'],
@@ -309,7 +312,12 @@ export function OrderTakingPage() {
     entertainmentTaxEnabled && applyEntertainmentTax ? roundCurrency(subtotal * (entertainmentTaxRate / 100)) : 0
   const serviceChargeAmount =
     serviceChargeEnabled && applyServiceCharge ? roundCurrency(subtotal * (serviceChargeRate / 100)) : 0
-  const total = subtotal + vatAmount + entertainmentTaxAmount + serviceChargeAmount
+  const { data: deliveryAreas } = useQuery({ queryKey: ['delivery-areas'], queryFn: deliveryAreasApi.list })
+  // A table order is eaten here, so delivery is only offered on the others.
+  const showDelivery = !!deliveryAreas?.length && !sourceRequiresTable && !tableId
+  const deliveryArea = showDelivery ? deliveryAreas?.find((a) => a.id === deliveryAreaId) : undefined
+  const deliveryFee = deliveryArea?.price ?? 0
+  const total = subtotal + vatAmount + entertainmentTaxAmount + serviceChargeAmount + deliveryFee
 
   const effectiveTableName = useMemo(
     () => tables?.find((t) => t.id === effectiveTableId)?.name ?? null,
@@ -345,6 +353,8 @@ export function OrderTakingPage() {
       serviceChargeApplied: serviceChargeEnabled && applyServiceCharge,
       serviceChargeRate,
       serviceChargeAmount,
+      deliveryFee,
+      deliveryAreaName: deliveryArea?.name,
       payments: [],
       organization: {
         name: organization.name,
@@ -393,6 +403,7 @@ export function OrderTakingPage() {
         applyVat,
         applyEntertainmentTax,
         applyServiceCharge,
+        deliveryAreaId: deliveryArea?.id,
       }),
     onSuccess: (result) => {
       if (draftKey) {
@@ -637,6 +648,23 @@ export function OrderTakingPage() {
                     Service Charge ({serviceChargeRate}%)
                   </span>
                   <span className="font-medium text-foreground">{formatCurrency(serviceChargeAmount)}</span>
+                </label>
+              )}
+              {showDelivery && (
+                <label className="flex items-center justify-between gap-3 text-sm">
+                  <span className="text-muted-foreground">Delivery</span>
+                  <select
+                    className="h-10 min-w-0 rounded-lg border border-border bg-background px-2 text-foreground"
+                    value={deliveryArea?.id ?? ''}
+                    onChange={(e) => setDeliveryAreaId(e.target.value)}
+                  >
+                    <option value="">None</option>
+                    {deliveryAreas?.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name} · {formatCurrency(a.price)}
+                      </option>
+                    ))}
+                  </select>
                 </label>
               )}
               <div

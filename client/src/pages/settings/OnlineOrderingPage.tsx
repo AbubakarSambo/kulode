@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import { Link } from 'react-router-dom'
 import { Header } from '@/components/layout'
+import { deliveryAreasApi } from '@/api/deliveryAreas'
 import { Button, Card, CardContent, Input, Label } from '@/components/ui'
 import { onlineOrderingApi, type OnlineOrderingConfig, type OnlineOrderingSettings } from '@/api/onlineOrdering'
 
@@ -43,6 +45,7 @@ function SettingsForm({ config }: { config: OnlineOrderingConfig }) {
       : DEFAULTS,
   )
   const set = (patch: Partial<OnlineOrderingSettings>) => setForm((f) => ({ ...f, ...patch }))
+  const areas = useQuery({ queryKey: ['delivery-areas'], queryFn: deliveryAreasApi.list })
   const link = `${window.location.origin}/order/${config.slug}`
 
   const save = useMutation({
@@ -67,8 +70,19 @@ function SettingsForm({ config }: { config: OnlineOrderingConfig }) {
           <Toggle label="Offer delivery" checked={form.deliveryEnabled} onChange={(deliveryEnabled) => set({ deliveryEnabled })} />
           {form.deliveryEnabled && (
             <div>
-              <Label htmlFor="delivery-fee">Delivery fee (₦)</Label>
-              <Input id="delivery-fee" type="number" min={0} inputMode="decimal" value={form.deliveryFee} onChange={(e) => set({ deliveryFee: Number(e.target.value) })} />
+              {areas.data?.length ? (
+                <p className="text-sm text-muted-foreground">
+                  Guests pay the price of the area they choose. <Link className="font-medium text-primary underline" to="/settings/delivery-areas">Edit delivery areas</Link>
+                </p>
+              ) : (
+                <>
+                  <Label htmlFor="delivery-fee">Delivery fee (₦)</Label>
+                  <Input id="delivery-fee" type="number" min={0} inputMode="decimal" value={form.deliveryFee} onChange={(e) => set({ deliveryFee: Number(e.target.value) })} />
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Different price per area? <Link className="font-medium text-primary underline" to="/settings/delivery-areas">Set up delivery areas</Link>
+                  </p>
+                </>
+              )}
             </div>
           )}
           <div className="grid grid-cols-2 gap-3">

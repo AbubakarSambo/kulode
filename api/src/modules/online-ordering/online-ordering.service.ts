@@ -80,6 +80,8 @@ export class OnlineOrderingService implements OnModuleInit {
       groups.set(category.id, group);
     }
 
+    const areas = settings.deliveryEnabled ? await this.deliveryAreas(org.id) : [];
+
     return {
       restaurant: { name: org.name, logo: org.logo, phone: org.phone, address: org.address },
       open: isOpenAt(now, settings.opensAt, settings.closesAt, org.timezone),
@@ -87,11 +89,18 @@ export class OnlineOrderingService implements OnModuleInit {
       closesAt: settings.closesAt,
       pickupEnabled: settings.pickupEnabled,
       deliveryEnabled: settings.deliveryEnabled,
+      // With areas set up the fee depends on the one picked; this is for restaurants with one price.
       deliveryFee: Number(settings.deliveryFee),
+      deliveryAreas: areas,
       categories: [...groups.values()]
         .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
         .map(({ id, name, items }) => ({ id, name, items })),
     };
+  }
+
+  private async deliveryAreas(organizationId: string) {
+    const areas = await this.prisma.deliveryArea.findMany({ where: { organizationId }, orderBy: { name: 'asc' } });
+    return areas.map((a) => ({ id: a.id, name: a.name, price: Number(a.price) }));
   }
 
   async updateSettings(organizationId: string, userId: string, dto: UpdateOnlineOrderingSettingsDto) {
@@ -138,6 +147,9 @@ export class OnlineOrderingService implements OnModuleInit {
     }
     const address = cleanText(dto.address);
     if (delivery && address.length < 5) throw new BadRequestException('Enter a delivery address');
+    const areas = delivery ? await this.deliveryAreas(org.id) : [];
+    const area = areas.find((a) => a.id === dto.deliveryAreaId);
+    if (areas.length > 0 && !area) throw new BadRequestException('Choose your delivery area');
     const name = cleanText(dto.name);
     if (name.length < 2) throw new BadRequestException('Enter your name');
     const phone = normalisePhone(dto.phone, org.phoneCountry, org.phoneBlocklist);
@@ -149,7 +161,7 @@ export class OnlineOrderingService implements OnModuleInit {
     const entertainmentTaxApplied = org.entertainmentTaxEnabled;
     const serviceChargeApplied = org.serviceChargeEnabled && settings.applyServiceCharge;
     const charges = computeOrderCharges(subtotal, org, vatApplied, entertainmentTaxApplied, serviceChargeApplied);
-    const deliveryFee = delivery ? Number(settings.deliveryFee) : 0;
+    const deliveryFee = area ? area.price : delivery ? Number(settings.deliveryFee) : 0;
     const total = round(subtotal + charges.taxAmount + charges.serviceChargeAmount + deliveryFee);
     const chargeAmount = this.paystack.calculateGrossAmount(total);
 
@@ -175,6 +187,7 @@ export class OnlineOrderingService implements OnModuleInit {
           entertainmentTaxApplied,
           serviceChargeApplied,
           deliveryFee,
+          deliveryAreaName: area?.name,
           total,
           chargeAmount,
           expiresAt: new Date(now.getTime() + PAYMENT_WINDOW_MINUTES * 60_000),
@@ -269,7 +282,7 @@ export class OnlineOrderingService implements OnModuleInit {
             customerId: await this.findOrCreateCustomer(tx, checkout.organizationId, checkout.customerName, checkout.customerPhone),
             createdById: await this.recordingUserId(tx, checkout.organizationId),
             source: checkout.fulfilment === 'DELIVERY' ? 'Online Delivery' : 'Online Pickup',
-            notes: [checkout.customerName, checkout.customerPhone, checkout.address, checkout.notes].filter(Boolean).join(' · '),
+            notes: [checkout.customerName, checkout.customerPhone, checkout.deliveryAreaName, checkout.address, checkout.notes].filter(Boolean).join(' · '),
             subtotal: checkout.subtotal,
             taxAmount: Number(checkout.vatAmount) + Number(checkout.entertainmentTaxAmount),
             vatAmount: checkout.vatAmount,
@@ -279,6 +292,7 @@ export class OnlineOrderingService implements OnModuleInit {
             entertainmentTaxApplied: checkout.entertainmentTaxApplied,
             serviceChargeApplied: checkout.serviceChargeApplied,
             deliveryFee: checkout.deliveryFee,
+            deliveryAreaName: checkout.deliveryAreaName,
             total: checkout.total,
             amountPaid: checkout.total,
           },

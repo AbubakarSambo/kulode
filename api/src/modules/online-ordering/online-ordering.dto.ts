@@ -60,6 +60,11 @@ export class CheckoutDto {
   @MaxLength(300)
   address?: string;
 
+  /** Required for delivery when the restaurant has set up areas. */
+  @IsOptional()
+  @IsUUID()
+  deliveryAreaId?: string;
+
   @IsOptional()
   @IsString()
   @MaxLength(200)
