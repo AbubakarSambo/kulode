@@ -1,0 +1,94 @@
+import apiClient from './client'
+import type { ApiResponse } from '@/types'
+
+export interface MenuDish {
+  id: string
+  name: string
+  description: string | null
+  price: number
+  imageUrl: string | null
+}
+
+export interface PublicMenu {
+  restaurant: { name: string; logo: string | null; phone: string | null; address: string | null }
+  open: boolean
+  opensAt: string
+  closesAt: string
+  pickupEnabled: boolean
+  deliveryEnabled: boolean
+  deliveryFee: number
+  categories: { id: string; name: string; items: MenuDish[] }[]
+}
+
+export type Fulfilment = 'PICKUP' | 'DELIVERY'
+
+export interface CheckoutRequest {
+  clientRequestId: string
+  name: string
+  phone: string
+  fulfilment: Fulfilment
+  address?: string
+  notes?: string
+  source?: string
+  items: { menuItemId: string; quantity: number }[]
+}
+
+export interface CheckoutSummary {
+  reference: string
+  paymentUrl: string
+  subtotal: number
+  vatAmount: number
+  entertainmentTaxAmount: number
+  serviceChargeAmount: number
+  deliveryFee: number
+  total: number
+  processingFee: number
+  amountToPay: number
+}
+
+export interface OnlineOrderStatus {
+  status: 'AWAITING_PAYMENT' | 'PAID' | 'EXPIRED' | 'NEEDS_REVIEW'
+  fulfilment: Fulfilment
+  total: number
+  amountCharged: number
+  restaurant: string
+  restaurantPhone: string | null
+  slug: string
+  orderCode: string | null
+}
+
+export interface OnlineOrderingSettings {
+  enabled: boolean
+  pickupEnabled: boolean
+  deliveryEnabled: boolean
+  deliveryFee: number
+  opensAt: string
+  closesAt: string
+  applyServiceCharge: boolean
+}
+
+export interface OnlineOrderingConfig {
+  slug: string
+  paystackReady: boolean
+  serviceChargeAvailable: boolean
+  settings: OnlineOrderingSettings | null
+}
+
+const base = '/public/online-ordering'
+
+export const onlineOrderingApi = {
+  getMenu: async (slug: string) =>
+    (await apiClient.get<ApiResponse<PublicMenu>>(`${base}/${encodeURIComponent(slug)}/menu`)).data.data,
+  checkout: async (slug: string, body: CheckoutRequest) =>
+    (await apiClient.post<ApiResponse<CheckoutSummary>>(`${base}/${encodeURIComponent(slug)}/checkout`, body)).data.data,
+  getStatus: async (reference: string) =>
+    (await apiClient.get<ApiResponse<OnlineOrderStatus>>(`${base}/orders/${encodeURIComponent(reference)}`)).data.data,
+  /** Asks the server to check this payment with Paystack now, rather than waiting for the webhook. */
+  verify: async (reference: string) => {
+    await apiClient.get(`/paystack/verify/${encodeURIComponent(reference)}`)
+  },
+  getSettings: async () => (await apiClient.get<ApiResponse<OnlineOrderingConfig>>('/online-ordering/settings')).data.data,
+  saveSettings: async (body: OnlineOrderingSettings) => {
+    await apiClient.put('/online-ordering/settings', body)
+  },
+}

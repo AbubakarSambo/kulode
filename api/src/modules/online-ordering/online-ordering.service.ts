@@ -38,8 +38,60 @@ export class OnlineOrderingService implements OnModuleInit {
     this.paystack.onOnlineOrderPayment((reference, payment) => this.confirmPayment(reference, payment));
   }
 
-  getSettings(organizationId: string) {
-    return this.prisma.onlineOrderingSettings.findUnique({ where: { organizationId } });
+  /** The settings screen needs the slug too, to show the restaurant its ordering link. */
+  async getSettings(organizationId: string) {
+    const org = await this.prisma.organization.findUniqueOrThrow({
+      where: { id: organizationId },
+      select: { slug: true, serviceChargeEnabled: true, paystackSubaccountCode: true, onlineOrderingSettings: true },
+    });
+    return {
+      slug: org.slug,
+      paystackReady: !!org.paystackSubaccountCode,
+      serviceChargeAvailable: org.serviceChargeEnabled,
+      settings: org.onlineOrderingSettings,
+    };
+  }
+
+  /** What a guest sees: only what can actually be ordered, at the prices checkout will charge. */
+  async getMenu(slug: string, now = new Date()) {
+    const org = await this.openOrganization(slug);
+    const settings = org.onlineOrderingSettings!;
+    const dishes = await this.prisma.menuItem.findMany({
+      where: { organizationId: org.id, isAvailable: true, price: { gt: 0 } },
+      orderBy: { name: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        description: true,
+        price: true,
+        imageUrl: true,
+        categories: { select: { category: { select: { id: true, name: true, sortOrder: true, isActive: true } } } },
+      },
+    });
+
+    const groups = new Map<string, { id: string; name: string; sortOrder: number; items: unknown[] }>();
+    for (const { categories, price, ...dish } of dishes) {
+      const category = categories
+        .map((c) => c.category)
+        .filter((c) => c.isActive)
+        .sort((a, b) => a.sortOrder - b.sortOrder)[0] ?? { id: 'other', name: 'Other', sortOrder: Number.MAX_SAFE_INTEGER };
+      const group = groups.get(category.id) ?? { id: category.id, name: category.name, sortOrder: category.sortOrder, items: [] };
+      group.items.push({ ...dish, price: Number(price) });
+      groups.set(category.id, group);
+    }
+
+    return {
+      restaurant: { name: org.name, logo: org.logo, phone: org.phone, address: org.address },
+      open: isOpenAt(now, settings.opensAt, settings.closesAt, org.timezone),
+      opensAt: settings.opensAt,
+      closesAt: settings.closesAt,
+      pickupEnabled: settings.pickupEnabled,
+      deliveryEnabled: settings.deliveryEnabled,
+      deliveryFee: Number(settings.deliveryFee),
+      categories: [...groups.values()]
+        .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
+        .map(({ id, name, items }) => ({ id, name, items })),
+    };
   }
 
   async updateSettings(organizationId: string, userId: string, dto: UpdateOnlineOrderingSettingsDto) {
@@ -59,14 +111,8 @@ export class OnlineOrderingService implements OnModuleInit {
   }
 
   async checkout(slug: string, dto: CheckoutDto, now = new Date()) {
-    const org = await this.prisma.organization.findUnique({
-      where: { slug },
-      include: { onlineOrderingSettings: true },
-    });
-    const settings = org?.onlineOrderingSettings;
-    if (!org || !settings?.enabled || org.posMode !== 'RESTAURANT' || !org.paystackSubaccountCode) {
-      throw new NotFoundException('This restaurant is not taking online orders');
-    }
+    const org = await this.openOrganization(slug);
+    const settings = org.onlineOrderingSettings!;
 
     const repeat = { organizationId_clientRequestId: { organizationId: org.id, clientRequestId: dto.clientRequestId } };
     const existing = await this.prisma.onlineOrder.findUnique({ where: repeat });
@@ -135,7 +181,7 @@ export class OnlineOrderingService implements OnModuleInit {
     try {
       ({ paymentUrl } = await this.paystack.initializeOnlineOrderCheckout({
         organizationId: org.id,
-        subaccountCode: org.paystackSubaccountCode,
+        subaccountCode: org.paystackSubaccountCode!,
         reference: checkout.reference,
         // Paystack insists on an email; most guests only give a phone number.
         email: dto.email ?? `${phone.e164.replace(/\D/g, '')}@guest.tarione.com`,
@@ -153,7 +199,7 @@ export class OnlineOrderingService implements OnModuleInit {
   async getStatus(reference: string) {
     const checkout = await this.prisma.onlineOrder.findUnique({
       where: { reference },
-      include: { organization: { select: { name: true, phone: true } } },
+      include: { organization: { select: { name: true, phone: true, slug: true } } },
     });
     if (!checkout) throw new NotFoundException('Order not found');
     return {
@@ -163,6 +209,9 @@ export class OnlineOrderingService implements OnModuleInit {
       amountCharged: Number(checkout.chargeAmount),
       restaurant: checkout.organization.name,
       restaurantPhone: checkout.organization.phone,
+      slug: checkout.organization.slug,
+      // The same short code staff see on the till.
+      orderCode: checkout.orderId ? `#${checkout.orderId.slice(0, 8).toUpperCase()}` : null,
     };
   }
 
@@ -311,6 +360,14 @@ export class OnlineOrderingService implements OnModuleInit {
       }
     }
     return { checked: due.length, recovered };
+  }
+
+  private async openOrganization(slug: string) {
+    const org = await this.prisma.organization.findUnique({ where: { slug }, include: { onlineOrderingSettings: true } });
+    if (!org || !org.onlineOrderingSettings?.enabled || org.posMode !== 'RESTAURANT' || !org.paystackSubaccountCode) {
+      throw new NotFoundException('This restaurant is not taking online orders');
+    }
+    return org;
   }
 
   private replay(checkout: Prisma.OnlineOrderGetPayload<object>, now: Date) {

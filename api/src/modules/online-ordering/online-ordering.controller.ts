@@ -5,7 +5,7 @@ import { CurrentUser, Public, Role, Roles } from '../../common';
 import { CheckoutDto, UpdateOnlineOrderingSettingsDto } from './online-ordering.dto';
 import { OnlineOrderingService } from './online-ordering.service';
 
-// No login: guests. Prices and availability are decided server-side and both routes are rate-limited.
+// No login: guests. Prices and availability are decided server-side and every route is rate-limited.
 @ApiTags('Online ordering')
 @Public()
 @Controller('public/online-ordering')
@@ -17,6 +17,13 @@ export class OnlineOrderingPublicController {
   @Header('Cache-Control', 'no-store')
   status(@Param('reference') reference: string) {
     return this.service.getStatus(reference);
+  }
+
+  @Get(':slug/menu')
+  @Throttle({ global: { limit: 60, ttl: 60000 } })
+  @Header('Cache-Control', 'no-store')
+  menu(@Param('slug') slug: string) {
+    return this.service.getMenu(slug);
   }
 
   @Post(':slug/checkout')

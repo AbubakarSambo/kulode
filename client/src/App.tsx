@@ -97,6 +97,9 @@ const CollectionsPage = lazyPage(() => import('@/pages/settings/CollectionsPage'
 const LoyaltyPage = lazyPage(() => import('@/pages/settings/LoyaltyPage'), 'LoyaltyPage')
 const OwnerYearReviewPage = lazyPage(() => import('@/pages/year-review/OwnerYearReviewPage'), 'OwnerYearReviewPage')
 const WrappedSettingsPage = lazyPage(() => import('@/pages/settings/WrappedSettingsPage'), 'WrappedSettingsPage')
+const OrderPage = lazyPage(() => import('@/pages/order/OrderPage'), 'OrderPage')
+const OrderStatusPage = lazyPage(() => import('@/pages/order/OrderStatusPage'), 'OrderStatusPage')
+const OnlineOrderingPage = lazyPage(() => import('@/pages/settings/OnlineOrderingPage'), 'OnlineOrderingPage')
 const WrappedStoryPage = lazyPage(() => import('@/pages/wrapped/WrappedStoryPage'), 'WrappedStoryPage')
 const BusinessSetupsPage = lazyPage(() => import('@/pages/setups/BusinessSetupsPage'), 'BusinessSetupsPage')
 const AllBusinessesPage = lazyPage(() => import('@/pages/group/AllBusinessesPage'), 'AllBusinessesPage')
@@ -147,9 +150,11 @@ function AppVersionManager() {
     setLastSeenVersion(localVersion)
   }
 
-  // A diner opening their year-in-review link isn't a Tarione user: no release notes or reload
-  // banner over their story.
-  if (window.location.pathname.startsWith('/wrapped/')) return null
+  // A diner opening their year-in-review link, or a guest ordering food, isn't a Tarione user: no
+  // release notes or reload banner over their page. Paystack returns a guest to /payment/callback,
+  // which then moves them on to their order.
+  const guestPaying = window.location.pathname === '/payment/callback' && window.location.search.includes('=ONL-')
+  if (guestPaying || ['/wrapped/', '/order/', '/order-status/'].some((p) => window.location.pathname.startsWith(p))) return null
 
   return (
     <>
@@ -191,6 +196,8 @@ function App() {
           <Route path="/payment/callback" element={<PaymentCallbackPage />} />
           <Route path="/i/:token" element={<PublicInvoicePage />} />
           <Route path="/wrapped/:token" element={<WrappedStoryPage />} />
+          <Route path="/order/:slug" element={<OrderPage />} />
+          <Route path="/order-status/:reference" element={<OrderStatusPage />} />
           <Route path="/p/:slug" element={<ShortLinkRedirectPage />} />
           <Route path="/debug-sentry" element={<DebugSentryPage />} />
 
@@ -352,6 +359,7 @@ function App() {
                 <Route path="/settings/printers" element={<PrintersPage />} />
                 <Route path="/settings/moniepoint" element={<MoniepointPage />} />
                 <Route path="/settings/loyalty" element={<LoyaltyPage />} />
+                <Route path="/settings/online-ordering" element={<OnlineOrderingPage />} />
                 <Route path="/settings/year-in-review" element={<WrappedSettingsPage />} />
                 <Route path="/year-in-review" element={<OwnerYearReviewPage />} />
               </Route>

@@ -879,12 +879,15 @@ function SyncedOrderView({ id }: { id: string }) {
   // An order of only zero-priced items (e.g. a partner-covered meal) has nothing to collect, but
   // still has to be closed. The server ignores the payment method for these.
   const nothingToPay = !!order && orderTotal <= 0
+  // An order the guest paid for online is still open while it's cooked: closing it takes nothing more.
+  const alreadyPaid = !!order && orderTotal > 0 && amountPaidSoFar > 0 && remainingBalance <= 0
+  const nothingToCollect = nothingToPay || alreadyPaid
 
   const [rewardEarned, setRewardEarned] = useState<LoyaltyEarned | null>(null)
 
   const closeOrder = useMutation({
     mutationFn: async () => {
-      if (nothingToPay) {
+      if (nothingToCollect) {
         return ordersApi.close(id, { paymentMethod: 'NO_CHARGE' })
       }
       if (paymentMethod === 'PAYSTACK') {
@@ -898,10 +901,10 @@ function SyncedOrderView({ id }: { id: string }) {
     },
     onSuccess: (result) => {
       const closeProps = {
-        payment_method: nothingToPay ? 'NO_CHARGE' : paymentMethod,
+        payment_method: nothingToCollect ? 'NO_CHARGE' : paymentMethod,
         no_charge: nothingToPay,
         split_mode: splitMode,
-        amount: nothingToPay ? 0 : paymentAmount,
+        amount: nothingToCollect ? 0 : paymentAmount,
         order_total: orderTotal,
         has_customer: !!order?.customerId,
       }
@@ -947,7 +950,7 @@ function SyncedOrderView({ id }: { id: string }) {
     },
     onError: (err: unknown) => {
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
-      posthog.capture('pos_order_close_failed', { payment_method: nothingToPay ? 'NO_CHARGE' : paymentMethod })
+      posthog.capture('pos_order_close_failed', { payment_method: nothingToCollect ? 'NO_CHARGE' : paymentMethod })
       toast.error(message || 'Failed to close order')
     },
   })
@@ -1489,6 +1492,8 @@ function SyncedOrderView({ id }: { id: string }) {
               </div>
             </div>
           )}
+          {!alreadyPaid && (
+            <>
           <div>
             <Label>Payment Method</Label>
             <div className="mt-1 flex flex-wrap gap-2">
@@ -1615,9 +1620,17 @@ function SyncedOrderView({ id }: { id: string }) {
             </div>
           )}
 
+            </>
+          )}
+
           {nothingToPay && (
             <p className="text-sm text-muted-foreground">
               There is nothing to pay on this order. Closing it records the items as served; no payment is taken.
+            </p>
+          )}
+          {alreadyPaid && (
+            <p className="text-sm text-muted-foreground">
+              This order is already paid. Close it once the guest has their food; no payment is taken.
             </p>
           )}
           <div className="rounded-xl bg-muted p-4 text-center">
@@ -1641,7 +1654,7 @@ function SyncedOrderView({ id }: { id: string }) {
             className="w-full"
             isLoading={closeOrder.isPending}
             disabled={
-              !nothingToPay &&
+              !nothingToCollect &&
               ((paymentMethod === 'PAYSTACK' && !customerEmail) ||
               (paymentMethod === 'OTHER' && !otherPaymentNote.trim()) ||
               (paymentMethod === 'WALLET' &&
@@ -1653,6 +1666,8 @@ function SyncedOrderView({ id }: { id: string }) {
           >
             {nothingToPay
               ? 'Close Order (No Charge)'
+              : alreadyPaid
+              ? 'Close Order (Paid)'
               : paymentMethod === 'PAYSTACK'
               ? 'Generate Checkout Link'
               : paymentAmount >= remainingBalance - 0.01
