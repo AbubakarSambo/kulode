@@ -115,7 +115,7 @@ export function OrderStatusPage() {
               <XCircle className="mx-auto h-12 w-12 text-warning" />
               <h1 className="text-xl font-semibold">Please call the restaurant</h1>
               <p className="text-muted-foreground">
-                We have your payment, but this order isn't going ahead as placed. Your money is being sent back to you, which can take a few working days.
+                We have your payment, but this order isn't going ahead as placed. Your money is being sent back to you, which can take up to 12 working days.
               </p>
             </>
           )}
