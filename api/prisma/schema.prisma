@@ -2146,6 +2146,10 @@ model OnlineOrder {
   // Set once the money has been given back (the refund itself is made in Paystack).
   refundedAt       DateTime? @map("refunded_at")
   refundedById     String?   @map("refunded_by_id")
+  // Set when Paystack is asked for the refund, so it is only ever asked once.
+  refundRequestedAt DateTime? @map("refund_requested_at")
+  // Why the automatic refund needs a person; null while all is well.
+  refundError       String?   @map("refund_error")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")

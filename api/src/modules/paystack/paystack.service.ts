@@ -70,6 +70,8 @@ export interface OnlineOrderPayment {
   paid_at: string;
 }
 
+export type RefundEventHandler = (event: string, data: Record<string, unknown>) => Promise<void>;
+
 export type OnlineOrderPaymentHandler = (
   reference: string,
   payment: OnlineOrderPayment,
@@ -925,6 +927,19 @@ export class PaystackService {
     this.onlineOrderHandler = handler;
   }
 
+  private refundHandler?: RefundEventHandler;
+
+  /** Paystack reports how a refund went through the same webhook as payments. */
+  onRefund(handler: RefundEventHandler): void {
+    this.refundHandler = handler;
+  }
+
+  /** Asks Paystack to send a whole payment back. It confirms later with a refund.* webhook. */
+  async createRefund(reference: string): Promise<void> {
+    if (this.isMockMode) return;
+    await this.makeRequest('/refund', 'POST', { transaction: reference });
+  }
+
   private async reconcileOnlineOrder(reference: string, payment: OnlineOrderPayment) {
     // Reported as a failure so Paystack retries, rather than dropping a paid order.
     if (!this.onlineOrderHandler) return { success: false, reason: 'Online ordering is not available' };
@@ -1480,6 +1495,10 @@ export class PaystackService {
   }
 
   async handleWebhookEvent(event: string, data: PaystackTransaction) {
+    if (event.startsWith('refund.')) {
+      await this.refundHandler?.(event, data as unknown as Record<string, unknown>);
+      return { received: true };
+    }
     if (event !== 'charge.success') {
       return { received: true };
     }

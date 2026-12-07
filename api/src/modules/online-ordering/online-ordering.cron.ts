@@ -20,6 +20,7 @@ export class OnlineOrderingCron {
     try {
       const { recovered } = await this.service.sweep();
       if (recovered > 0) this.logger.warn(`Recovered ${recovered} online order payment(s) the webhook had not delivered`);
+      await this.desk.sendPendingRefunds();
       await this.desk.alertUnaccepted();
     } catch (error) {
       this.logger.error(`Online order sweep failed: ${(error as Error).message}`);

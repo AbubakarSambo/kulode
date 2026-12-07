@@ -1,7 +1,8 @@
-import { BadRequestException, Injectable, Optional, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { OrderStatus, Prisma } from '@prisma/client';
 import { OrdersService } from '../orders/orders.service';
 import { AnalyticsService } from '../analytics/analytics.service';
+import { PaystackService } from '../paystack/paystack.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { WhatsappService } from '../whatsapp';
 
@@ -25,20 +26,25 @@ const code = (orderId: string) => `#${orderId.slice(0, 8).toUpperCase()}`;
 const money = (amount: Prisma.Decimal | number) => `NGN ${Number(amount).toLocaleString('en-NG', { maximumFractionDigits: 2 })}`;
 
 /**
- * What staff do with a paid online order: accept it, say it's ready, turn it down, and keep track of
- * the money to give back. The guest is told on WhatsApp; a failed message never undoes the action,
+ * What staff do with a paid online order: accept it, say it's ready, turn it down, and get the
+ * guest's money back to them. The guest is told on WhatsApp; a failed message never undoes the action,
  * it is reported back so staff can phone instead.
  */
 @Injectable()
-export class OnlineOrderDeskService {
+export class OnlineOrderDeskService implements OnModuleInit {
   private readonly logger = new Logger(OnlineOrderDeskService.name);
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly orders: OrdersService,
     private readonly whatsapp: WhatsappService,
+    private readonly paystack: PaystackService,
     @Optional() private readonly analytics?: AnalyticsService,
   ) {}
+
+  onModuleInit(): void {
+    this.paystack.onRefund((event, data) => this.handleRefundEvent(event, data));
+  }
 
   /** Cheap enough to poll: drives the strip that tells staff something is waiting. */
   async summary(organizationId: string) {
@@ -86,6 +92,8 @@ export class OnlineOrderDeskService {
       reviewReason: c.reviewReason,
       // What to search for in Paystack when refunding.
       reference: c.reference,
+      refundRequestedAt: c.refundRequestedAt,
+      refundError: c.refundError,
     });
     return { active: active.map(view), refunds: refunds.map(view) };
   }
@@ -136,6 +144,7 @@ export class OnlineOrderDeskService {
     await this.orders.cancel(organizationId, checkout.orderId, actor, undefined, why ? `Online order declined: ${why}` : 'Online order declined');
     await this.prisma.onlineOrder.update({ where: { id }, data: { reviewReason: why ? `Declined: ${why}` : 'Declined by the restaurant' } });
     this.analytics?.capture(organizationId, 'online_order_declined', { fulfilment: checkout.fulfilment, minutes_waiting: this.minutesSince(checkout.paidAt) });
+    await this.sendRefund({ id, organizationId, reference: checkout.reference });
     return this.tellGuest(checkout, TEMPLATES.declined, [
       checkout.customerName,
       checkout.organization.name,
@@ -146,27 +155,111 @@ export class OnlineOrderDeskService {
   }
 
   /**
-   * Records that the money was given back (the refund itself is made in Paystack) and takes the
-   * payment out of the restaurant's takings. The online order keeps what was paid, who and when.
+   * Sends back every payment that is waiting for it: a declined order, an order voided at the till,
+   * or money that arrived too late or short to become an order. Failures stay on the desk.
    */
+  async sendPendingRefunds(): Promise<void> {
+    const waiting = await this.prisma.onlineOrder.findMany({
+      where: { status: 'NEEDS_REVIEW', refundedAt: null, refundRequestedAt: null },
+      select: { id: true, organizationId: true, reference: true },
+      take: 20,
+    });
+    for (const checkout of waiting) await this.sendRefund(checkout);
+  }
+
+  private async sendRefund({ id, organizationId, reference }: { id: string; organizationId: string; reference: string }) {
+    // Claimed first, so the decline and the sweep can't both ask for the money.
+    const claimed = await this.prisma.onlineOrder.updateMany({
+      where: { id, status: 'NEEDS_REVIEW', refundedAt: null, refundRequestedAt: null },
+      data: { refundRequestedAt: new Date() },
+    });
+    if (claimed.count === 0) return;
+
+    try {
+      await this.paystack.createRefund(reference);
+      this.analytics?.capture(organizationId, 'online_refund_requested');
+    } catch (error) {
+      // A refusal from Paystack says why; anything else may or may not have reached them. Neither is
+      // retried: asking twice for money is worse than a person checking.
+      const why =
+        error instanceof BadRequestException
+          ? error.message
+          : "Couldn't confirm with Paystack. Check there before refunding by hand";
+      this.logger.error(`Refund for online order ${id} failed: ${(error as Error).message}`);
+      await this.prisma.onlineOrder.update({ where: { id }, data: { refundError: why } });
+      this.analytics?.capture(organizationId, 'online_refund_failed', { reason: why });
+    }
+  }
+
+  /** What Paystack says happened. Covers refunds made from its dashboard too. */
+  async handleRefundEvent(event: string, data: Record<string, unknown>): Promise<void> {
+    // The payload has carried the payment's reference both flat and nested.
+    const reference = (data.transaction_reference ?? (data.transaction as { reference?: string } | undefined)?.reference) as
+      | string
+      | undefined;
+    if (!reference) {
+      this.logger.warn(`Paystack ${event} without a transaction reference`);
+      return;
+    }
+    const checkout = await this.prisma.onlineOrder.findUnique({ where: { reference } });
+    // Not an online order, already dealt with, or an order that is still going ahead.
+    if (!checkout || checkout.status !== 'NEEDS_REVIEW' || checkout.refundedAt) return;
+
+    if (event === 'refund.processed') {
+      const owed = Math.round(Number(checkout.paidAmount ?? checkout.chargeAmount) * 100);
+      if (data.amount !== undefined && Number(data.amount) < owed) {
+        await this.prisma.onlineOrder.update({
+          where: { id: checkout.id },
+          data: { refundError: 'Only part of the money was refunded. Check Paystack' },
+        });
+        return;
+      }
+      if (await this.settleRefund(checkout.organizationId, checkout.id, null)) {
+        this.analytics?.capture(checkout.organizationId, 'online_order_refunded', { automatic: true });
+      }
+      return;
+    }
+
+    const refundError =
+      event === 'refund.failed'
+        ? 'Paystack could not complete the refund'
+        : event === 'refund.needs-attention'
+          ? "Paystack needs the guest's bank details to finish this refund"
+          : null; // pending or processing: under way, including a retry made in the dashboard
+    await this.prisma.onlineOrder.update({
+      where: { id: checkout.id },
+      data: { refundError, refundRequestedAt: checkout.refundRequestedAt ?? new Date() },
+    });
+  }
+
+  /** For a refund made some other way, or one Paystack never confirmed. */
   async markRefunded(organizationId: string, id: string, userId: string) {
-    await this.prisma.$transaction(async (tx) => {
+    if (!(await this.settleRefund(organizationId, id, userId))) throw new BadRequestException('Nothing to refund on this order');
+    this.analytics?.capture(organizationId, 'online_order_refunded', { automatic: false });
+    return { success: true };
+  }
+
+  /**
+   * Records that the money was given back and takes the payment out of the restaurant's takings.
+   * The online order keeps what was paid, who and when. False if there was nothing to record.
+   */
+  private settleRefund(organizationId: string, id: string, userId: string | null): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
       const done = await tx.onlineOrder.updateMany({
         where: { id, organizationId, status: 'NEEDS_REVIEW', refundedAt: null },
-        data: { refundedAt: new Date(), refundedById: userId },
+        data: { refundedAt: new Date(), refundedById: userId, refundError: null },
       });
-      if (done.count === 0) throw new BadRequestException('Nothing to refund on this order');
+      if (done.count === 0) return false;
 
       // A held payment (late, wrong amount) never made an order, so there is nothing to remove.
       const { reference, orderId } = await tx.onlineOrder.findUniqueOrThrow({ where: { id } });
-      if (!orderId) return;
+      if (!orderId) return true;
       const removed = await tx.payment.deleteMany({
         where: { organizationId, orderId, paystackReference: reference, order: { status: 'CANCELLED' } },
       });
       if (removed.count > 0) await tx.order.update({ where: { id: orderId }, data: { amountPaid: 0 } });
+      return true;
     });
-    this.analytics?.capture(organizationId, 'online_order_refunded');
-    return { success: true };
   }
 
   /** Nudges a manager, once, about a paid order nobody has accepted. */

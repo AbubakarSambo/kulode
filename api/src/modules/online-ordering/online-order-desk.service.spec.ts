@@ -17,14 +17,15 @@ describe('OnlineOrderDeskService', () => {
     organization: { name: 'Living Room', phone: '08031234567' },
   };
   const prisma = {
-    onlineOrder: { findFirst: jest.fn(), findMany: jest.fn(), findUniqueOrThrow: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
+    onlineOrder: { findFirst: jest.fn(), findMany: jest.fn(), findUnique: jest.fn(), findUniqueOrThrow: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
     payment: { deleteMany: jest.fn() },
     order: { update: jest.fn() },
     $transaction: jest.fn(),
   };
   const orders = { cancel: jest.fn() };
   const whatsapp = { sendCustomerTemplate: jest.fn() };
-  const desk = new OnlineOrderDeskService(prisma as never, orders as never, whatsapp as never);
+  const paystack = { createRefund: jest.fn(), onRefund: jest.fn() };
+  const desk = new OnlineOrderDeskService(prisma as never, orders as never, whatsapp as never, paystack as never);
 
   beforeAll(() => jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined));
   beforeEach(() => {
@@ -95,6 +96,60 @@ describe('OnlineOrderDeskService', () => {
     prisma.onlineOrder.findUniqueOrThrow.mockResolvedValue({ reference: 'ONL-1', orderId: null });
     await desk.markRefunded('org1', 'c1', 'u1');
     expect(prisma.payment.deleteMany).not.toHaveBeenCalled();
+  });
+
+  describe('automatic refunds', () => {
+    const owed = { id: 'c1', organizationId: 'org1', reference: 'ONL-1' };
+    const held = { ...owed, status: 'NEEDS_REVIEW', refundedAt: null, refundRequestedAt: new Date(), paidAmount: 10355 };
+
+    beforeEach(() => {
+      prisma.onlineOrder.findMany.mockResolvedValue([owed]);
+      prisma.onlineOrder.findUnique.mockResolvedValue(held);
+    });
+
+    it('asks Paystack as soon as an order is declined', async () => {
+      prisma.onlineOrder.findFirst.mockResolvedValue({ ...checkout, reference: 'ONL-1' });
+      await desk.decline('org1', 'c1', { id: 'u1', roles: [] });
+      expect(paystack.createRefund).toHaveBeenCalledWith('ONL-1');
+    });
+
+    it('asks only once when something else has already claimed it', async () => {
+      prisma.onlineOrder.updateMany.mockResolvedValue({ count: 0 });
+      await desk.sendPendingRefunds();
+      expect(paystack.createRefund).not.toHaveBeenCalled();
+    });
+
+    it("keeps Paystack's reason on the order when it refuses", async () => {
+      jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      paystack.createRefund.mockRejectedValue(new BadRequestException('Insufficient balance'));
+      await desk.sendPendingRefunds();
+      expect(prisma.onlineOrder.update).toHaveBeenCalledWith({ where: { id: 'c1' }, data: { refundError: 'Insufficient balance' } });
+    });
+
+    it.each([
+      ['flat', { transaction_reference: 'ONL-1', amount: '1035500' }],
+      ['nested', { transaction: { reference: 'ONL-1' }, amount: 1035500 }],
+    ])('takes the payment out of takings once processed (%s reference)', async (_shape, data) => {
+      await desk.handleRefundEvent('refund.processed', data);
+      expect(prisma.payment.deleteMany).toHaveBeenCalled();
+    });
+
+    it('does not call a part refund done', async () => {
+      await desk.handleRefundEvent('refund.processed', { transaction_reference: 'ONL-1', amount: 100 });
+      expect(prisma.payment.deleteMany).not.toHaveBeenCalled();
+      expect(prisma.onlineOrder.update.mock.calls[0][0].data.refundError).toMatch(/part/);
+    });
+
+    it('flags a failed refund for a person', async () => {
+      await desk.handleRefundEvent('refund.failed', { transaction_reference: 'ONL-1' });
+      expect(prisma.onlineOrder.update.mock.calls[0][0].data.refundError).toBe('Paystack could not complete the refund');
+    });
+
+    it('leaves an order that is still going ahead alone', async () => {
+      prisma.onlineOrder.findUnique.mockResolvedValue({ ...held, status: 'PAID' });
+      await desk.handleRefundEvent('refund.processed', { transaction_reference: 'ONL-1' });
+      expect(prisma.payment.deleteMany).not.toHaveBeenCalled();
+    });
   });
 
   it("alerts each of the owner's numbers when no alert number is set, even if one fails", async () => {

@@ -97,6 +97,8 @@ export interface DeskOrder {
   readyAt: string | null
   reviewReason: string | null
   reference: string
+  refundRequestedAt?: string | null
+  refundError?: string | null
 }
 
 const desk = '/online-ordering/orders'
