@@ -31,6 +31,8 @@ export interface CreateOrderData {
 }
 
 export interface CloseOrderData {
+  /** Supervisor's or manager's PIN for a credit sale that needs approval */
+  approverPin?: string
   paymentMethod: string
   amount?: number
   customerEmail?: string
@@ -287,13 +289,18 @@ export const ordersApi = {
    * charge, re-attributes the order, and charges the right customer instead — all atomically.
    * Requires a reason for audit.
    */
-  reassignPayment: async (id: string, data: { toCustomerId: string; reason: string }): Promise<Order> => {
+  reassignPayment: async (id: string, data: { toCustomerId: string; reason: string; approverPin?: string }): Promise<Order> => {
     const clientRequestId = crypto.randomUUID()
     const response = await apiClient.post<ApiResponse<Order>>(`/orders/${id}/reassign-payment`, {
       ...data,
       clientRequestId,
     })
     return response.data.data
+  },
+
+  /** Throws unless the PIN belongs to a supervisor or manager. */
+  verifyApprover: async (approverPin: string): Promise<void> => {
+    await apiClient.post('/orders/verify-approver', { approverPin })
   },
 
   /**
@@ -311,7 +318,11 @@ export const ordersApi = {
       return response.data.data
     }
 
+    // A queued payment is stored on the device, and a supervisor's PIN must never be.
+    const offlineWithPin = () => new Error('A sale that needs approval can’t be taken offline')
+
     if (id.startsWith(LOCAL_ORDER_PREFIX) || !navigator.onLine) {
+      if (data.approverPin) throw offlineWithPin()
       await enqueueCloseOrder(id, data)
       return { __offlinePending: true }
     }
@@ -321,6 +332,7 @@ export const ordersApi = {
       return response.data.data
     } catch (err: unknown) {
       if (isNoResponseError(err)) {
+        if (data.approverPin) throw offlineWithPin()
         await enqueueCloseOrder(id, data)
         return { __offlinePending: true }
       }

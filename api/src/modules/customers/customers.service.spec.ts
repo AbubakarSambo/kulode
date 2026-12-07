@@ -143,3 +143,41 @@ describe('CustomersService bulk consent', () => {
     expect(prisma.customer.update.mock.calls[0][0].data).toMatchObject({ messageConsentById: 'u9', messageConsentBatchId: null, messageOptedOutAt: null });
   });
 });
+
+describe('CustomersService.updateCreditLimit', () => {
+  const setup = (storedLimit: number, recordedChanges = 1) => {
+    const prisma: any = {
+      customer: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'c1', creditLimit: storedLimit }),
+        update: jest.fn(async ({ data }: any) => ({ id: 'c1', ...data })),
+      },
+      customerCreditChange: { count: jest.fn().mockResolvedValue(recordedChanges) },
+    };
+    const service = new CustomersService(prisma, {} as any);
+    const save = async (creditLimit: number) => {
+      await service.updateCreditLimit('c1', 'org-1', 'manager-1', { creditLimit });
+      return prisma.customer.update.mock.calls[0][0].data.creditChanges?.create;
+    };
+    return { save };
+  };
+
+  it('records who changed the limit, from what and to what', async () => {
+    expect(await setup(5000).save(20000)).toEqual({ organizationId: 'org-1', previousLimit: 5000, newLimit: 20000, changedById: 'manager-1' });
+  });
+
+  it('records revoking credit', async () => {
+    expect(await setup(5000).save(0)).toMatchObject({ previousLimit: 5000, newLimit: 0 });
+  });
+
+  it('adds nothing when an already recorded limit is saved again', async () => {
+    expect(await setup(5000).save(5000)).toBeUndefined();
+  });
+
+  it('records a manager confirming a limit that has no history', async () => {
+    expect(await setup(5000, 0).save(5000)).toMatchObject({ previousLimit: 5000, newLimit: 5000, changedById: 'manager-1' });
+  });
+
+  it('adds nothing for a customer who never had credit', async () => {
+    expect(await setup(0, 0).save(0)).toBeUndefined();
+  });
+});

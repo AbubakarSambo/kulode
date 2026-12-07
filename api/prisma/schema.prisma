@@ -333,6 +333,8 @@ model Organization {
   // the floor, can't change another waiter's order, and can't move a table or reassign its waiter
   // (cashier and up still can). Off by default; enforced in OrdersService, not just the client.
   waitersOwnTablesOnly    Boolean   @default(false) @map("waiters_own_tables_only")
+  // A wallet payment that puts the customer into debt needs a supervisor or manager to approve it.
+  creditSaleApproval      Boolean   @default(false) @map("credit_sale_approval")
   // Staff leaderboard settings (metrics offered, roles competing, top N, minimum orders, whether
   // everyone sees everyone's amounts). Null = defaults; see leaderboard.settings.ts.
   leaderboardSettings     Json?     @map("leaderboard_settings")
@@ -476,6 +478,7 @@ model Organization {
 
   setup OrgSetup?
 
+  customerCreditChanges CustomerCreditChange[]
   @@map("organizations")
 }
 
@@ -535,7 +538,8 @@ model User {
   heldSales                     HeldSale[]                       @relation("HeldSaleHeldBy")
   recalledHeldSales             HeldSale[]                       @relation("HeldSaleRecalledBy")
   closedShifts                  Shift[]                          @relation("ShiftClosedByUser")
-  walletTransactions            WalletTransaction[]
+  walletTransactions            WalletTransaction[] @relation("WalletTransactionCreatedBy")
+  walletCreditApprovals         WalletTransaction[] @relation("WalletTransactionApprovedBy")
   phoneCredits                  PhoneCredit[]                    @relation("PhoneCreditUser")
   resolvedUnreconciledTransfers MoniepointUnreconciledTransfer[] @relation("ResolvedUnreconciledTransfer")
 
@@ -544,6 +548,7 @@ model User {
   managedSetups           OrgSetup[]             @relation("OrgSetupManager")
   ownedSetups             OrgSetup[]             @relation("OrgSetupOwner")
 
+  creditLimitChanges            CustomerCreditChange[]           @relation("CustomerCreditChangedBy")
   @@index([organizationId])
   @@map("users")
 }
@@ -715,12 +720,33 @@ model Customer {
   loyaltyRewards            LoyaltyReward[]
   loyaltyMessages           LoyaltyMessage[]
   wrapped                   CustomerWrapped[]
+  creditChanges             CustomerCreditChange[]
 
   @@unique([organizationId, phone])
   @@index([organizationId])
   @@index([organizationId, isMember])
   @@index([messageConsentBatchId])
   @@map("customers")
+}
+
+// Append-only record of who set a customer's credit limit, and when. Limits set before this existed
+// have no row.
+model CustomerCreditChange {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  customerId     String   @map("customer_id")
+  previousLimit  Decimal  @map("previous_limit") @db.Decimal(12, 2)
+  newLimit       Decimal  @map("new_limit") @db.Decimal(12, 2)
+  changedById    String?  @map("changed_by")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  customer     Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  changedBy    User?        @relation("CustomerCreditChangedBy", fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([customerId, createdAt])
+  @@map("customer_credit_changes")
 }
 
 // One row per phone number a staff member captured for a customer who had no number before. The
@@ -852,6 +878,8 @@ model WalletTransaction {
   orderId        String?               @map("order_id")
   paymentId      String?               @map("payment_id")
   createdById    String                @map("created_by")
+  // Who approved putting the customer into debt, for organisations that require it.
+  approvedById   String?               @map("approved_by")
   reference      String?
   notes          String?
   // How a TOPUP was paid (CASH / BANK_TRANSFER / CARD / OTHER), so top-ups land in the right
@@ -866,7 +894,8 @@ model WalletTransaction {
   customer     Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
   order        Order?       @relation(fields: [orderId], references: [id], onDelete: SetNull)
   payment      Payment?     @relation(fields: [paymentId], references: [id], onDelete: SetNull)
-  createdBy    User         @relation(fields: [createdById], references: [id])
+  createdBy    User         @relation("WalletTransactionCreatedBy", fields: [createdById], references: [id])
+  approvedBy   User?        @relation("WalletTransactionApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
 
   @@index([organizationId])
   @@index([customerId])

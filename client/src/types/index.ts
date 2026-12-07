@@ -197,6 +197,8 @@ export interface Organization {
   showQrCode: boolean
   showTakingsStrip: boolean
   waitersOwnTablesOnly: boolean
+  /** Credit sales need a supervisor or manager to approve them */
+  creditSaleApproval?: boolean
   shiftStartTime: string
   shiftEndTime: string
   paymentTerms?: string
@@ -255,6 +257,8 @@ export interface Customer {
   isActive: boolean
   walletBalance: number
   creditLimit: number
+  /** Who set the credit limit and when, newest first. Only on a single customer. */
+  creditChanges?: CustomerCreditChange[]
   /** Loyalty member: enrolled on purpose, separate from having a phone number */
   isMember?: boolean
   enrolledAt?: string | null
@@ -265,6 +269,14 @@ export interface Customer {
   _count?: {
     orders: number
   }
+}
+
+export interface CustomerCreditChange {
+  id: string
+  previousLimit: number | string
+  newLimit: number | string
+  createdAt: string
+  changedBy?: { firstName: string; lastName: string } | null
 }
 
 export type WalletTransactionType = 'TOPUP' | 'ORDER_DEBIT' | 'REFUND' | 'ADJUSTMENT'
@@ -286,6 +298,11 @@ export interface WalletTransaction {
     firstName: string
     lastName: string
   }
+  approvedBy?: {
+    id: string
+    firstName: string
+    lastName: string
+  } | null
 }
 
 // Invoice types
@@ -595,6 +612,8 @@ export interface OrderPayment {
   // e.g. in a list showing when a payment was actually taken.
   paymentDate: string
   createdAt: string
+  /** For a wallet payment: who approved putting the customer into debt */
+  walletTransactions?: { approvedBy?: { firstName: string; lastName: string } | null }[]
 }
 
 /** What paying an order earned its loyalty member (sent back with the closing payment) */

@@ -149,6 +149,21 @@ describe('WalletService', () => {
   });
 
   describe('debit (order settlement path)', () => {
+    const charge = (extra: object) =>
+      service.debit(prisma as any, ORG_ID, CUSTOMER_ID, USER_ID, { amount: 45, type: 'ORDER_DEBIT', ...extra });
+
+    it('refuses to put a customer into debt without the approval the organisation requires', async () => {
+      prisma.customer.findFirst.mockResolvedValue(mockCustomer('0', '100'));
+      await expect(charge({ requireCreditApproval: true })).rejects.toThrow(/approve this with their PIN/);
+      expect(prisma.customer.update).not.toHaveBeenCalled();
+    });
+
+    it('records the approver on a charge that goes into debt', async () => {
+      prisma.customer.findFirst.mockResolvedValue(mockCustomer('0', '100'));
+      await charge({ requireCreditApproval: true, approvedById: 'supervisor-1' });
+      expect(prisma.walletTransaction.create.mock.calls[0][0].data.approvedById).toBe('supervisor-1');
+    });
+
     it('debits within an approved credit limit, allowing the balance to go negative', async () => {
       prisma.customer.findFirst.mockResolvedValue(mockCustomer('10', '50'));
 

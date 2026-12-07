@@ -39,6 +39,7 @@ import {
   MoveOrderItemsDto,
   ApplyDiscountDto,
   ReassignOrderPaymentDto,
+  VerifyApproverDto,
   CancelOrderDto,
   PrintBillPreviewDto,
   EmailReceiptDto,
@@ -281,6 +282,15 @@ export class OrdersController {
     return this.ordersService.applyDiscount(user.organizationId, id, user, dto);
   }
 
+  // Lets the retail checkout check the PIN before it creates the sale, so a mistyped one doesn't
+  // leave an unpaid order behind. Closing the order checks it again.
+  @Post('verify-approver')
+  @Can('PAYMENT_TAKE')
+  async verifyApprover(@Body() dto: VerifyApproverDto, @CurrentUser() user: CurrentUserData) {
+    await this.ordersService.resolveApprover(user.organizationId, user, dto.approverPin);
+    return { approved: true };
+  }
+
   @Post(':id/close')
   @Can('PAYMENT_TAKE')
   close(
@@ -288,7 +298,7 @@ export class OrdersController {
     @Body() dto: CloseOrderDto,
     @CurrentUser() user: CurrentUserData,
   ) {
-    return this.ordersService.closeWithPayment(user.organizationId, id, user.id, dto);
+    return this.ordersService.closeWithPayment(user.organizationId, id, user.id, dto, user.roles);
   }
 
   @Post(':id/reassign-payment')
@@ -298,7 +308,7 @@ export class OrdersController {
     @Body() dto: ReassignOrderPaymentDto,
     @CurrentUser() user: CurrentUserData,
   ) {
-    return this.ordersService.reassignPayment(user.organizationId, id, user.id, dto);
+    return this.ordersService.reassignPayment(user.organizationId, id, user.id, dto, user.roles);
   }
 
   @Post(':id/paystack-checkout')
