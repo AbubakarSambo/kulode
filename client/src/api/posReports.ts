@@ -105,6 +105,7 @@ export interface SalesReport {
     itemsPerOrder: number
   }
   taxes: { vat: SalesTaxRow; entertainmentTax: SalesTaxRow; serviceCharge: SalesTaxRow; totalTax: number }
+  delivery?: { total: number; orders: number; areas: { name: string; orders: number; amount: number }[] }
   /** Balances are as of now; added/repaid cover the report's period. */
   customerDebt: {
     totalOwed: number

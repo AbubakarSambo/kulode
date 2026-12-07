@@ -101,6 +101,7 @@ const OrderPage = lazyPage(() => import('@/pages/order/OrderPage'), 'OrderPage')
 const OrderStatusPage = lazyPage(() => import('@/pages/order/OrderStatusPage'), 'OrderStatusPage')
 const OnlineOrdersPage = lazyPage(() => import('@/pages/pos/OnlineOrdersPage'), 'OnlineOrdersPage')
 const OnlineOrderingPage = lazyPage(() => import('@/pages/settings/OnlineOrderingPage'), 'OnlineOrderingPage')
+const DeliveryAreasPage = lazyPage(() => import('@/pages/settings/DeliveryAreasPage'), 'DeliveryAreasPage')
 const WrappedStoryPage = lazyPage(() => import('@/pages/wrapped/WrappedStoryPage'), 'WrappedStoryPage')
 const BusinessSetupsPage = lazyPage(() => import('@/pages/setups/BusinessSetupsPage'), 'BusinessSetupsPage')
 const AllBusinessesPage = lazyPage(() => import('@/pages/group/AllBusinessesPage'), 'AllBusinessesPage')
@@ -364,6 +365,7 @@ function App() {
                 <Route path="/settings/moniepoint" element={<MoniepointPage />} />
                 <Route path="/settings/loyalty" element={<LoyaltyPage />} />
                 <Route path="/settings/online-ordering" element={<OnlineOrderingPage />} />
+                <Route path="/settings/delivery-areas" element={<DeliveryAreasPage />} />
                 <Route path="/settings/year-in-review" element={<WrappedSettingsPage />} />
                 <Route path="/year-in-review" element={<OwnerYearReviewPage />} />
               </Route>

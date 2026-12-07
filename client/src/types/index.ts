@@ -626,6 +626,8 @@ export interface Order {
   vatApplied: boolean
   entertainmentTaxApplied: boolean
   serviceChargeApplied: boolean
+  deliveryFee?: number
+  deliveryAreaName?: string | null
   vatAmount: number
   entertainmentTaxAmount: number
   serviceChargeAmount: number

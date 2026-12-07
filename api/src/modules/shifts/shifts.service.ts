@@ -102,6 +102,7 @@ export class ShiftsService {
         vatAmount: taxTotals.vatAmount,
         entertainmentTaxAmount: taxTotals.entertainmentTaxAmount,
         serviceChargeAmount: taxTotals.serviceChargeAmount,
+        deliveryFees: taxTotals.deliveryFees,
         vatRate: toNumber(shift.organization.taxRate),
         entertainmentTaxRate: toNumber(shift.organization.entertainmentTaxRate),
         serviceChargeRate: toNumber(shift.organization.serviceChargeRate),
@@ -141,7 +142,7 @@ export class ShiftsService {
   private async taxSummaryDuringShift(organizationId: string, openedAt: Date, until: Date) {
     const result = await this.prisma.order.aggregate({
       where: { organizationId, status: 'CLOSED_PAID', closedAt: { gte: openedAt, lte: until } },
-      _sum: { vatAmount: true, entertainmentTaxAmount: true, serviceChargeAmount: true, discountAmount: true },
+      _sum: { vatAmount: true, entertainmentTaxAmount: true, serviceChargeAmount: true, discountAmount: true, deliveryFee: true },
     });
 
     return {
@@ -149,6 +150,7 @@ export class ShiftsService {
       entertainmentTaxAmount: toNumber(result._sum.entertainmentTaxAmount ?? 0),
       serviceChargeAmount: toNumber(result._sum.serviceChargeAmount ?? 0),
       discountAmount: toNumber(result._sum.discountAmount ?? 0),
+      deliveryFees: toNumber(result._sum.deliveryFee ?? 0),
     };
   }
 

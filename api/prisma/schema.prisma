@@ -423,6 +423,7 @@ model Organization {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   // Relations
+  deliveryAreas DeliveryArea[]
   onlineOrderingSettings OnlineOrderingSettings?
   onlineOrders           OnlineOrder[]
   users                User[]
@@ -1796,6 +1797,23 @@ model CustomerWrapped {
   @@map("customer_wrapped")
 }
 
+// Where a restaurant delivers and what it charges. Orders copy the name and price, so editing or
+// removing an area never changes an order already placed.
+model DeliveryArea {
+  id             String  @id @default(uuid())
+  organizationId String  @map("organization_id")
+  name           String
+  price          Decimal @db.Decimal(12, 2)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, name])
+  @@map("delivery_areas")
+}
+
 model MenuItem {
   id              String  @id @default(uuid())
   organizationId  String  @map("organization_id")
@@ -1963,6 +1981,7 @@ model Order {
   notes      String?
   // Flat delivery charge on an online order, included in total and never taxed. 0 everywhere else.
   deliveryFee Decimal @default(0) @map("delivery_fee") @db.Decimal(12, 2)
+  deliveryAreaName String? @map("delivery_area_name")
 
   // Per-order tax breakdown — decided once at order creation (not re-derived from the org's
   // current settings on every read) so a later settings change never retroactively alters an
@@ -2105,6 +2124,7 @@ model OnlineOrder {
   entertainmentTaxApplied Boolean @default(false) @map("entertainment_tax_applied")
   serviceChargeApplied    Boolean @default(false) @map("service_charge_applied")
   deliveryFee             Decimal @default(0) @map("delivery_fee") @db.Decimal(12, 2)
+  deliveryAreaName String? @map("delivery_area_name")
   // What the order is worth to the restaurant.
   total                   Decimal @db.Decimal(12, 2)
   // What the guest is asked to pay: total plus the payment processing fee.

@@ -26,6 +26,7 @@ import {
   ReassignOrderPaymentDto,
   PrintBillPreviewDto,
 } from './dto';
+import { SetOrderDeliveryDto } from './dto/set-order-delivery.dto';
 import { computeOrderCharges } from './order-charges';
 import { creditOrderSpendSafe, reverseOrderSpend } from '../loyalty/loyalty.earn';
 import { loyaltyReceipt } from '../loyalty/loyalty.receipt';
@@ -359,7 +360,7 @@ export class OrdersService {
 
     // None of these depend on each other's results — only on organizationId and their own dto
     // field — so they run as one round trip instead of up to five sequential ones.
-    const [table, customer, waiter, pricedItems, organization] = await Promise.all([
+    const [table, customer, waiter, pricedItems, organization, area] = await Promise.all([
       dto.tableId
         ? this.prisma.restaurantTable.findFirst({ where: { id: dto.tableId, organizationId, isActive: true } })
         : Promise.resolve(null),
@@ -377,6 +378,7 @@ export class OrdersService {
         : Promise.resolve(null),
       this.priceItems(organizationId, dto.items),
       this.prisma.organization.findUniqueOrThrow({ where: { id: organizationId } }),
+      dto.deliveryAreaId ? this.findDeliveryArea(organizationId, dto.deliveryAreaId) : Promise.resolve(null),
     ]);
 
     if (dto.tableId && !table) throw new NotFoundException('Table not found');
@@ -397,7 +399,9 @@ export class OrdersService {
       applyEntertainmentTax,
       applyServiceCharge,
     );
-    const total = subtotal + taxAmount + serviceChargeAmount;
+    // Delivery is not food: no tax or service charge on it.
+    const deliveryFee = area ? toNumber(area.price) : 0;
+    const total = subtotal + taxAmount + serviceChargeAmount + deliveryFee;
 
     let isFreshExecution = false;
     const created = await runIdempotent(this.prisma, organizationId, 'ORDER_CREATE', dto.clientRequestId, async (tx) => {
@@ -418,6 +422,8 @@ export class OrdersService {
           vatAmount,
           entertainmentTaxAmount,
           serviceChargeAmount,
+          deliveryFee,
+          deliveryAreaName: area?.name,
           total,
           notes: dto.notes,
         },
@@ -490,7 +496,6 @@ export class OrdersService {
         order.vatApplied,
         order.entertainmentTaxApplied,
         order.serviceChargeApplied,
-        toNumber(order.deliveryFee ?? 0),
       );
 
       return tx.order.update({
@@ -537,11 +542,12 @@ export class OrdersService {
     vatApplied: boolean,
     entertainmentTaxApplied: boolean,
     serviceChargeApplied: boolean,
-    // Only an online order has one, and it never changes after checkout. Merging, moving and line
-    // edits are refused once money is on an order, so only adding items ever passes it.
-    deliveryFee = 0,
   ) {
-    const { _sum } = await tx.orderItem.aggregate({ where: { orderId }, _sum: { amount: true } });
+    const [{ _sum }, order] = await Promise.all([
+      tx.orderItem.aggregate({ where: { orderId }, _sum: { amount: true } }),
+      tx.order.findUnique({ where: { id: orderId }, select: { deliveryFee: true } }),
+    ]);
+    const deliveryFee = toNumber(order?.deliveryFee ?? 0);
     const subtotal = toNumber(_sum.amount ?? 0);
     const { vatAmount, entertainmentTaxAmount, serviceChargeAmount, taxAmount } = computeOrderCharges(
       subtotal,
@@ -675,6 +681,47 @@ export class OrdersService {
     });
 
     return this.prisma.order.findUniqueOrThrow({ where: { id: orderId }, include: this.orderInclude });
+  }
+
+  private async findDeliveryArea(organizationId: string, id: string) {
+    const area = await this.prisma.deliveryArea.findFirst({ where: { id, organizationId } });
+    if (!area) throw new NotFoundException('Delivery area not found');
+    return area;
+  }
+
+  /**
+   * Puts a delivery fee on an open, unpaid order, changes it, or (no areaId) takes it off. Making
+   * the bill smaller needs the same approval as taking an item off it.
+   */
+  async setDelivery(organizationId: string, id: string, dto: SetOrderDeliveryDto, actor: { id: string; roles: string[] }) {
+    const order = await this.prisma.order.findFirst({ where: { id, organizationId } });
+    if (!order) throw new NotFoundException('Order not found');
+    if (!PAYABLE_STATUSES.includes(order.status)) {
+      throw new BadRequestException(`Cannot change delivery on a ${order.status.toLowerCase()} order`);
+    }
+    if (toNumber(order.amountPaid) > 0) {
+      throw new BadRequestException('This order already has a payment recorded — cannot change its delivery');
+    }
+    const area = dto.areaId ? await this.findDeliveryArea(organizationId, dto.areaId) : null;
+    const before = toNumber(order.deliveryFee ?? 0);
+    const after = area ? toNumber(area.price) : 0;
+    if (after < before) {
+      const approvedById = await this.resolveApprover(organizationId, actor, dto.approverPin);
+      this.logger.log(`Delivery on order ${id}: ${before} → ${after} by ${actor.id}, approved by ${approvedById}`);
+    }
+
+    // Conditional so a payment landing in between can't have its total moved under it.
+    const done = await this.prisma.order.updateMany({
+      where: { id, organizationId, status: { in: PAYABLE_STATUSES }, amountPaid: 0, total: order.total },
+      data: {
+        deliveryFee: after,
+        deliveryAreaName: area?.name ?? null,
+        total: Math.round((toNumber(order.total) - before + after) * 100) / 100,
+        itemsModifiedAt: new Date(),
+      },
+    });
+    if (done.count === 0) throw new BadRequestException('This order just changed — try again');
+    return this.prisma.order.findUniqueOrThrow({ where: { id }, include: this.orderInclude });
   }
 
   /**
@@ -1132,6 +1179,9 @@ export class OrdersService {
     if (toNumber(destination.discountAmount) > 0 || toNumber(source.discountAmount) > 0) {
       throw new BadRequestException('An order with a discount applied cannot be merged — clear the discount first');
     }
+    if (toNumber(source.deliveryFee ?? 0) > 0) {
+      throw new BadRequestException('That order has a delivery fee — remove it first, then add it to this order');
+    }
 
     const organization = await this.prisma.organization.findUniqueOrThrow({ where: { id: organizationId } });
 
@@ -1238,6 +1288,11 @@ export class OrdersService {
       } else {
         splits.push({ item, moveQty, moveAmount: Math.round(toNumber(item.unitPrice) * moveQty * 100) / 100 });
       }
+    }
+
+    const emptiesSource = splits.length === 0 && fullMoveIds.length === source.items.length;
+    if (emptiesSource && toNumber(source.deliveryFee ?? 0) > 0) {
+      throw new BadRequestException('This order has a delivery fee — remove it before moving everything off');
     }
 
     let destination = destinationLookup;
@@ -1610,7 +1665,7 @@ export class OrdersService {
         vatAmount,
         entertainmentTaxAmount,
         serviceChargeAmount,
-        total: afterDiscount + taxAmount + serviceChargeAmount,
+        total: afterDiscount + taxAmount + serviceChargeAmount + toNumber(order.deliveryFee ?? 0),
       },
       include: this.orderInclude,
     });
@@ -1693,7 +1748,7 @@ export class OrdersService {
         vatAmount,
         entertainmentTaxAmount,
         serviceChargeAmount,
-        total: afterDiscount + taxAmount + serviceChargeAmount,
+        total: afterDiscount + taxAmount + serviceChargeAmount + toNumber(order.deliveryFee ?? 0),
       },
       include: this.orderInclude,
     });
@@ -1738,7 +1793,7 @@ export class OrdersService {
         vatAmount,
         entertainmentTaxAmount,
         serviceChargeAmount,
-        total: afterDiscount + taxAmount + serviceChargeAmount,
+        total: afterDiscount + taxAmount + serviceChargeAmount + toNumber(order.deliveryFee ?? 0),
       },
       include: this.orderInclude,
     });
@@ -2050,6 +2105,8 @@ export class OrdersService {
         })),
         subtotal: dto.subtotal,
         total: dto.total,
+        deliveryFee: dto.deliveryFee ?? 0,
+        deliveryAreaName: dto.deliveryAreaName ?? null,
         amountPaid: 0,
         discountType: 'FIXED',
         discountPercent: 0,
@@ -2124,6 +2181,7 @@ export class OrdersService {
       taxAmount: toNumber(order.taxAmount),
       total: toNumber(order.total),
       deliveryFee: toNumber(order.deliveryFee ?? 0),
+      deliveryAreaName: order.deliveryAreaName,
       amountPaid: toNumber(order.amountPaid),
       discountType: order.discountType,
       discountPercent: toNumber(order.discountPercent),

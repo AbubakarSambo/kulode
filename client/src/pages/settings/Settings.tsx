@@ -1,7 +1,7 @@
 import { Header } from '@/components/layout'
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui'
 import { Link } from 'react-router-dom'
-import { Building, CreditCard, Tags, Sparkles, UserCog, Printer, Radio, Gift, BellRing, PartyPopper, ShoppingBag } from 'lucide-react'
+import { Building, CreditCard, Tags, Sparkles, UserCog, Printer, Radio, Gift, BellRing, PartyPopper, ShoppingBag, Truck } from 'lucide-react'
 import { useSubscription } from '@/hooks/useSubscription'
 import { useOverscrollBounce, useOrgModules } from '@/hooks'
 
@@ -58,6 +58,12 @@ export function SettingsPage() {
             description: 'Let guests order and pay from a link',
             icon: ShoppingBag,
             href: '/settings/online-ordering',
+          },
+          {
+            title: 'Delivery areas',
+            description: 'Where you deliver and what you charge',
+            icon: Truck,
+            href: '/settings/delivery-areas',
           },
           {
             title: 'Printers',

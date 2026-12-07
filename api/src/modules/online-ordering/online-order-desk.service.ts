@@ -68,6 +68,7 @@ export class OnlineOrderDeskService {
       customerName: c.customerName,
       customerPhone: c.customerPhone,
       address: c.address,
+      deliveryAreaName: c.deliveryAreaName,
       notes: c.notes,
       source: c.source,
       items: (c.items as unknown as { itemName: string; quantity: number; notes: string | null }[]).map((i) => ({

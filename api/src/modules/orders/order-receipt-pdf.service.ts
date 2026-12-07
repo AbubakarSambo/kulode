@@ -25,6 +25,8 @@ interface OrderReceiptData {
   serviceChargeApplied?: boolean;
   serviceChargeRate?: number;
   serviceChargeAmount?: number;
+  deliveryFee?: number;
+  deliveryAreaName?: string | null;
   organization: { name: string; email?: string | null; phone?: string | null; address?: string | null; currency: string };
 }
 
@@ -125,6 +127,9 @@ export class OrderReceiptPdfService {
     }
     if (charges.length > 0) for (const [label, amount] of charges) this.row(doc, width, label, money(amount));
     else if (receipt.taxAmount > 0) this.row(doc, width, 'Tax', money(receipt.taxAmount));
+    if (receipt.deliveryFee) {
+      this.row(doc, width, receipt.deliveryAreaName ? `Delivery - ${receipt.deliveryAreaName}` : 'Delivery', money(receipt.deliveryFee));
+    }
 
     doc.moveDown(0.3);
     doc.font('Helvetica-Bold').fontSize(10);

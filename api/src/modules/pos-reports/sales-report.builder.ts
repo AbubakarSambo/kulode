@@ -112,6 +112,8 @@ export interface ReportOrder {
   vatAmount?: number;
   entertainmentTaxAmount?: number;
   serviceChargeAmount?: number;
+  deliveryFee?: number;
+  deliveryAreaName?: string | null;
   lines: ReportLine[];
   payments: Array<{ method: string; amount: number }>;
 }
@@ -171,6 +173,7 @@ export function buildSalesReport({
   let discounts = 0;
   let discountCount = 0;
   let itemsSold = 0;
+  const deliveryAreas = new Map<string, { orders: number; amount: number }>();
   const taxTotals = {
     vat: { amount: 0, orders: 0, taxableSales: 0 },
     entertainmentTax: { amount: 0, orders: 0, taxableSales: 0 },
@@ -237,6 +240,15 @@ export function buildSalesReport({
     grossSales += orderSales;
     discounts += order.discountAmount;
     if (order.discountAmount > 0) discountCount += 1;
+
+    // Delivery money is not item sales; it is totalled on its own so it can be paid out.
+    if (order.deliveryFee) {
+      const name = order.deliveryAreaName || 'No area';
+      const area = deliveryAreas.get(name) ?? { orders: 0, amount: 0 };
+      area.orders += 1;
+      area.amount += order.deliveryFee;
+      deliveryAreas.set(name, area);
+    }
 
     const netOrderSales = orderSales - order.discountAmount;
     for (const [key, charged] of [
@@ -364,6 +376,13 @@ export function buildSalesReport({
       itemsPerOrder: avg(itemsSold, orderCount),
     },
     taxes,
+    delivery: {
+      total: round2([...deliveryAreas.values()].reduce((sum, a) => sum + a.amount, 0)),
+      orders: [...deliveryAreas.values()].reduce((sum, a) => sum + a.orders, 0),
+      areas: [...deliveryAreas.entries()]
+        .map(([name, a]) => ({ name, orders: a.orders, amount: round2(a.amount) }))
+        .sort((a, b) => b.amount - a.amount),
+    },
     departments: departmentRows,
     totals: {
       quantity: round2(itemsSold),
