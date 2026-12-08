@@ -121,16 +121,16 @@ function buildSlides(d: PublicWrapped, { onShare }: SlideActions): Slide[] {
       colors: ['#d97706', '#b91c1c'],
       share: { kicker: `My top ${d.topItems.length}`, list: d.topItems.map((i) => ({ name: i.name, detail: `${i.quantity} ${plural(i.quantity, 'order')}` })) },
       content: (
-        <div className="flex h-full flex-col justify-center px-8 pb-16 text-white">
+        <div className="flex h-full flex-col justify-center px-8 pb-28 pt-16 text-white">
           <p className="wr-rise text-sm font-semibold uppercase tracking-[0.2em] text-white/80" style={delay(100)}>
             Your top {d.topItems.length}
           </p>
-          <ol className="mt-6 space-y-5">
+          <ol className="mt-4 space-y-2">
             {d.topItems.map((item, i) => (
               <li key={item.name} className="wr-rise flex items-baseline gap-4" style={delay(350 + i * 350)}>
-                <span className="text-5xl font-black text-white/60">{i + 1}</span>
+                <span className="text-4xl font-black text-white/60">{i + 1}</span>
                 <span>
-                  <span className="block break-words text-3xl font-black leading-tight">{item.name}</span>
+                  <span className="line-clamp-2 break-words text-2xl font-black leading-tight">{item.name}</span>
                   <span className="text-base font-medium text-white/85">
                     {item.quantity} {plural(item.quantity, 'order')}
                   </span>
@@ -177,7 +177,7 @@ function buildSlides(d: PublicWrapped, { onShare }: SlideActions): Slide[] {
     key: 'outro',
     colors: ['#4c1d95', '#be185d'],
     content: ({ replay }) => (
-      <div className="flex h-full flex-col justify-center px-8 pb-16 text-white">
+      <div className="flex h-full flex-col justify-center px-8 pb-28 pt-16 text-white">
         <p className="wr-rise text-sm font-semibold uppercase tracking-[0.2em] text-white/80" style={delay(100)}>
           {d.firstName ? `Thank you, ${d.firstName}` : 'Thank you'}
         </p>

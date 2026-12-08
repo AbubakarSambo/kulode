@@ -31,7 +31,7 @@ export function CountUp({ value }: { value: number }) {
 
 export function Card({ kicker, children, sub }: { kicker: string; children: ReactNode; sub?: ReactNode }) {
   return (
-    <div className="flex h-full flex-col justify-center px-8 pb-16 text-white">
+    <div className="flex h-full flex-col justify-center px-8 pb-32 text-white">
       <p className="wr-rise text-sm font-semibold uppercase tracking-[0.2em] text-white/80" style={delay(100)}>
         {kicker}
       </p>
@@ -218,25 +218,12 @@ export function StoryPlayer({ slides, title, restaurant, year, onClose, onCard, 
         <div className="absolute inset-x-0 top-7 z-10 flex items-center gap-2 px-4 text-white/90">
           {restaurant.logo && <img src={restaurant.logo} alt="" className="h-7 w-7 rounded-full object-cover" />}
           <span className="truncate text-sm font-semibold">{restaurant.name}</span>
-          {slide.share && (
-            <button
-              type="button"
-              onClick={onShareCard}
-              disabled={sharing}
-              aria-label="Share this card as a picture"
-              className="ml-auto flex h-9 w-9 items-center justify-center rounded-full bg-black/25 text-white active:scale-90 disabled:opacity-60"
-            >
-              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 002 2h10a2 2 0 002-2v-5" />
-              </svg>
-            </button>
-          )}
           {onClose && (
             <button
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className={`flex h-9 w-9 items-center justify-center rounded-full bg-black/25 text-white active:scale-90 ${slide.share ? '' : 'ml-auto'}`}
+              className="ml-auto flex h-9 w-9 items-center justify-center rounded-full bg-black/25 text-white active:scale-90"
             >
               <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                 <path d="M6 6l12 12M18 6L6 18" />
@@ -249,17 +236,34 @@ export function StoryPlayer({ slides, title, restaurant, year, onClose, onCard, 
           {typeof slide.content === 'function' ? slide.content({ replay }) : slide.content}
         </div>
 
-        {/* On every card. No referrer: a diner's page address is their private key, so it is never passed on. */}
-        <a
-          href="https://tarione.com"
-          target="_blank"
-          rel="noopener noreferrer"
-          referrerPolicy="no-referrer"
-          onClick={() => onBrandClick?.()}
-          className="absolute inset-x-0 bottom-4 z-10 mx-auto w-fit px-3 py-2 text-xs font-medium text-white/70 underline-offset-4 hover:text-white hover:underline"
-        >
-          Powered by TariOne
-        </a>
+        {/* The layer itself ignores taps, so tapping beside the buttons still moves the story. */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex flex-col items-center gap-1">
+          {slide.share && (
+            <button
+              type="button"
+              onClick={onShareCard}
+              disabled={sharing}
+              aria-label="Share this card as a picture"
+              className="pointer-events-auto flex items-center gap-2 rounded-full bg-white px-8 py-3 text-base font-bold text-neutral-900 shadow-lg active:scale-95 disabled:opacity-60"
+            >
+              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 002 2h10a2 2 0 002-2v-5" />
+              </svg>
+              Share
+            </button>
+          )}
+          {/* On every card. No referrer: a diner's page address is their private key, so it is never passed on. */}
+          <a
+            href="https://tarione.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            referrerPolicy="no-referrer"
+            onClick={() => onBrandClick?.()}
+            className="pointer-events-auto px-3 py-2 text-2xl font-bold text-white underline-offset-4 hover:underline"
+          >
+            Powered by TariOne
+          </a>
+        </div>
       </div>
     </div>
   )
