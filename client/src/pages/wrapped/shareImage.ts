@@ -144,10 +144,10 @@ export function drawShareCard(ctx: Ctx, card: ShareCard, colors: Colors, restaur
   ctx.textAlign = 'center'
   ctx.fillStyle = 'rgba(255,255,255,0.75)'
   ctx.font = `500 34px ${FONT}`
-  ctx.fillText(`${year} in review`, W / 2, H - 190)
+  ctx.fillText(`${year} in review`, W / 2, H - 210)
   ctx.fillStyle = 'rgba(255,255,255,0.95)'
-  ctx.font = `700 40px ${FONT}`
-  ctx.fillText('Powered by TariOne', W / 2, H - 120)
+  ctx.font = `800 72px ${FONT}`
+  ctx.fillText('Powered by TariOne', W / 2, H - 110)
 }
 
 /** The card as a PNG file, ready for the phone's share sheet or a download. */

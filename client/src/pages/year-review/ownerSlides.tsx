@@ -142,16 +142,16 @@ export function buildOwnerSlides(r: OwnerReview, { restaurant, includeSales }: O
       colors: ['#d97706', '#b91c1c'],
       share: { kicker: `Our top ${r.topItems.length}`, list: r.topItems.map((i) => ({ name: i.name, detail: `${num(i.quantity)} ${plural(i.quantity, 'order')}` })) },
       content: (
-        <div className="flex h-full flex-col justify-center px-8 pb-16 text-white">
+        <div className="flex h-full flex-col justify-center px-8 pb-28 pt-16 text-white">
           <p className="wr-rise text-sm font-semibold uppercase tracking-[0.2em] text-white/80" style={delay(100)}>
             Your top {r.topItems.length}
           </p>
-          <ol className="mt-6 space-y-4">
+          <ol className="mt-4 space-y-2">
             {r.topItems.map((item, i) => (
               <li key={item.name} className="wr-rise flex items-baseline gap-4" style={delay(350 + i * 300)}>
                 <span className="text-4xl font-black text-white/60">{i + 1}</span>
                 <span>
-                  <span className="block break-words text-2xl font-black leading-tight">{item.name}</span>
+                  <span className="line-clamp-2 break-words text-2xl font-black leading-tight">{item.name}</span>
                   <span className="text-base font-medium text-white/85">
                     {num(item.quantity)} {plural(item.quantity, 'order')}
                   </span>
@@ -205,16 +205,16 @@ export function buildOwnerSlides(r: OwnerReview, { restaurant, includeSales }: O
       key: 'topguests',
       colors: ['#4338ca', '#7e22ce'],
       content: (
-        <div className="flex h-full flex-col justify-center px-8 pb-16 text-white">
+        <div className="flex h-full flex-col justify-center px-8 pb-28 pt-16 text-white">
           <p className="wr-rise text-sm font-semibold uppercase tracking-[0.2em] text-white/80" style={delay(100)}>
             Your most loyal guests
           </p>
-          <ol className="mt-6 space-y-5">
+          <ol className="mt-4 space-y-2">
             {r.customers.topRegulars.map((g, i) => (
               <li key={g.name} className="wr-rise flex items-baseline gap-4" style={delay(350 + i * 350)}>
-                <span className="text-5xl font-black text-white/60">{i + 1}</span>
+                <span className="text-4xl font-black text-white/60">{i + 1}</span>
                 <span>
-                  <span className="block break-words text-3xl font-black leading-tight">{g.name}</span>
+                  <span className="line-clamp-2 break-words text-2xl font-black leading-tight">{g.name}</span>
                   <span className="text-base font-medium text-white/85">
                     {g.visits} {plural(g.visits, 'visit')}
                   </span>
@@ -232,19 +232,19 @@ export function buildOwnerSlides(r: OwnerReview, { restaurant, includeSales }: O
       key: 'team',
       colors: ['#0e7490', '#1d4ed8'],
       content: (
-        <div className="flex h-full flex-col justify-center px-8 pb-16 text-white">
+        <div className="flex h-full flex-col justify-center px-8 pb-28 pt-16 text-white">
           <p className="wr-rise text-sm font-semibold uppercase tracking-[0.2em] text-white/80" style={delay(100)}>
             Your team
           </p>
           <p className="wr-rise mt-2 text-lg text-white/85" style={delay(250)}>
             Most orders taken
           </p>
-          <ol className="mt-6 space-y-5">
+          <ol className="mt-4 space-y-2">
             {r.team.map((t, i) => (
               <li key={t.name + i} className="wr-rise flex items-baseline gap-4" style={delay(450 + i * 350)}>
-                <span className="text-5xl font-black text-white/60">{i + 1}</span>
+                <span className="text-4xl font-black text-white/60">{i + 1}</span>
                 <span>
-                  <span className="block break-words text-3xl font-black leading-tight">{t.name}</span>
+                  <span className="line-clamp-2 break-words text-2xl font-black leading-tight">{t.name}</span>
                   <span className="text-base font-medium text-white/85">
                     {num(t.orders)} {plural(t.orders, 'order')}
                   </span>
@@ -261,7 +261,7 @@ export function buildOwnerSlides(r: OwnerReview, { restaurant, includeSales }: O
     key: 'outro',
     colors: ['#4c1d95', '#be185d'],
     content: ({ replay }) => (
-      <div className="flex h-full flex-col justify-center px-8 pb-16 text-white">
+      <div className="flex h-full flex-col justify-center px-8 pb-28 pt-16 text-white">
         <p className="wr-rise text-sm font-semibold uppercase tracking-[0.2em] text-white/80" style={delay(100)}>
           Thank you
         </p>
