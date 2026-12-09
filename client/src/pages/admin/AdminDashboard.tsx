@@ -1800,6 +1800,18 @@ function MembershipRolesRow({
     },
   })
 
+  const removeMutation = useMutation({
+    mutationFn: () => platformApi.removeOrganizationAccess(userId, membership.organizationId),
+    onSuccess: () => {
+      toast.success(`Removed from ${membership.organization.name}`)
+      onSaved()
+    },
+    onError: (err: unknown) => {
+      const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
+      toast.error('Failed to remove', { description: message || 'Please try again' })
+    },
+  })
+
   const toggle = (role: UserRole) =>
     setSelected((prev) => (prev.includes(role) ? prev.filter((r) => r !== role) : [...prev, role]))
 
@@ -1828,6 +1840,20 @@ function MembershipRolesRow({
               }}
             >
               Edit roles
+            </Button>
+          )}
+          {!editing && !membership.isDefault && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="text-red-600"
+              isLoading={removeMutation.isPending}
+              onClick={() => {
+                if (window.confirm(`Remove this user from ${membership.organization.name}? They lose access straight away.`)) removeMutation.mutate()
+              }}
+            >
+              Remove
             </Button>
           )}
         </div>

@@ -188,5 +188,13 @@ export class PlatformController {
   ) {
     return this.platformService.updateMembershipRoles(userId, organizationId, dto.roles);
   }
-}
 
+  @Delete('users/:userId/organizations/:organizationId')
+  @ApiOperation({ summary: "Remove a user's access to an organization that isn't their primary one" })
+  @ApiResponse({ status: 200, description: 'Membership removed' })
+  @ApiResponse({ status: 400, description: "That is the user's primary organization" })
+  @ApiResponse({ status: 404, description: 'User, organization, or membership not found' })
+  async removeOrganizationAccess(@Param('userId') userId: string, @Param('organizationId') organizationId: string) {
+    return this.platformService.removeOrganizationAccess(userId, organizationId);
+  }
+}
