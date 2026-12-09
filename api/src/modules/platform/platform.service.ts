@@ -1498,6 +1498,33 @@ export class PlatformService {
   }
 
   /**
+   * Takes a user out of an organization they were granted access to (the opposite of
+   * grantOrganizationAccess). Their primary org is not a membership: it is where the account
+   * lives, so it can't be removed here. The token check looks the membership up on every request,
+   * so the access ends straight away.
+   */
+  async removeOrganizationAccess(userId: string, organizationId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+    const organization = await this.prisma.organization.findUnique({ where: { id: organizationId } });
+    if (!organization) {
+      throw new NotFoundException('Organization not found');
+    }
+    if (organizationId === user.organizationId) {
+      throw new BadRequestException(
+        `${organization.name} is ${user.firstName}'s primary organization. Deactivate the account instead, or move it first.`,
+      );
+    }
+    const result = await this.prisma.userOrganization.deleteMany({ where: { userId, organizationId } });
+    if (result.count === 0) {
+      throw new NotFoundException(`${user.firstName} isn't a member of ${organization.name}`);
+    }
+    return { organizationId, organizationName: organization.name };
+  }
+
+  /**
    * Grants a user access to another organization by creating/updating their UserOrganization
    * membership row. This is the only way to add a user to an org they're not already in —
    * there is no self-service "join org" flow, by design (orgs are tenant boundaries).

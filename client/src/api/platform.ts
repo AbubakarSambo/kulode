@@ -213,6 +213,11 @@ export const platformApi = {
     return response.data.data
   },
 
+  /** Takes a user out of an org that isn't their primary one. */
+  removeOrganizationAccess: async (userId: string, organizationId: string): Promise<void> => {
+    await apiClient.delete(`/platform/users/${userId}/organizations/${organizationId}`)
+  },
+
   grantOrganizationAccess: async (
     userId: string,
     organizationId: string,
