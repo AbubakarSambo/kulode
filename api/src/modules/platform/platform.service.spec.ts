@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { PlatformService } from './platform.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -15,6 +15,7 @@ function createMockPrisma() {
     userOrganization: {
       upsert: jest.fn(),
       updateMany: jest.fn((args) => args),
+      deleteMany: jest.fn(),
     },
     $transaction: jest.fn(),
   };
@@ -120,6 +121,32 @@ describe('PlatformService — multi-org admin', () => {
           update: { roles: ['MANAGER'] },
         }),
       );
+    });
+  });
+
+  describe('removeOrganizationAccess', () => {
+    beforeEach(() => {
+      prisma.organization.findUnique.mockResolvedValue({ id: 'org-1', name: 'Acme' });
+    });
+
+    it('deletes the membership for another org', async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: 'user-1', firstName: 'Ada', organizationId: 'org-home' });
+      prisma.userOrganization.deleteMany.mockResolvedValue({ count: 1 });
+      const result = await service.removeOrganizationAccess('user-1', 'org-1');
+      expect(prisma.userOrganization.deleteMany).toHaveBeenCalledWith({ where: { userId: 'user-1', organizationId: 'org-1' } });
+      expect(result).toEqual({ organizationId: 'org-1', organizationName: 'Acme' });
+    });
+
+    it('refuses to remove the primary org', async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: 'user-1', firstName: 'Ada', organizationId: 'org-1' });
+      await expect(service.removeOrganizationAccess('user-1', 'org-1')).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.userOrganization.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it('404s when they are not a member', async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: 'user-1', firstName: 'Ada', organizationId: 'org-home' });
+      prisma.userOrganization.deleteMany.mockResolvedValue({ count: 0 });
+      await expect(service.removeOrganizationAccess('user-1', 'org-1')).rejects.toBeInstanceOf(NotFoundException);
     });
   });
 
