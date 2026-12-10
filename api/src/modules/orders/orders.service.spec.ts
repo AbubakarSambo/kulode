@@ -450,6 +450,50 @@ describe('OrdersService — status transitions across the waiter/cashier split',
     });
   });
 
+  describe('undoOrder', () => {
+    const WAITER = { id: 'user-waiter-1', roles: ['WAITER'] };
+    const mine = (over: Record<string, unknown> = {}) =>
+      prisma.order.findFirst.mockResolvedValue(
+        orderWith({
+          status: 'OPEN',
+          amountPaid: 0,
+          createdById: WAITER.id,
+          createdAt: new Date(),
+          onlineOrder: null,
+          items: [{ id: 'i1', status: 'PENDING', addedById: WAITER.id }],
+          ...over,
+        }),
+      );
+
+    beforeEach(() => {
+      prisma.organization.findUnique.mockResolvedValue({ itemUndoWindowSeconds: 20 });
+      prisma.__tx.order.updateMany.mockResolvedValue({ count: 1 });
+      prisma.__tx.order.findUniqueOrThrow.mockResolvedValue(orderWith({ status: 'CANCELLED', items: [] }));
+    });
+
+    it('cancels the waiter\'s own fresh order without a PIN and flags it as undone', async () => {
+      mine();
+      await service.undoOrder(ORG_ID, ORDER_ID, WAITER);
+      expect(prisma.__tx.order.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ cancelUndone: true, cancelApprovedById: null }) }),
+      );
+    });
+
+    it.each([
+      ['the window has passed', { createdAt: new Date(Date.now() - 25_000) }],
+      ['someone else made it', { createdById: 'other' }],
+      ['a line is not theirs', { items: [{ id: 'i1', status: 'PENDING', addedById: 'other' }] }],
+      ['the kitchen has started', { items: [{ id: 'i1', status: 'ON_IT', addedById: 'user-waiter-1' }] }],
+      ['money is already paid', { amountPaid: 500 }],
+    ])('refuses when %s', async (_label, over) => {
+      mine(over);
+      await expect(service.undoOrder(ORG_ID, ORDER_ID, WAITER)).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'UNDO_NOT_AVAILABLE' }),
+      });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+  });
+
   describe('addItems', () => {
     const dto = {
       items: [{ menuItemId: 'menu-1', quantity: 1 }],

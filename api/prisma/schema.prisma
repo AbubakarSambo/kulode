@@ -337,7 +337,7 @@ model Organization {
   creditSaleApproval      Boolean   @default(false) @map("credit_sale_approval")
   // How long (seconds) after adding an item the same waiter can take it back off without a
   // supervisor PIN — a wrong-tap correction window. 0 turns it off. Enforced in OrdersService.
-  itemUndoWindowSeconds   Int       @default(60) @map("item_undo_window_seconds")
+  itemUndoWindowSeconds   Int       @default(20) @map("item_undo_window_seconds")
   // Staff leaderboard settings (metrics offered, roles competing, top N, minimum orders, whether
   // everyone sees everyone's amounts). Null = defaults; see leaderboard.settings.ts.
   leaderboardSettings     Json?     @map("leaderboard_settings")
@@ -2049,6 +2049,9 @@ model Order {
   // Why it was voided — required at the till like a discount reason, since a void with no record
   // of why is the same fraud vector. Null on orders voided before this was captured.
   cancelReason         String? @map("cancel_reason")
+  // Cancelled by its own waiter inside the org's undo window: a correction, not a void, so the
+  // voids report leaves it out.
+  cancelUndone         Boolean @default(false) @map("cancel_undone")
 
   closedAt        DateTime? @map("closed_at")
   // Set only when a waiter adds/edits/removes an item on an order already sent to the kitchen —
