@@ -99,7 +99,7 @@ export class OrdersController {
     @Body() dto: AddOrderItemsDto,
   ) {
     await this.ordersService.assertWaiterOwnsOrder(user, id);
-    return this.ordersService.addItems(user.organizationId, id, dto);
+    return this.ordersService.addItems(user.organizationId, id, dto, user.id);
   }
 
   @Patch(':id/items/:itemId/status')
@@ -260,6 +260,13 @@ export class OrdersController {
   ) {
     await this.ordersService.assertWaiterOwnsOrder(user, id);
     return this.ordersService.markAwaitingPayment(user.organizationId, id);
+  }
+
+  @Post(':id/undo')
+  @Can('ORDER_SELL')
+  async undo(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: CurrentUserData) {
+    await this.ordersService.assertWaiterOwnsOrder(user, id);
+    return this.ordersService.undoOrder(user.organizationId, id, user);
   }
 
   @Post(':id/cancel')

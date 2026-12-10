@@ -438,7 +438,7 @@ export class OrdersService {
       // createMany batches them into a single round trip. Independent of the table update below,
       // so both run together.
       await Promise.all([
-        tx.orderItem.createMany({ data: pricedItems.map((i) => ({ ...i, orderId: order.id })) }),
+        tx.orderItem.createMany({ data: pricedItems.map((i) => ({ ...i, orderId: order.id, addedById: userId })) }),
         dto.tableId
           ? tx.restaurantTable.update({ where: { id: dto.tableId }, data: { status: 'OCCUPIED' } })
           : Promise.resolve(null),
@@ -468,7 +468,7 @@ export class OrdersService {
     return created;
   }
 
-  async addItems(organizationId: string, id: string, dto: AddOrderItemsDto) {
+  async addItems(organizationId: string, id: string, dto: AddOrderItemsDto, userId?: string) {
     const order = await this.prisma.order.findFirst({ where: { id, organizationId } });
     if (!order) throw new NotFoundException('Order not found');
     // CLOSED_UNPAID (marked "awaiting payment") is still addable — e.g. a guest orders dessert
@@ -496,7 +496,7 @@ export class OrdersService {
       // pick out just the newly added items below for print dispatch, without reprinting the
       // rest of the order's existing items.
       const createdItems = await Promise.all(
-        pricedItems.map((i) => tx.orderItem.create({ data: { ...i, orderId: id } })),
+        pricedItems.map((i) => tx.orderItem.create({ data: { ...i, orderId: id, addedById: userId } })),
       );
       newItemIds = createdItems.map((i) => i.id);
 
@@ -751,6 +751,20 @@ export class OrdersService {
     return updated;
   }
 
+  private async itemUndoWindowSeconds(organizationId: string): Promise<number> {
+    const org = await this.prisma.organization.findUnique({
+      where: { id: organizationId },
+      select: { itemUndoWindowSeconds: true },
+    });
+    return org?.itemUndoWindowSeconds ?? 0;
+  }
+
+  /** True when `actorId` added this line themselves and it is still inside the org's undo window. */
+  private withinUndoWindow(item: { addedById: string | null; createdAt: Date }, actorId: string, windowSeconds: number): boolean {
+    if (windowSeconds <= 0 || !item.addedById || item.addedById !== actorId) return false;
+    return Date.now() - item.createdAt.getTime() <= windowSeconds * 1000;
+  }
+
   /**
    * Edits a line's quantity (or removes it entirely at quantity 0). Restricted to PENDING items —
    * once the kitchen's actually started on it, changing the order is a cancel/re-add conversation,
@@ -790,11 +804,22 @@ export class OrdersService {
     // The item is already on a kitchen docket, so taking any of it back off is a partial void —
     // emptying an order line by line must need the same approval as voiding it outright.
     // Increases and note edits don't.
+    let usedUndo = false;
     if (dto.quantity < toNumber(item.quantity)) {
-      const approvedById = await this.resolveApprover(organizationId, actor, dto.approverPin);
-      this.logger.log(
-        `Item reduction on order ${orderId}: ${item.itemName} ${toNumber(item.quantity)} → ${dto.quantity} by ${actor.id}, approved by ${approvedById}, reason: ${JSON.stringify(dto.reason?.trim() ?? '')}`,
-      );
+      const undoWindowSeconds = await this.itemUndoWindowSeconds(organizationId);
+      if (this.withinUndoWindow(item, actor.id, undoWindowSeconds)) {
+        usedUndo = true;
+        // A wrong-tap correction by whoever punched it in: no PIN. The cancellation docket below
+        // still goes to the station, and the log line keeps it distinguishable from an approved void.
+        this.logger.log(
+          `Item undo on order ${orderId}: ${item.itemName} ${toNumber(item.quantity)} → ${dto.quantity} by ${actor.id} within ${undoWindowSeconds}s window`,
+        );
+      } else {
+        const approvedById = await this.resolveApprover(organizationId, actor, dto.approverPin);
+        this.logger.log(
+          `Item reduction on order ${orderId}: ${item.itemName} ${toNumber(item.quantity)} → ${dto.quantity} by ${actor.id}, approved by ${approvedById}, reason: ${JSON.stringify(dto.reason?.trim() ?? '')}`,
+        );
+      }
     }
 
     // 0 removes the line entirely — its amount just doesn't get added back in below.
@@ -821,7 +846,7 @@ export class OrdersService {
       if (dto.quantity === 0 && remainingCount === 0) {
         await tx.order.update({
           where: { id: orderId },
-          data: { status: 'CANCELLED', notes: order.notes ? `${order.notes} — last item removed` : 'Last item removed' },
+          data: { status: 'CANCELLED', ...(usedUndo && { cancelUndone: true }), notes: order.notes ? `${order.notes} — last item removed` : 'Last item removed' },
         });
       } else {
         // Recomputed fresh (see recomputeOrderTotals) rather than from the pre-transaction item
@@ -1573,7 +1598,49 @@ export class OrdersService {
       throw new BadRequestException(`Cannot cancel a ${order.status.toLowerCase()} order`);
     }
     const approvedById = await this.resolveApprover(organizationId, actor, approverPin);
+    return this.cancelOrderRecord(organizationId, id, order, actor, approvedById, reason, false);
+  }
 
+  /**
+   * The waiter who punched an order in takes it back, with no PIN, inside the org's undo window —
+   * only while nothing has been paid, the kitchen hasn't started on any line, and every line is
+   * theirs. Anything else needs a supervisor to void it. Not counted as a void in reports.
+   */
+  async undoOrder(organizationId: string, id: string, actor: { id: string; roles: string[] }) {
+    const order = await this.prisma.order.findFirst({
+      where: { id, organizationId },
+      include: { items: true, onlineOrder: { select: { id: true } } },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+    const windowSeconds = await this.itemUndoWindowSeconds(organizationId);
+    const eligible =
+      OPEN_STATUSES.includes(order.status) &&
+      !order.onlineOrder &&
+      toNumber(order.amountPaid) === 0 &&
+      order.createdById === actor.id &&
+      order.items.length > 0 &&
+      order.items.every((i) => i.status === 'PENDING' && i.addedById === actor.id) &&
+      this.withinUndoWindow({ addedById: actor.id, createdAt: order.createdAt }, actor.id, windowSeconds);
+    if (!eligible) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        code: 'UNDO_NOT_AVAILABLE',
+        message: 'This order can no longer be undone here. Ask a supervisor to void it.',
+      });
+    }
+    this.logger.log(`Order undo ${id} by ${actor.id} within ${windowSeconds}s window`);
+    return this.cancelOrderRecord(organizationId, id, order, actor, null, 'Undone within the undo window', true);
+  }
+
+  private async cancelOrderRecord(
+    organizationId: string,
+    id: string,
+    order: { tableId: string | null; onlineOrder?: { id: string } | null },
+    actor: { id: string },
+    approvedById: string | null,
+    reason: string | undefined,
+    undone: boolean,
+  ) {
     const cancelled = await this.prisma.$transaction(async (tx) => {
       // Conditional update guards against a concurrent close/cancel racing past the check above —
       // only an order still in a voidable status actually transitions.
@@ -1584,6 +1651,7 @@ export class OrdersService {
           cancelledById: actor.id,
           cancelApprovedById: approvedById,
           cancelReason: reason?.trim() || null,
+          ...(undone && { cancelUndone: true }),
         },
       });
       if (result.count === 0) {

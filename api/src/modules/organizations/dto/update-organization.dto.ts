@@ -7,6 +7,7 @@ import {
   MaxLength,
   IsNumber,
   IsBoolean,
+  IsInt,
   IsEnum,
   Matches,
   Validate,
@@ -113,6 +114,13 @@ export class UpdateOrganizationDto {
   @IsOptional()
   @IsBoolean()
   creditSaleApproval?: boolean;
+
+  @ApiPropertyOptional({ example: 60, description: 'Seconds after adding an item that the same waiter can remove it without a PIN (0 = off)' })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(600)
+  itemUndoWindowSeconds?: number;
 
   @ApiPropertyOptional({
     example: '06:00',

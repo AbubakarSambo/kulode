@@ -403,10 +403,94 @@ describe('OrdersService — status transitions across the waiter/cashier split',
       expect(prisma.__tx.orderItem.update).toHaveBeenCalledTimes(2);
     });
 
+    describe('undo window', () => {
+      const fresh = (over: Record<string, unknown> = {}) =>
+        prisma.order.findFirst.mockResolvedValue(
+          orderWith({
+            status: 'OPEN',
+            amountPaid: 0,
+            discountAmount: 0,
+            items: [{ ...item, addedById: WAITER.id, createdAt: new Date(), ...over }],
+          }),
+        );
+
+      it('lets the waiter who added an item take it off inside the window, without a PIN', async () => {
+        prisma.organization.findUnique.mockResolvedValue({ itemUndoWindowSeconds: 60 });
+        fresh();
+        await service.updateItem(ORG_ID, ORDER_ID, 'item-1', { quantity: 0 }, WAITER);
+        expect(prisma.__tx.orderItem.delete).toHaveBeenCalled();
+      });
+
+      it('still needs a PIN once the window has passed', async () => {
+        prisma.organization.findUnique.mockResolvedValue({ itemUndoWindowSeconds: 60 });
+        fresh({ createdAt: new Date(Date.now() - 61_000) });
+        await expect(service.updateItem(ORG_ID, ORDER_ID, 'item-1', { quantity: 0 }, WAITER)).rejects.toMatchObject({
+          response: expect.objectContaining({ code: 'APPROVAL_REQUIRED' }),
+        });
+      });
+
+      it('still needs a PIN for a colleague, or when the window is 0', async () => {
+        prisma.organization.findUnique.mockResolvedValue({ itemUndoWindowSeconds: 60 });
+        fresh({ addedById: 'someone-else' });
+        await expect(service.updateItem(ORG_ID, ORDER_ID, 'item-1', { quantity: 0 }, WAITER)).rejects.toMatchObject({
+          response: expect.objectContaining({ code: 'APPROVAL_REQUIRED' }),
+        });
+        prisma.organization.findUnique.mockResolvedValue({ itemUndoWindowSeconds: 0 });
+        fresh();
+        await expect(service.updateItem(ORG_ID, ORDER_ID, 'item-1', { quantity: 0 }, WAITER)).rejects.toMatchObject({
+          response: expect.objectContaining({ code: 'APPROVAL_REQUIRED' }),
+        });
+      });
+    });
+
     it('lets a supervisor reduce an item on their own authority', async () => {
       await service.updateItem(ORG_ID, ORDER_ID, 'item-1', { quantity: 1 }, SUPERVISOR);
       expect(prisma.user.findMany).not.toHaveBeenCalled();
       expect(prisma.__tx.orderItem.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ quantity: 1 }) }));
+    });
+  });
+
+  describe('undoOrder', () => {
+    const WAITER = { id: 'user-waiter-1', roles: ['WAITER'] };
+    const mine = (over: Record<string, unknown> = {}) =>
+      prisma.order.findFirst.mockResolvedValue(
+        orderWith({
+          status: 'OPEN',
+          amountPaid: 0,
+          createdById: WAITER.id,
+          createdAt: new Date(),
+          onlineOrder: null,
+          items: [{ id: 'i1', status: 'PENDING', addedById: WAITER.id }],
+          ...over,
+        }),
+      );
+
+    beforeEach(() => {
+      prisma.organization.findUnique.mockResolvedValue({ itemUndoWindowSeconds: 20 });
+      prisma.__tx.order.updateMany.mockResolvedValue({ count: 1 });
+      prisma.__tx.order.findUniqueOrThrow.mockResolvedValue(orderWith({ status: 'CANCELLED', items: [] }));
+    });
+
+    it('cancels the waiter\'s own fresh order without a PIN and flags it as undone', async () => {
+      mine();
+      await service.undoOrder(ORG_ID, ORDER_ID, WAITER);
+      expect(prisma.__tx.order.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ cancelUndone: true, cancelApprovedById: null }) }),
+      );
+    });
+
+    it.each([
+      ['the window has passed', { createdAt: new Date(Date.now() - 25_000) }],
+      ['someone else made it', { createdById: 'other' }],
+      ['a line is not theirs', { items: [{ id: 'i1', status: 'PENDING', addedById: 'other' }] }],
+      ['the kitchen has started', { items: [{ id: 'i1', status: 'ON_IT', addedById: 'user-waiter-1' }] }],
+      ['money is already paid', { amountPaid: 500 }],
+    ])('refuses when %s', async (_label, over) => {
+      mine(over);
+      await expect(service.undoOrder(ORG_ID, ORDER_ID, WAITER)).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'UNDO_NOT_AVAILABLE' }),
+      });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
     });
   });
 

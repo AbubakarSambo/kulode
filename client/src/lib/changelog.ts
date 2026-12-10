@@ -13,8 +13,8 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
-  '1.7.0': {
-    version: '1.7.0',
+  '1.9.0': {
+    version: '1.9.0',
     date: '2026-12-10',
     title: 'Charge a Guest an Exact Final Total',
     type: 'minor',
@@ -27,6 +27,42 @@ export const changelogData: Record<string, ChangelogEntry> = {
       {
         title: 'Clearer Discount Amount Label',
         description: 'The Fixed Amount box now says it is taken off the subtotal before tax, so it is no longer mistaken for the final bill.',
+        tag: 'UI Polish',
+      },
+    ],
+  },
+  '1.8.0': {
+    version: '1.8.0',
+    date: '2026-12-12',
+    title: 'Undo a Whole Order, Right After You Punch It',
+    type: 'minor',
+    features: [
+      {
+        title: 'Undo Order Without a Manager',
+        description: 'Opened an order by mistake? The waiter who punched it in sees an "Undo Order" button for a few seconds, as long as nothing has been paid and the kitchen has not started on it. The kitchen or bar still gets a cancellation slip, and these corrections no longer show up as voids in your reports.',
+        tag: 'New Feature',
+      },
+      {
+        title: 'Shorter Default Undo Time',
+        description: 'The undo window is now 20 seconds by default for new items and whole orders. You can change it in Settings, or set it to 0 to always ask for a PIN.',
+        tag: 'UI Polish',
+      },
+    ],
+  },
+  '1.7.0': {
+    version: '1.7.0',
+    date: '2026-12-12',
+    title: 'Undo a Wrong Tap Without a Manager',
+    type: 'minor',
+    features: [
+      {
+        title: 'Take Back a New Item Within a Minute',
+        description: 'Punched in the wrong item? The waiter who added it can now remove it right away, with no supervisor PIN. The kitchen or bar still gets a cancellation slip so nothing gets made by mistake. After the window, removing an item needs a PIN as before.',
+        tag: 'New Feature',
+      },
+      {
+        title: 'Set Your Own Undo Time',
+        description: 'Choose how many seconds the undo window lasts in Settings, or set it to 0 to always ask for a PIN.',
         tag: 'UI Polish',
       },
     ],

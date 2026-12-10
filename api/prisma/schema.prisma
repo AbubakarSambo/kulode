@@ -335,6 +335,9 @@ model Organization {
   waitersOwnTablesOnly    Boolean   @default(false) @map("waiters_own_tables_only")
   // A wallet payment that puts the customer into debt needs a supervisor or manager to approve it.
   creditSaleApproval      Boolean   @default(false) @map("credit_sale_approval")
+  // How long (seconds) after adding an item the same waiter can take it back off without a
+  // supervisor PIN — a wrong-tap correction window. 0 turns it off. Enforced in OrdersService.
+  itemUndoWindowSeconds   Int       @default(20) @map("item_undo_window_seconds")
   // Staff leaderboard settings (metrics offered, roles competing, top N, minimum orders, whether
   // everyone sees everyone's amounts). Null = defaults; see leaderboard.settings.ts.
   leaderboardSettings     Json?     @map("leaderboard_settings")
@@ -2046,6 +2049,9 @@ model Order {
   // Why it was voided — required at the till like a discount reason, since a void with no record
   // of why is the same fraud vector. Null on orders voided before this was captured.
   cancelReason         String? @map("cancel_reason")
+  // Cancelled by its own waiter inside the org's undo window: a correction, not a void, so the
+  // voids report leaves it out.
+  cancelUndone         Boolean @default(false) @map("cancel_undone")
 
   closedAt        DateTime? @map("closed_at")
   // Set only when a waiter adds/edits/removes an item on an order already sent to the kitchen —
@@ -2276,6 +2282,9 @@ model OrderItem {
   assignedToId    String?         @map("assigned_to_id")
   // Set when this line is a redeemed loyalty reward (priced at ₦0). Cleared if the reward is given back.
   loyaltyRewardId String?         @unique @map("loyalty_reward_id")
+  // Who punched this line in. Lets the same person undo it inside the org's undo window without
+  // a supervisor PIN. Null for lines added before this existed or by the system.
+  addedById       String?         @map("added_by")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")

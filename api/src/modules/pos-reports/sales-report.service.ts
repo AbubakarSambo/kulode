@@ -104,7 +104,7 @@ export class SalesReportService {
         },
       }),
       this.prisma.order.findMany({
-        where: { organizationId, status: OrderStatus.CANCELLED, createdAt: { gte: period.startDate, lte: period.endDate }, ...staffFilter },
+        where: { organizationId, status: OrderStatus.CANCELLED, cancelUndone: false, createdAt: { gte: period.startDate, lte: period.endDate }, ...staffFilter },
         select: { waiterId: true, createdById: true, items: { select: { amount: true } } },
       }),
       this.prisma.menuCategory.findMany({
