@@ -13,6 +13,24 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.6.0': {
+    version: '1.6.0',
+    date: '2026-12-10',
+    title: 'Split a Bill Without Using a Second Table',
+    type: 'minor',
+    features: [
+      {
+        title: 'Split to New Bill, Right on the Same Table',
+        description: 'Tick the items a guest wants to pay for separately and tap "Split to New Bill". The second bill stays on the same table, so you no longer need to borrow a free table to give a guest their own check.',
+        tag: 'New Feature',
+      },
+      {
+        title: 'Tables With Two Bills Are Easy to Spot',
+        description: 'A table with a split check now shows how many bills it has and the combined amount. Tap it and pick which bill to open. Inside a bill, quick buttons jump to the other bills on the same table.',
+        tag: 'UI Polish',
+      },
+    ],
+  },
   '1.5.1': {
     version: '1.5.1',
     date: '2026-10-28',
