@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.10.0': {
+    version: '1.10.0',
+    date: '2026-12-10',
+    title: 'Put a Split Bill Back Together',
+    type: 'minor',
+    features: [
+      {
+        title: 'Merge a Split Bill Back In One Tap',
+        description: 'If guests change their mind after a split, tap "Merge Bill 2 back in" next to the bills on the table. Everything on that bill moves onto the one you are viewing and the empty bill is closed.',
+        tag: 'New Feature',
+      },
+    ],
+  },
   '1.9.0': {
     version: '1.9.0',
     date: '2026-12-10',

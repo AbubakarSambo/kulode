@@ -442,6 +442,7 @@ function SyncedOrderView({ id }: { id: string }) {
   const [notesModalOpen, setNotesModalOpen] = useState(false)
   const [selectedNotes, setSelectedNotes] = useState('')
   const [mergeModalOpen, setMergeModalOpen] = useState(false)
+  const [mergeBackBill, setMergeBackBill] = useState<{ id: string; label: string; total: number } | null>(null)
   const [emailReceiptOpen, setEmailReceiptOpen] = useState(false)
   const [receiptEmail, setReceiptEmail] = useState('')
   const [sourceModalOpen, setSourceModalOpen] = useState(false)
@@ -713,6 +714,32 @@ function SyncedOrderView({ id }: { id: string }) {
     onError: (err: unknown) => {
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
       toast.error(message || 'Failed to move items')
+    },
+  })
+
+  // Undoes a split: everything on the other bill moves onto this one and the emptied bill is
+  // cancelled by the API. Uses the same move the waiter already has, so no extra permission.
+  const mergeBack = useMutation({
+    mutationFn: async (otherId: string) => {
+      const other = await ordersApi.get(otherId)
+      return ordersApi.moveItems(otherId, {
+        items: other.items.map((item) => ({ itemId: item.id })),
+        destinationOrderId: id,
+      })
+    },
+    onSuccess: () => {
+      posthog.capture('pos_bills_merged_back')
+      toast.success('Bills merged back into one')
+      setMergeBackBill(null)
+      queryClient.invalidateQueries({ queryKey: ['order', id] })
+      queryClient.invalidateQueries({ queryKey: ['orders'] })
+      queryClient.invalidateQueries({ queryKey: ['orders-summary'] })
+      queryClient.invalidateQueries({ queryKey: ['orders-for-table'] })
+      queryClient.invalidateQueries({ queryKey: ['restaurant-tables'] })
+    },
+    onError: (err: unknown) => {
+      const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
+      toast.error(message || 'Could not merge the bills')
     },
   })
 
@@ -1161,6 +1188,22 @@ function SyncedOrderView({ id }: { id: string }) {
                 Bill {index + 1} · {formatCurrency(b.total)}
               </Link>
             ))}
+            {isOpenStatus && can(currentUser, 'ORDER_MERGE_MOVE') && (
+              <div className="flex w-full flex-wrap gap-2">
+                {tableBills.map((b, index) =>
+                  b.id === order.id ? null : (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => setMergeBackBill({ id: b.id, label: `Bill ${index + 1}`, total: Number(b.total) })}
+                      className="min-h-11 cursor-pointer rounded-full px-4 text-sm font-medium text-primary hover:bg-primary/5"
+                    >
+                      Merge Bill {index + 1} back in
+                    </button>
+                  ),
+                )}
+              </div>
+            )}
           </div>
         )}
 
@@ -2342,6 +2385,23 @@ function SyncedOrderView({ id }: { id: string }) {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal isOpen={!!mergeBackBill} onClose={() => setMergeBackBill(null)} title="Merge Bills Back Together">
+        <div className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            Everything on {mergeBackBill?.label} ({mergeBackBill ? formatCurrency(mergeBackBill.total) : ''}) moves onto this bill,
+            and {mergeBackBill?.label} is closed. A bill with a payment, a discount or a delivery fee can't be merged
+            until that is cleared.
+          </p>
+          <Button
+            className="w-full"
+            isLoading={mergeBack.isPending}
+            onClick={() => mergeBackBill && mergeBack.mutate(mergeBackBill.id)}
+          >
+            Merge into this bill
+          </Button>
+        </div>
       </Modal>
 
       <Modal isOpen={mergeModalOpen} onClose={() => setMergeModalOpen(false)} title="Merge Another Order In">
