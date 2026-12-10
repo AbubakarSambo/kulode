@@ -476,6 +476,17 @@ function SyncedOrderView({ id }: { id: string }) {
     refetchInterval: 10_000,
   })
 
+  // Other open bills on the same table (a split check), so the waiter can hop between them.
+  const orderTableId = order?.tableId
+  const { data: tableBillsPage } = useQuery({
+    queryKey: ['orders-for-table', orderTableId],
+    queryFn: () => ordersApi.listSummary({ tableId: orderTableId, statuses: ['OPEN', 'IN_KITCHEN', 'READY', 'CLOSED_UNPAID'] }),
+    enabled: !!orderTableId && !!order && ['OPEN', 'IN_KITCHEN', 'READY', 'CLOSED_UNPAID'].includes(order.status),
+    // The app-wide 5-minute cache would hide a bill that was just split off.
+    staleTime: 0,
+  })
+  const tableBills = (tableBillsPage?.data ?? []).slice().sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+
   const { data: organization } = useQuery({
     queryKey: ['organization'],
     queryFn: () => organizationsApi.getCurrent(),
@@ -670,16 +681,19 @@ function SyncedOrderView({ id }: { id: string }) {
     .filter((t) => (heldToOwnTables ? t.id === order?.tableId : t.status === 'AVAILABLE' || t.id === order?.tableId))
     .map((t) => ({ id: t.id, label: t.name }))
 
+  // A split is "move to a new order": with no table given the API keeps it on this order's own
+  // table, so the second bill sits next to the first instead of tying up a spare table.
   const moveItems = useMutation({
-    mutationFn: () =>
+    mutationFn: (target: { mode: 'new' | 'existing'; tableId?: string; destinationOrderId?: string }) =>
       ordersApi.moveItems(id, {
         items: Array.from(selectedItemIds).map((itemId) => ({ itemId, quantity: moveQuantities[itemId] })),
-        destinationOrderId: moveMode === 'existing' ? moveDestinationOrderId : undefined,
-        tableId: moveMode === 'new' && moveTableId ? moveTableId : undefined,
+        destinationOrderId: target.mode === 'existing' ? target.destinationOrderId : undefined,
+        tableId: target.mode === 'new' && target.tableId ? target.tableId : undefined,
       }),
-    onSuccess: (destination) => {
-      posthog.capture('pos_items_moved', { to: moveMode, line_count: selectedItemIds.size })
-      toast.success('Items moved')
+    onSuccess: (destination, target) => {
+      const sameTable = target.mode === 'new' && (!target.tableId || target.tableId === order?.tableId)
+      posthog.capture('pos_items_moved', { to: target.mode, same_table: sameTable, line_count: selectedItemIds.size })
+      toast.success(sameTable ? 'Bill split — opened the new bill' : 'Items moved')
       setMoveModalOpen(false)
       setSelectedItemIds(new Set())
       setMoveQuantities({})
@@ -687,6 +701,8 @@ function SyncedOrderView({ id }: { id: string }) {
       setMoveDestinationOrderId('')
       queryClient.invalidateQueries({ queryKey: ['order', id] })
       queryClient.invalidateQueries({ queryKey: ['orders'] })
+      queryClient.invalidateQueries({ queryKey: ['orders-summary'] })
+      queryClient.invalidateQueries({ queryKey: ['orders-for-table'] })
       queryClient.invalidateQueries({ queryKey: ['restaurant-tables'] })
       if (destination.id !== id) navigate(`/pos/orders/${destination.id}`)
     },
@@ -1093,6 +1109,25 @@ function SyncedOrderView({ id }: { id: string }) {
           </div>
         )}
 
+        {tableBills.length > 1 && (
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Bills on {order.table?.name ?? 'this table'}</span>
+            {tableBills.map((b, index) => (
+              <Link
+                key={b.id}
+                to={`/pos/orders/${b.id}`}
+                aria-current={b.id === order.id ? 'page' : undefined}
+                className={cn(
+                  'flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-medium',
+                  b.id === order.id ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:bg-muted/70',
+                )}
+              >
+                Bill {index + 1} · {formatCurrency(b.total)}
+              </Link>
+            ))}
+          </div>
+        )}
+
         <div className="mb-4 flex items-center justify-between rounded-xl border border-border p-3">
           <span className="text-sm font-medium text-foreground">
             {order.source}{order.table ? ` · ${order.table.name}` : ''}
@@ -1226,7 +1261,7 @@ function SyncedOrderView({ id }: { id: string }) {
         </div>
 
         {isOpenStatus && selectedItemIds.size > 0 && (
-          <div className="mb-3 flex items-center justify-between rounded-xl border border-border bg-muted/50 px-4 py-2.5">
+          <div className="sticky top-0 z-10 mb-3 flex items-center justify-between rounded-xl border border-border bg-muted px-4 py-2.5 shadow-[0px_12px_32px_rgba(0,55,176,0.08)]">
             <span className="text-sm font-medium text-foreground">{selectedItemIds.size} item{selectedItemIds.size === 1 ? '' : 's'} selected</span>
             <div className="flex gap-2">
               <Button
@@ -1239,8 +1274,11 @@ function SyncedOrderView({ id }: { id: string }) {
               >
                 Cancel
               </Button>
-              <Button size="sm" onClick={() => { setMoveMode('new'); setMoveTableId(order.tableId ?? ''); setMoveDestinationOrderId(''); setMoveModalOpen(true) }}>
-                Move Selected Items
+              <Button variant="outline" size="sm" onClick={() => { setMoveMode('new'); setMoveTableId(order.tableId ?? ''); setMoveDestinationOrderId(''); setMoveModalOpen(true) }}>
+                Move to Another Order
+              </Button>
+              <Button size="sm" isLoading={moveItems.isPending} onClick={() => moveItems.mutate({ mode: 'new' })}>
+                Split to New Bill
               </Button>
             </div>
           </div>
@@ -2252,7 +2290,7 @@ function SyncedOrderView({ id }: { id: string }) {
         </div>
       </Modal>
 
-      <Modal isOpen={moveModalOpen} onClose={() => setMoveModalOpen(false)} title="Move Selected Items">
+      <Modal isOpen={moveModalOpen} onClose={() => setMoveModalOpen(false)} title="Move to Another Order">
         <div className="space-y-4">
           <p className="text-sm text-muted-foreground">
             Moving {selectedItemIds.size} item{selectedItemIds.size === 1 ? '' : 's'} off this order
@@ -2262,7 +2300,8 @@ function SyncedOrderView({ id }: { id: string }) {
             })
               ? ' (a partial quantity splits into the destination — the rest stays here)'
               : ''}
-            . The rest of this order is untouched — if you move everything, this order is cancelled.
+            . The rest of this order is untouched — if you move everything, this order is cancelled. To split this
+            table's check into two bills, use "Split to New Bill" instead — it stays on this table.
           </p>
           <div className="flex flex-wrap gap-2">
             {(
@@ -2323,7 +2362,7 @@ function SyncedOrderView({ id }: { id: string }) {
             className="w-full"
             isLoading={moveItems.isPending}
             disabled={moveMode === 'existing' && !moveDestinationOrderId}
-            onClick={() => moveItems.mutate()}
+            onClick={() => moveItems.mutate({ mode: moveMode, tableId: moveTableId, destinationOrderId: moveDestinationOrderId })}
           >
             Move Items
           </Button>
