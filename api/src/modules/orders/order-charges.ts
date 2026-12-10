@@ -22,3 +22,38 @@ export function computeOrderCharges(
   const serviceChargeAmount = amount(applyServiceCharge, rates.serviceChargeRate);
   return { vatAmount, entertainmentTaxAmount, serviceChargeAmount, taxAmount: vatAmount + entertainmentTaxAmount };
 }
+
+/**
+ * The pre-tax discount that makes an order come to exactly `targetTotal` once VAT, entertainment tax,
+ * service charge and delivery are added back. Discounts come off the subtotal before charges are
+ * computed, so a discount of D lowers the total by about D x (1 + the charge rates), not D. Each
+ * charge is rounded to the kobo separately, so the closed-form answer is nudged a few kobo either
+ * way until the real total matches (or comes as close as it can).
+ */
+export function discountForTargetTotal(
+  subtotal: number,
+  targetTotal: number,
+  deliveryFee: number,
+  rates: ChargeRates,
+  applyVat: boolean,
+  applyEntertainmentTax: boolean,
+  applyServiceCharge: boolean,
+) {
+  const rate = (applies: boolean, r: Prisma.Decimal | number) => (applies ? Number(r) : 0) / 100;
+  const factor = 1 + rate(applyVat, rates.taxRate) + rate(applyEntertainmentTax, rates.entertainmentTaxRate) + rate(applyServiceCharge, rates.serviceChargeRate);
+  const cents = (n: number) => Math.round(n * 100);
+  const totalFor = (discount: number) => {
+    const after = subtotal - discount;
+    const c = computeOrderCharges(after, rates, applyVat, applyEntertainmentTax, applyServiceCharge);
+    return cents(after) + cents(c.taxAmount) + cents(c.serviceChargeAmount) + cents(deliveryFee);
+  };
+  const guess = cents(subtotal - (targetTotal - deliveryFee) / factor);
+  let best = { discountCents: guess, diff: Infinity };
+  for (let k = -5; k <= 5; k++) {
+    const d = guess + k;
+    if (d < 0 || d > cents(subtotal)) continue;
+    const diff = Math.abs(totalFor(d / 100) - cents(targetTotal));
+    if (diff < best.diff) best = { discountCents: d, diff };
+  }
+  return best.discountCents / 100;
+}

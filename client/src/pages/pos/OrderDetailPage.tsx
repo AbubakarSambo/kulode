@@ -18,6 +18,7 @@ import { ApproverPinField, APPROVER_PIN } from '@/components/pos/ApproverPinFiel
 import { getQueuedActionsForLocalOrder, discardFailedAction, LOCAL_ORDER_PREFIX } from '@/lib/offlineOrderQueue'
 import { formatCurrency, formatPaymentMethod, normalizePhoneForWhatsApp, cn } from '@/lib/utils'
 import { printOrderBill } from '@/lib/sendBill'
+import { previewDiscountToTotal } from '@/lib/discountToTotal'
 import { useAuthStore } from '@/stores/auth'
 import { can } from '@/lib/permissions'
 import { useHeldToOwnTables, orderOwnerId } from '@/hooks/useHeldToOwnTables'
@@ -455,7 +456,7 @@ function SyncedOrderView({ id }: { id: string }) {
   const [moveTableId, setMoveTableId] = useState('')
   const [moveDestinationOrderId, setMoveDestinationOrderId] = useState('')
   const [discountModalOpen, setDiscountModalOpen] = useState(false)
-  const [discountType, setDiscountType] = useState<'PERCENTAGE' | 'FIXED'>('PERCENTAGE')
+  const [discountType, setDiscountType] = useState<'PERCENTAGE' | 'FIXED' | 'TARGET_TOTAL'>('PERCENTAGE')
   const [discountValue, setDiscountValue] = useState('')
   const [discountReason, setDiscountReason] = useState('')
   const [discountApproverPin, setDiscountApproverPin] = useState('')
@@ -475,6 +476,9 @@ function SyncedOrderView({ id }: { id: string }) {
     queryFn: () => ordersApi.get(id),
     refetchInterval: 10_000,
   })
+
+  const discountToTotal =
+    order && discountType === 'TARGET_TOTAL' ? previewDiscountToTotal(order, Number(discountValue)) : null
 
   // Other open bills on the same table (a split check), so the waiter can hop between them.
   const orderTableId = order?.tableId
@@ -728,7 +732,7 @@ function SyncedOrderView({ id }: { id: string }) {
   })
 
   const applyDiscount = useMutation({
-    mutationFn: (data: { discountType: 'PERCENTAGE' | 'FIXED'; value: number; reason: string; approverPin?: string }) =>
+    mutationFn: (data: { discountType: 'PERCENTAGE' | 'FIXED' | 'TARGET_TOTAL'; value: number; reason: string; approverPin?: string }) =>
       ordersApi.applyDiscount(id, data),
     onSuccess: (_result, variables) => {
       posthog.capture('pos_discount_applied', {
@@ -2092,6 +2096,7 @@ function SyncedOrderView({ id }: { id: string }) {
                 [
                   { value: 'PERCENTAGE', label: 'Percentage' },
                   { value: 'FIXED', label: 'Fixed Amount' },
+                  { value: 'TARGET_TOTAL', label: 'Final Total' },
                 ] as const
               ).map((t) => (
                 <button
@@ -2109,15 +2114,50 @@ function SyncedOrderView({ id }: { id: string }) {
             </div>
           </div>
           <div>
-            <Label>{discountType === 'PERCENTAGE' ? 'Percentage (%)' : `Amount (up to ${formatCurrency(order.subtotal)})`}</Label>
+            <Label>
+              {discountType === 'PERCENTAGE'
+                ? 'Percentage (%)'
+                : discountType === 'TARGET_TOTAL'
+                  ? 'Final total the guest pays'
+                  : `Amount off the subtotal (up to ${formatCurrency(order.subtotal)})`}
+            </Label>
             <Input
               type="number"
               step="0.01"
               min="0"
-              max={discountType === 'PERCENTAGE' ? 100 : order.subtotal}
+              max={discountType === 'PERCENTAGE' ? 100 : discountType === 'FIXED' ? order.subtotal : undefined}
               value={discountValue}
               onChange={(e) => setDiscountValue(e.target.value)}
             />
+            {discountType === 'TARGET_TOTAL' && (
+              <div className="mt-2 rounded-xl bg-muted p-3 text-sm" aria-live="polite">
+                {discountToTotal ? (
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-muted-foreground">
+                      <span>Subtotal</span>
+                      <span>{formatCurrency(order.subtotal)}</span>
+                    </div>
+                    <div className="flex justify-between text-destructive">
+                      <span>Discount</span>
+                      <span>−{formatCurrency(discountToTotal.discount)}</span>
+                    </div>
+                    <div className="flex justify-between text-muted-foreground">
+                      <span>VAT and service charge</span>
+                      <span>{formatCurrency(discountToTotal.charges)}</span>
+                    </div>
+                    <div className="flex justify-between font-semibold text-foreground">
+                      <span>Guest pays</span>
+                      <span>{formatCurrency(discountToTotal.total)}</span>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-muted-foreground">
+                    Type the all-in amount the guest will pay, tax and service charge included. We work out the
+                    discount so the bill comes to exactly that.
+                  </p>
+                )}
+              </div>
+            )}
           </div>
           <div>
             <Label>Reason (required)</Label>
@@ -2136,6 +2176,7 @@ function SyncedOrderView({ id }: { id: string }) {
             disabled={
               !discountValue ||
               Number(discountValue) < 0 ||
+              (discountType === 'TARGET_TOTAL' && !discountToTotal) ||
               !discountReason.trim() ||
               (needsApproval && !PIN_PATTERN.test(discountApproverPin))
             }
