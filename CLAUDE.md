@@ -1,0 +1,34 @@
+# TariOne: instructions for Claude
+
+@GEMINI.md
+
+The file above holds the stack, the hard rules and the design system. It was written first for another
+assistant, so two details are out of date: its working-directory paths are one person's Windows machine,
+and tenant data is scoped with `organizationId` (not `tenantId`). Follow the rules, ignore the paths.
+
+## How changes ship
+
+- Never push to `main` or `staging`. Branch off `origin/staging`, open a PR into `staging`, wait for the
+  checks, merge it. Only then open a PR from `staging` into `main` and merge that.
+- Merge only when the person you are working with asks you to.
+- Merging to `main` deploys production (API on Railway, client on Vercel). A merged PR can still fail to
+  build there, so after merging to `main`, check that the production deploy went green before saying done.
+- Commit messages: `type(area): what changed`, e.g. `fix(platform): ...`. Keep the PR description short.
+
+## Before you push
+
+- API: run `npm run build` in `api/`. Jest does not catch everything the build does (a missing import passed
+  all tests and broke the production build). If you get odd Prisma type errors, run `npx prisma generate`.
+- Client: run `npm run build` and `npx vitest run <the folders you touched>` in `client/`. The build rewrites
+  `client/tsconfig.tsbuildinfo`; discard that change (`git checkout client/tsconfig.tsbuildinfo`) before committing.
+- A change to the Prisma schema needs a migration folder (timestamp name, like the existing ones). Production
+  runs `prisma migrate deploy` on start.
+
+## Data and secrets
+
+- This repo is public. Never commit keys, passwords, connection strings, customer names or phone numbers,
+  in code, comments, tests or docs.
+- Production data is for reading only, through a read-only database login the owner hands out. Never write
+  to production by hand; if data needs fixing, build it as a change that goes through the PR flow.
+- Timestamps are stored in UTC. Restaurants think in Lagos time (UTC+1), and their business day runs from
+  about 5am to 5am, not midnight to midnight.
