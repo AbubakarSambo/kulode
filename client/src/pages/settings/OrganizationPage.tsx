@@ -108,7 +108,7 @@ export function OrganizationPage() {
       showTakingsStrip: false,
       waitersOwnTablesOnly: false,
       creditSaleApproval: false,
-      itemUndoWindowSeconds: 60,
+      itemUndoWindowSeconds: 20,
       shiftStartTime: '00:00',
       shiftEndTime: '23:59',
       taxRate: 0,
@@ -141,7 +141,7 @@ export function OrganizationPage() {
         showTakingsStrip: organization.showTakingsStrip ?? false,
         waitersOwnTablesOnly: organization.waitersOwnTablesOnly ?? false,
         creditSaleApproval: organization.creditSaleApproval ?? false,
-        itemUndoWindowSeconds: organization.itemUndoWindowSeconds ?? 60,
+        itemUndoWindowSeconds: organization.itemUndoWindowSeconds ?? 20,
         shiftStartTime: organization.shiftStartTime || '00:00',
         shiftEndTime: organization.shiftEndTime || '23:59',
         taxRate: Number(organization.taxRate) || 0,
@@ -633,7 +633,7 @@ export function OrganizationPage() {
                 </p>
               </div>
               <div className="space-y-2 border-t border-border pt-4">
-                <Label htmlFor="itemUndoWindowSeconds">Undo window for new items (seconds)</Label>
+                <Label htmlFor="itemUndoWindowSeconds">Undo window for new items and orders (seconds)</Label>
                 <Input
                   id="itemUndoWindowSeconds"
                   type="number"
@@ -643,9 +643,9 @@ export function OrganizationPage() {
                   {...register('itemUndoWindowSeconds', { valueAsNumber: true })}
                 />
                 <p className="text-xs text-muted-foreground">
-                  For this long after a waiter adds an item, they can take it off themselves without a
-                  supervisor's PIN. The kitchen still gets a cancellation slip. Anyone else, or the same
-                  waiter later, needs a PIN. Set 0 to always require one.
+                  For this long after a waiter adds an item or opens an order, they can take it back
+                  themselves without a supervisor's PIN, if nothing is paid and the kitchen hasn't started.
+                  The kitchen still gets a cancellation slip. Anyone else, or the same waiter later, needs a PIN. Set 0 to always require one.
                 </p>
               </div>
             </CardContent>

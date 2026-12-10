@@ -833,6 +833,27 @@ function SyncedOrderView({ id }: { id: string }) {
     },
   })
 
+  // Ticks once a second so the "Undo Order" button disappears when the window closes.
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [])
+
+  const undoOrder = useMutation({
+    mutationFn: () => ordersApi.undo(id),
+    onSuccess: () => {
+      toast.success('Order undone')
+      queryClient.invalidateQueries({ queryKey: ['orders'] })
+      navigate('/pos/tables')
+    },
+    onError: (err: unknown) => {
+      const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
+      toast.error(message || 'Failed to undo order')
+      queryClient.invalidateQueries({ queryKey: ['order', id] })
+    },
+  })
+
   const cancelOrder = useMutation({
     mutationFn: ({ reason, approverPin }: { reason: string; approverPin?: string }) =>
       ordersApi.cancel(id, reason, approverPin),
@@ -1497,6 +1518,11 @@ function SyncedOrderView({ id }: { id: string }) {
 
         {isOpenStatus && (
           <div className="mt-4 flex gap-3">
+            {canUndoWholeOrder(order, currentUser?.id, organization?.itemUndoWindowSeconds, now) && (
+              <Button variant="outline" className="flex-1" isLoading={undoOrder.isPending} onClick={() => undoOrder.mutate()}>
+                Undo Order
+              </Button>
+            )}
             {canVoid && (
               <Button variant="outline" className="flex-1" onClick={() => setVoidModalOpen(true)}>
                 <X className="mr-1.5 h-4 w-4" /> Void Order
@@ -2391,6 +2417,31 @@ function SyncedOrderView({ id }: { id: string }) {
 
 
 /** Is this line the user's own, and still inside the org's undo window? The server makes the same call. */
+function canUndoWholeOrder(
+  order: {
+    createdById: string
+    createdAt: string
+    amountPaid: number | string
+    status: string
+    items: Array<{ addedById?: string | null; status: string }>
+  },
+  userId: string | undefined,
+  windowSeconds: number | undefined,
+  now: number,
+) {
+  const windowMs = (windowSeconds ?? 0) * 1000
+  return (
+    windowMs > 0 &&
+    !!userId &&
+    order.createdById === userId &&
+    ['OPEN', 'IN_KITCHEN', 'READY'].includes(order.status) &&
+    Number(order.amountPaid) === 0 &&
+    order.items.length > 0 &&
+    order.items.every((i) => i.status === 'PENDING' && i.addedById === userId) &&
+    now - new Date(order.createdAt).getTime() < windowMs - 2000
+  )
+}
+
 function isInUndoWindow(
   item: { addedById?: string | null; createdAt?: string },
   userId: string | undefined,
