@@ -438,7 +438,7 @@ export class OrdersService {
       // createMany batches them into a single round trip. Independent of the table update below,
       // so both run together.
       await Promise.all([
-        tx.orderItem.createMany({ data: pricedItems.map((i) => ({ ...i, orderId: order.id })) }),
+        tx.orderItem.createMany({ data: pricedItems.map((i) => ({ ...i, orderId: order.id, addedById: userId })) }),
         dto.tableId
           ? tx.restaurantTable.update({ where: { id: dto.tableId }, data: { status: 'OCCUPIED' } })
           : Promise.resolve(null),
@@ -468,7 +468,7 @@ export class OrdersService {
     return created;
   }
 
-  async addItems(organizationId: string, id: string, dto: AddOrderItemsDto) {
+  async addItems(organizationId: string, id: string, dto: AddOrderItemsDto, userId?: string) {
     const order = await this.prisma.order.findFirst({ where: { id, organizationId } });
     if (!order) throw new NotFoundException('Order not found');
     // CLOSED_UNPAID (marked "awaiting payment") is still addable — e.g. a guest orders dessert
@@ -496,7 +496,7 @@ export class OrdersService {
       // pick out just the newly added items below for print dispatch, without reprinting the
       // rest of the order's existing items.
       const createdItems = await Promise.all(
-        pricedItems.map((i) => tx.orderItem.create({ data: { ...i, orderId: id } })),
+        pricedItems.map((i) => tx.orderItem.create({ data: { ...i, orderId: id, addedById: userId } })),
       );
       newItemIds = createdItems.map((i) => i.id);
 
@@ -751,6 +751,20 @@ export class OrdersService {
     return updated;
   }
 
+  private async itemUndoWindowSeconds(organizationId: string): Promise<number> {
+    const org = await this.prisma.organization.findUnique({
+      where: { id: organizationId },
+      select: { itemUndoWindowSeconds: true },
+    });
+    return org?.itemUndoWindowSeconds ?? 0;
+  }
+
+  /** True when `actorId` added this line themselves and it is still inside the org's undo window. */
+  private withinUndoWindow(item: { addedById: string | null; createdAt: Date }, actorId: string, windowSeconds: number): boolean {
+    if (windowSeconds <= 0 || !item.addedById || item.addedById !== actorId) return false;
+    return Date.now() - item.createdAt.getTime() <= windowSeconds * 1000;
+  }
+
   /**
    * Edits a line's quantity (or removes it entirely at quantity 0). Restricted to PENDING items —
    * once the kitchen's actually started on it, changing the order is a cancel/re-add conversation,
@@ -791,10 +805,19 @@ export class OrdersService {
     // emptying an order line by line must need the same approval as voiding it outright.
     // Increases and note edits don't.
     if (dto.quantity < toNumber(item.quantity)) {
-      const approvedById = await this.resolveApprover(organizationId, actor, dto.approverPin);
-      this.logger.log(
-        `Item reduction on order ${orderId}: ${item.itemName} ${toNumber(item.quantity)} → ${dto.quantity} by ${actor.id}, approved by ${approvedById}, reason: ${JSON.stringify(dto.reason?.trim() ?? '')}`,
-      );
+      const undoWindowSeconds = await this.itemUndoWindowSeconds(organizationId);
+      if (this.withinUndoWindow(item, actor.id, undoWindowSeconds)) {
+        // A wrong-tap correction by whoever punched it in: no PIN. The cancellation docket below
+        // still goes to the station, and the log line keeps it distinguishable from an approved void.
+        this.logger.log(
+          `Item undo on order ${orderId}: ${item.itemName} ${toNumber(item.quantity)} → ${dto.quantity} by ${actor.id} within ${undoWindowSeconds}s window`,
+        );
+      } else {
+        const approvedById = await this.resolveApprover(organizationId, actor, dto.approverPin);
+        this.logger.log(
+          `Item reduction on order ${orderId}: ${item.itemName} ${toNumber(item.quantity)} → ${dto.quantity} by ${actor.id}, approved by ${approvedById}, reason: ${JSON.stringify(dto.reason?.trim() ?? '')}`,
+        );
+      }
     }
 
     // 0 removes the line entirely — its amount just doesn't get added back in below.

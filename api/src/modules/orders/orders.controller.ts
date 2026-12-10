@@ -99,7 +99,7 @@ export class OrdersController {
     @Body() dto: AddOrderItemsDto,
   ) {
     await this.ordersService.assertWaiterOwnsOrder(user, id);
-    return this.ordersService.addItems(user.organizationId, id, dto);
+    return this.ordersService.addItems(user.organizationId, id, dto, user.id);
   }
 
   @Patch(':id/items/:itemId/status')
