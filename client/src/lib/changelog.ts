@@ -13,6 +13,24 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.7.0': {
+    version: '1.7.0',
+    date: '2026-12-12',
+    title: 'Undo a Wrong Tap Without a Manager',
+    type: 'minor',
+    features: [
+      {
+        title: 'Take Back a New Item Within a Minute',
+        description: 'Punched in the wrong item? The waiter who added it can now remove it right away, with no supervisor PIN. The kitchen or bar still gets a cancellation slip so nothing gets made by mistake. After the window, removing an item needs a PIN as before.',
+        tag: 'New Feature',
+      },
+      {
+        title: 'Set Your Own Undo Time',
+        description: 'Choose how many seconds the undo window lasts in Settings, or set it to 0 to always ask for a PIN.',
+        tag: 'UI Polish',
+      },
+    ],
+  },
   '1.6.0': {
     version: '1.6.0',
     date: '2026-12-10',

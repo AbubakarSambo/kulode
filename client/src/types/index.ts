@@ -199,6 +199,7 @@ export interface Organization {
   waitersOwnTablesOnly: boolean
   /** Credit sales need a supervisor or manager to approve them */
   creditSaleApproval?: boolean
+  itemUndoWindowSeconds?: number
   shiftStartTime: string
   shiftEndTime: string
   paymentTerms?: string
@@ -593,6 +594,9 @@ export interface OrderItem {
   notes?: string
   /** Set when this line is a redeemed loyalty reward (₦0) */
   loyaltyRewardId?: string | null
+  /** Who punched this line in; with the org's undo window, lets them take it back off without a PIN */
+  addedById?: string | null
+  createdAt?: string
   status: OrderItemStatus
   assignedToId?: string | null
   assignedTo?: { id: string; firstName: string; lastName: string } | null

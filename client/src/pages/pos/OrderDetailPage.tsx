@@ -760,8 +760,11 @@ function SyncedOrderView({ id }: { id: string }) {
     onError: () => toast.error('Failed to update item status'),
   })
 
+  const canUndoItem = (item: { addedById?: string | null; createdAt?: string }) =>
+    isInUndoWindow(item, currentUser?.id, organization?.itemUndoWindowSeconds)
+
   const updateItemQuantity = useMutation({
-    mutationFn: ({ itemId, quantity, reason, approverPin }: { itemId: string; quantity: number; reason?: string; approverPin?: string }) =>
+    mutationFn: ({ itemId, quantity, reason, approverPin }: { itemId: string; quantity: number; reason?: string; approverPin?: string; undo?: boolean }) =>
       ordersApi.updateItem(id, itemId, { quantity, ...(reason && { reason }), ...(approverPin && { approverPin }) }),
     onSuccess: () => {
       setPendingReduction(null)
@@ -770,9 +773,17 @@ function SyncedOrderView({ id }: { id: string }) {
       queryClient.invalidateQueries({ queryKey: ['order', id] })
       queryClient.invalidateQueries({ queryKey: ['orders'] })
     },
-    onError: (err: unknown) => {
-      const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
-      toast.error(message || 'Failed to update quantity')
+    onError: (err: unknown, vars) => {
+      const data = (err as { response?: { data?: { message?: string; code?: string } } })?.response?.data
+      if (vars.undo && data?.code === 'APPROVAL_REQUIRED') {
+        // The undo window had just closed: fall back to the normal reason + PIN prompt.
+        const item = order?.items.find((i) => i.id === vars.itemId)
+        setReductionReason('')
+        setReductionApproverPin('')
+        setPendingReduction({ itemId: vars.itemId, itemName: item?.itemName ?? 'this item', quantity: vars.quantity })
+        return
+      }
+      toast.error(data?.message || 'Failed to update quantity')
     },
   })
 
@@ -1345,6 +1356,12 @@ function SyncedOrderView({ id }: { id: string }) {
                             disabled={updateItemQuantity.isPending}
                             onClick={() => {
                               const quantity = Number(item.quantity) <= 1 ? 0 : Number(item.quantity) - 1
+                              // The waiter's own wrong tap, inside the org's undo window: no questions asked.
+                              // The server makes the same call, so a skewed clock just falls through to the modal.
+                              if (canUndoItem(item)) {
+                                updateItemQuantity.mutate({ itemId: item.id, quantity, undo: true })
+                                return
+                              }
                               // Already on a kitchen docket — a reduction is a partial void.
                               setReductionReason('')
                               setReductionApproverPin('')
@@ -2370,6 +2387,19 @@ function SyncedOrderView({ id }: { id: string }) {
       </Modal>
     </div>
   )
+}
+
+
+/** Is this line the user's own, and still inside the org's undo window? The server makes the same call. */
+function isInUndoWindow(
+  item: { addedById?: string | null; createdAt?: string },
+  userId: string | undefined,
+  windowSeconds: number | undefined,
+) {
+  const windowMs = (windowSeconds ?? 0) * 1000
+  if (windowMs <= 0 || !userId || item.addedById !== userId || !item.createdAt) return false
+  // A couple of seconds shy of the server's window, so we never promise an undo it then refuses.
+  return Date.now() - new Date(item.createdAt).getTime() < windowMs - 2000
 }
 
 export function OrderDetailPage() {

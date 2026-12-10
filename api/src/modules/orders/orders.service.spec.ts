@@ -403,6 +403,46 @@ describe('OrdersService — status transitions across the waiter/cashier split',
       expect(prisma.__tx.orderItem.update).toHaveBeenCalledTimes(2);
     });
 
+    describe('undo window', () => {
+      const fresh = (over: Record<string, unknown> = {}) =>
+        prisma.order.findFirst.mockResolvedValue(
+          orderWith({
+            status: 'OPEN',
+            amountPaid: 0,
+            discountAmount: 0,
+            items: [{ ...item, addedById: WAITER.id, createdAt: new Date(), ...over }],
+          }),
+        );
+
+      it('lets the waiter who added an item take it off inside the window, without a PIN', async () => {
+        prisma.organization.findUnique.mockResolvedValue({ itemUndoWindowSeconds: 60 });
+        fresh();
+        await service.updateItem(ORG_ID, ORDER_ID, 'item-1', { quantity: 0 }, WAITER);
+        expect(prisma.__tx.orderItem.delete).toHaveBeenCalled();
+      });
+
+      it('still needs a PIN once the window has passed', async () => {
+        prisma.organization.findUnique.mockResolvedValue({ itemUndoWindowSeconds: 60 });
+        fresh({ createdAt: new Date(Date.now() - 61_000) });
+        await expect(service.updateItem(ORG_ID, ORDER_ID, 'item-1', { quantity: 0 }, WAITER)).rejects.toMatchObject({
+          response: expect.objectContaining({ code: 'APPROVAL_REQUIRED' }),
+        });
+      });
+
+      it('still needs a PIN for a colleague, or when the window is 0', async () => {
+        prisma.organization.findUnique.mockResolvedValue({ itemUndoWindowSeconds: 60 });
+        fresh({ addedById: 'someone-else' });
+        await expect(service.updateItem(ORG_ID, ORDER_ID, 'item-1', { quantity: 0 }, WAITER)).rejects.toMatchObject({
+          response: expect.objectContaining({ code: 'APPROVAL_REQUIRED' }),
+        });
+        prisma.organization.findUnique.mockResolvedValue({ itemUndoWindowSeconds: 0 });
+        fresh();
+        await expect(service.updateItem(ORG_ID, ORDER_ID, 'item-1', { quantity: 0 }, WAITER)).rejects.toMatchObject({
+          response: expect.objectContaining({ code: 'APPROVAL_REQUIRED' }),
+        });
+      });
+    });
+
     it('lets a supervisor reduce an item on their own authority', async () => {
       await service.updateItem(ORG_ID, ORDER_ID, 'item-1', { quantity: 1 }, SUPERVISOR);
       expect(prisma.user.findMany).not.toHaveBeenCalled();
