@@ -266,6 +266,12 @@ export const ordersApi = {
     return response.data.data
   },
 
+  /** The waiter who punched the order in takes it back, no PIN, inside the org's undo window. */
+  undo: async (id: string): Promise<{ message: string }> => {
+    const response = await apiClient.post<ApiResponse<{ message: string }>>(`/orders/${id}/undo`)
+    return response.data.data
+  },
+
   /** Marks an order ready for payment without collecting it — for roles that can't accept payment (e.g. waiters). */
   markAwaitingPayment: async (id: string): Promise<Order> => {
     const response = await apiClient.post<ApiResponse<Order>>(`/orders/${id}/mark-awaiting-payment`)

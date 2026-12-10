@@ -262,6 +262,13 @@ export class OrdersController {
     return this.ordersService.markAwaitingPayment(user.organizationId, id);
   }
 
+  @Post(':id/undo')
+  @Can('ORDER_SELL')
+  async undo(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: CurrentUserData) {
+    await this.ordersService.assertWaiterOwnsOrder(user, id);
+    return this.ordersService.undoOrder(user.organizationId, id, user);
+  }
+
   @Post(':id/cancel')
   @Can('ORDER_VOID_DISCOUNT')
   cancel(
