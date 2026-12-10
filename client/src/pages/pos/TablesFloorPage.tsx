@@ -277,6 +277,9 @@ export function TablesFloorPage() {
         queryKey: ['orders-for-table', table.id],
         // Only status/id are read below to decide where to navigate — no need for the full order.
         queryFn: () => ordersApi.listSummary({ tableId: table.id, statuses: [...ACTIVE_ORDER_STATUSES] }),
+        // Always ask the server: with the app-wide 5-minute cache a table whose check was just
+        // split would still look like it has one bill.
+        staleTime: 0,
       })
       const activeOrders = orders
         .filter((o) => (ACTIVE_ORDER_STATUSES as readonly string[]).includes(o.status))

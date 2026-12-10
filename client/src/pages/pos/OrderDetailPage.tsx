@@ -482,6 +482,8 @@ function SyncedOrderView({ id }: { id: string }) {
     queryKey: ['orders-for-table', orderTableId],
     queryFn: () => ordersApi.listSummary({ tableId: orderTableId, statuses: ['OPEN', 'IN_KITCHEN', 'READY', 'CLOSED_UNPAID'] }),
     enabled: !!orderTableId && !!order && ['OPEN', 'IN_KITCHEN', 'READY', 'CLOSED_UNPAID'].includes(order.status),
+    // The app-wide 5-minute cache would hide a bill that was just split off.
+    staleTime: 0,
   })
   const tableBills = (tableBillsPage?.data ?? []).slice().sort((a, b) => a.createdAt.localeCompare(b.createdAt))
 
@@ -699,6 +701,8 @@ function SyncedOrderView({ id }: { id: string }) {
       setMoveDestinationOrderId('')
       queryClient.invalidateQueries({ queryKey: ['order', id] })
       queryClient.invalidateQueries({ queryKey: ['orders'] })
+      queryClient.invalidateQueries({ queryKey: ['orders-summary'] })
+      queryClient.invalidateQueries({ queryKey: ['orders-for-table'] })
       queryClient.invalidateQueries({ queryKey: ['restaurant-tables'] })
       if (destination.id !== id) navigate(`/pos/orders/${destination.id}`)
     },
@@ -1257,7 +1261,7 @@ function SyncedOrderView({ id }: { id: string }) {
         </div>
 
         {isOpenStatus && selectedItemIds.size > 0 && (
-          <div className="mb-3 flex items-center justify-between rounded-xl border border-border bg-muted/50 px-4 py-2.5">
+          <div className="sticky top-0 z-10 mb-3 flex items-center justify-between rounded-xl border border-border bg-muted px-4 py-2.5 shadow-[0px_12px_32px_rgba(0,55,176,0.08)]">
             <span className="text-sm font-medium text-foreground">{selectedItemIds.size} item{selectedItemIds.size === 1 ? '' : 's'} selected</span>
             <div className="flex gap-2">
               <Button
