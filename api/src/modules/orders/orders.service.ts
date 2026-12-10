@@ -27,7 +27,7 @@ import {
   PrintBillPreviewDto,
 } from './dto';
 import { SetOrderDeliveryDto } from './dto/set-order-delivery.dto';
-import { computeOrderCharges } from './order-charges';
+import { computeOrderCharges, discountForTargetTotal } from './order-charges';
 import { creditOrderSpendSafe, reverseOrderSpend } from '../loyalty/loyalty.earn';
 import { loyaltyReceipt } from '../loyalty/loyalty.receipt';
 import { discountReasonWith, memberDiscountFor, stripMemberLabel } from '../loyalty/loyalty.discount';
@@ -1659,15 +1659,37 @@ export class OrdersService {
     if (dto.discountType === 'FIXED' && dto.value > subtotal) {
       throw new BadRequestException('Discount cannot exceed the order subtotal');
     }
+    const organization = await this.prisma.organization.findUniqueOrThrow({ where: { id: organizationId } });
+    const deliveryFee = toNumber(order.deliveryFee ?? 0);
+    // "Charge them exactly X": work out the pre-tax discount that lands on X, then save it as an
+    // ordinary fixed discount so everything downstream (receipts, reports) reads it as before.
+    let discountType: 'PERCENTAGE' | 'FIXED' = dto.discountType === 'PERCENTAGE' ? 'PERCENTAGE' : 'FIXED';
+    let fixedAmount = dto.value;
+    if (dto.discountType === 'TARGET_TOTAL') {
+      discountType = 'FIXED';
+      fixedAmount = 0;
+      if (dto.value > 0) {
+        const full = computeOrderCharges(subtotal, organization, order.vatApplied, order.entertainmentTaxApplied, order.serviceChargeApplied);
+        const fullTotal = subtotal + full.taxAmount + full.serviceChargeAmount + deliveryFee;
+        if (dto.value >= fullTotal) {
+          throw new BadRequestException('The final total must be lower than the bill before any discount');
+        }
+        if (dto.value < deliveryFee) {
+          throw new BadRequestException('The final total cannot be lower than the delivery fee');
+        }
+        fixedAmount = discountForTargetTotal(
+          subtotal, dto.value, deliveryFee, organization, order.vatApplied, order.entertainmentTaxApplied, order.serviceChargeApplied,
+        );
+      }
+    }
     // After validation, so a typo'd amount doesn't burn one of the cashier's PIN attempts.
     const approvedById = await this.resolveApprover(organizationId, actor, dto.approverPin);
 
-    const discountPercent = dto.discountType === 'PERCENTAGE' ? dto.value : 0;
+    const discountPercent = discountType === 'PERCENTAGE' ? dto.value : 0;
     const discountAmount =
-      dto.discountType === 'FIXED' ? dto.value : Math.round(subtotal * (dto.value / 100) * 100) / 100;
+      discountType === 'FIXED' ? fixedAmount : Math.round(subtotal * (dto.value / 100) * 100) / 100;
     const afterDiscount = subtotal - discountAmount;
 
-    const organization = await this.prisma.organization.findUniqueOrThrow({ where: { id: organizationId } });
     const { vatAmount, entertainmentTaxAmount, serviceChargeAmount, taxAmount } = computeOrderCharges(
       afterDiscount,
       organization,
@@ -1679,7 +1701,7 @@ export class OrdersService {
     return this.prisma.order.update({
       where: { id },
       data: {
-        discountType: dto.discountType,
+        discountType,
         discountPercent,
         discountAmount,
         discountReason: dto.reason,
@@ -1692,7 +1714,7 @@ export class OrdersService {
         vatAmount,
         entertainmentTaxAmount,
         serviceChargeAmount,
-        total: afterDiscount + taxAmount + serviceChargeAmount + toNumber(order.deliveryFee ?? 0),
+        total: Math.round((afterDiscount + taxAmount + serviceChargeAmount + deliveryFee) * 100) / 100,
       },
       include: this.orderInclude,
     });

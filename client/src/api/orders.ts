@@ -273,12 +273,13 @@ export const ordersApi = {
   },
 
   /**
-   * Applies (value > 0) or clears (value 0) a pre-tax discount. Requires a reason for audit, and a
+   * Applies (value > 0) or clears (value 0) a pre-tax discount. `TARGET_TOTAL` takes the final amount the
+   * guest should pay (VAT, service charge and delivery included) and saves the matching fixed discount. Requires a reason for audit, and a
    * supervisor's/manager's `approverPin` when a cashier applies it.
    */
   applyDiscount: async (
     id: string,
-    data: { discountType: 'PERCENTAGE' | 'FIXED'; value: number; reason: string; approverPin?: string },
+    data: { discountType: 'PERCENTAGE' | 'FIXED' | 'TARGET_TOTAL'; value: number; reason: string; approverPin?: string },
   ): Promise<Order> => {
     const response = await apiClient.patch<ApiResponse<Order>>(`/orders/${id}/discount`, data)
     return response.data.data

@@ -13,6 +13,24 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.7.0': {
+    version: '1.7.0',
+    date: '2026-12-10',
+    title: 'Charge a Guest an Exact Final Total',
+    type: 'minor',
+    features: [
+      {
+        title: 'Set the Final Total When Giving a Discount',
+        description: 'When a guest has agreed a flat price, choose "Final Total" in Apply Discount and type the all-in amount. The discount is worked out for you, so the bill comes to exactly that figure with VAT and service charge included. You see the breakdown before you confirm.',
+        tag: 'New Feature',
+      },
+      {
+        title: 'Clearer Discount Amount Label',
+        description: 'The Fixed Amount box now says it is taken off the subtotal before tax, so it is no longer mistaken for the final bill.',
+        tag: 'UI Polish',
+      },
+    ],
+  },
   '1.6.0': {
     version: '1.6.0',
     date: '2026-12-10',

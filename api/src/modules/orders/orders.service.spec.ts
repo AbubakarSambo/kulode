@@ -1097,6 +1097,32 @@ describe('OrdersService — status transitions across the waiter/cashier split',
     });
   });
 
+  describe('discount to a final total', () => {
+    const org = { taxRate: 7.5, entertainmentTaxRate: 0, serviceChargeRate: 2.5 };
+    const arrange = () => {
+      prisma.order.findFirst.mockResolvedValue(orderWith({ subtotal: 1627900, vatApplied: true, serviceChargeApplied: true }));
+      prisma.organization.findUniqueOrThrow.mockResolvedValue(org);
+    };
+
+    it('saves a fixed discount that makes the order come to exactly the figure asked for', async () => {
+      arrange();
+      await service.applyDiscount(ORG_ID, ORDER_ID, SUPERVISOR, { discountType: 'TARGET_TOTAL', value: 1500000, reason: 'Agreed price' } as never);
+      expect(prisma.order.update.mock.calls[0][0].data).toMatchObject({
+        discountType: 'FIXED',
+        discountAmount: 264263.64,
+        total: 1500000,
+      });
+    });
+
+    it('refuses a total that is not lower than the bill', async () => {
+      arrange();
+      await expect(
+        service.applyDiscount(ORG_ID, ORDER_ID, SUPERVISOR, { discountType: 'TARGET_TOTAL', value: 1800000, reason: 'x' } as never),
+      ).rejects.toThrow(/lower than the bill/);
+      expect(prisma.order.update).not.toHaveBeenCalled();
+    });
+  });
+
   describe('delivery fee', () => {
     const org = { taxRate: 7.5, entertainmentTaxRate: 0, serviceChargeRate: 0 };
 
