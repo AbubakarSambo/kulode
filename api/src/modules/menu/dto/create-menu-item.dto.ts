@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsArray, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, MaxLength, Min } from 'class-validator';
+import { IsArray, IsBoolean, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, MaxLength, Min } from 'class-validator';
 
 export class CreateMenuItemDto {
   @ApiProperty({ example: 'Jollof Rice' })
@@ -39,4 +39,9 @@ export class CreateMenuItemDto {
   @IsInt()
   @Min(0)
   durationMinutes?: number;
+
+  @ApiPropertyOptional({ description: 'Menu item added once per portion on online orders; null adds no pack' })
+  @IsOptional()
+  @IsUUID()
+  takeoutPackId?: string | null;
 }

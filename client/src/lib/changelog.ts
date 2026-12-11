@@ -13,6 +13,42 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.11.0': {
+    version: '1.11.0',
+    date: '2026-12-11',
+    title: 'Takeout Packs on Online Orders',
+    type: 'minor',
+    features: [
+      {
+        title: 'Takeout Packs Are Charged Automatically',
+        description: 'Give a dish a takeout pack on the Menu page and online pickup and delivery orders add one pack for every portion of it, at the pack\'s own price, so 40 meals add 40 packs. The pack price shows on the dish, and as "Takeaway packs" on the guest\'s bill before they pay. Dishes with no pack, like drinks, add nothing.',
+        tag: 'New Feature',
+      },
+      {
+        title: 'Set Packs for a Whole Category',
+        description: 'On the Menu page, filter by category, tick the dishes and tap "Takeout Pack" to set the pack for all of them at once.',
+        tag: 'New Feature',
+      },
+    ],
+  },
+  '1.10.1': {
+    version: '1.10.1',
+    date: '2026-12-11',
+    title: 'Online Orders Reach the Kitchen When You Accept Them',
+    type: 'patch',
+    features: [
+      {
+        title: 'Guest Notes Now Print on the Kitchen Docket',
+        description: 'When a guest types something in "Anything we should know?" on an online order, such as "no ice" or an allergy, it now prints under their name on the kitchen and bar docket instead of only showing on the order screen.',
+        tag: 'Stability',
+      },
+      {
+        title: 'Kitchen Docket Prints When You Accept, Not When the Guest Pays',
+        description: 'A paid online order no longer prints in the kitchen until someone taps Accept order. If you decline an order you have not accepted, the kitchen no longer gets a cancelled docket for something it never saw.',
+        tag: 'Stability',
+      },
+    ],
+  },
   '1.10.0': {
     version: '1.10.0',
     date: '2026-12-10',

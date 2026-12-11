@@ -30,3 +30,45 @@ export function paymentProblem(
   }
   return null;
 }
+
+export interface PackDish {
+  id: string;
+  takeoutPackId: string | null;
+}
+
+/**
+ * How many takeout packs an online order needs, by pack: one per portion of each dish that has a
+ * pack assigned. A dish with none (drinks) adds nothing, and a pack never needs a pack itself.
+ */
+export function packQuantities(
+  lines: Array<{ menuItemId: string; quantity: number }>,
+  dishes: Map<string, PackDish>,
+  packIds: Set<string>,
+): Map<string, number> {
+  const needed = new Map<string, number>();
+  for (const line of lines) {
+    const dish = dishes.get(line.menuItemId);
+    if (!dish?.takeoutPackId || packIds.has(dish.id)) continue;
+    const packId = dish.takeoutPackId;
+    needed.set(packId, (needed.get(packId) ?? 0) + line.quantity);
+  }
+  return needed;
+}
+
+/**
+ * The bold block at the top of a kitchen docket for an online order. Includes the guest's own note
+ * ("no ice", an allergy) so the kitchen sees what the guest asked for; phone and address stay off,
+ * the kitchen does not need them. Thermal printers only take plain ASCII.
+ */
+export function onlineDocketHeading(
+  kind: 'DELIVERY' | 'PICKUP',
+  customerName: string,
+  deliveryAreaName: string | null | undefined,
+  note: string | null | undefined,
+): string {
+  const noteLine = cleanText(note ?? undefined);
+  return [`ONLINE ${kind} - ${customerName}`, deliveryAreaName, noteLine ? `NOTE: ${noteLine}` : null]
+    .filter(Boolean)
+    .join('\n')
+    .replace(/[^\x20-\x7e\n]/g, '?');
+}

@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AnalyticsService } from '../analytics/analytics.service';
@@ -291,6 +291,14 @@ export class MenuService {
     return this.flattenIngredients(this.flattenCategories(updated));
   }
 
+  /** A takeout pack must be another item on the same menu. */
+  private async validateTakeoutPack(organizationId: string, packId: string | null | undefined, selfId?: string) {
+    if (!packId) return;
+    if (packId === selfId) throw new BadRequestException('An item cannot be its own takeout pack');
+    const pack = await this.prisma.menuItem.findFirst({ where: { id: packId, organizationId }, select: { id: true } });
+    if (!pack) throw new BadRequestException('That takeout pack is not on your menu');
+  }
+
   async createItem(organizationId: string, dto: CreateMenuItemDto) {
     const existing = await this.prisma.menuItem.findUnique({
       where: { organizationId_name: { organizationId, name: dto.name } },
@@ -301,6 +309,7 @@ export class MenuService {
 
     const categoryIds = dto.categoryIds ?? [];
     await this.validateCategoryIds(organizationId, categoryIds);
+    await this.validateTakeoutPack(organizationId, dto.takeoutPackId);
 
     const item = await this.prisma.menuItem.create({
       data: {
@@ -311,6 +320,7 @@ export class MenuService {
         inventoryItemId: dto.inventoryItemId,
         imageUrl: dto.imageUrl,
         durationMinutes: dto.durationMinutes,
+        takeoutPackId: dto.takeoutPackId ?? null,
         categories: { create: categoryIds.map((categoryId) => ({ categoryId })) },
       },
       include: {
@@ -340,6 +350,7 @@ export class MenuService {
     if (dto.categoryIds !== undefined) {
       await this.validateCategoryIds(organizationId, dto.categoryIds);
     }
+    await this.validateTakeoutPack(organizationId, dto.takeoutPackId, id);
 
     const updated = await this.prisma.menuItem.update({
       where: { id },
@@ -351,6 +362,7 @@ export class MenuService {
         ...(dto.imageUrl !== undefined && { imageUrl: dto.imageUrl }),
         ...(dto.isAvailable !== undefined && { isAvailable: dto.isAvailable }),
         ...(dto.durationMinutes !== undefined && { durationMinutes: dto.durationMinutes }),
+        ...(dto.takeoutPackId !== undefined && { takeoutPackId: dto.takeoutPackId }),
         ...(dto.categoryIds !== undefined && {
           categories: {
             deleteMany: {},

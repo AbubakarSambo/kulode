@@ -45,4 +45,9 @@ export class UpdateMenuItemDto {
   @IsInt()
   @Min(0)
   durationMinutes?: number;
+
+  @ApiPropertyOptional({ description: 'Menu item added once per portion on online orders; null adds no pack' })
+  @IsOptional()
+  @IsUUID()
+  takeoutPackId?: string | null;
 }

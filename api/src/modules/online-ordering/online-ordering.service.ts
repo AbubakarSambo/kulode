@@ -4,11 +4,10 @@ import { randomBytes } from 'crypto';
 import { normalisePhone, PHONE_REJECTION_MESSAGES, phoneDigitVariants } from '../../common/phone';
 import { computeOrderCharges } from '../orders/order-charges';
 import { OnlineOrderPayment, PaystackService } from '../paystack/paystack.service';
-import { PrintingService } from '../printers';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CheckoutDto, UpdateOnlineOrderingSettingsDto } from './online-ordering.dto';
-import { cleanText, isOpenAt, PAYMENT_WINDOW_MINUTES, paymentProblem } from './online-ordering.rules';
+import { cleanText, isOpenAt, packQuantities, PAYMENT_WINDOW_MINUTES, paymentProblem } from './online-ordering.rules';
 
 interface CheckoutLine {
   menuItemId: string;
@@ -17,6 +16,8 @@ interface CheckoutLine {
   unitPrice: number;
   amount: number;
   notes: string | null;
+  /** A takeout pack added by us, not chosen by the guest. */
+  isPack?: boolean;
 }
 
 const round = (n: number) => Math.round(n * 100) / 100;
@@ -32,7 +33,6 @@ export class OnlineOrderingService implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     private readonly paystack: PaystackService,
-    private readonly printing: PrintingService,
     @Optional() private readonly analytics?: AnalyticsService,
   ) {}
 
@@ -58,8 +58,15 @@ export class OnlineOrderingService implements OnModuleInit {
   async getMenu(slug: string, now = new Date()) {
     const org = await this.openOrganization(slug);
     const settings = org.onlineOrderingSettings!;
+    // Packs are added for the guest at checkout, so they are not sold on their own.
+    const packRows = await this.prisma.menuItem.findMany({
+      where: { organizationId: org.id, takeoutPackId: { not: null } },
+      select: { takeoutPackId: true },
+      distinct: ['takeoutPackId'],
+    });
+    const packIds = packRows.map((r) => r.takeoutPackId!);
     const dishes = await this.prisma.menuItem.findMany({
-      where: { organizationId: org.id, isAvailable: true, price: { gt: 0 } },
+      where: { organizationId: org.id, isAvailable: true, price: { gt: 0 }, id: { notIn: packIds } },
       orderBy: { name: 'asc' },
       select: {
         id: true,
@@ -67,18 +74,30 @@ export class OnlineOrderingService implements OnModuleInit {
         description: true,
         price: true,
         imageUrl: true,
+        takeoutPackId: true,
         categories: { select: { category: { select: { id: true, name: true, sortOrder: true, isActive: true } } } },
       },
     });
 
+    // What each dish's pack costs, so the guest sees the price on the dish. A pack that is switched
+    // off or unpriced is not charged at checkout either, so it shows nothing here.
+    const packs = packIds.length
+      ? await this.prisma.menuItem.findMany({
+          where: { organizationId: org.id, id: { in: packIds }, isAvailable: true, price: { gt: 0 } },
+          select: { id: true, price: true },
+        })
+      : [];
+    const packPrice = new Map(packs.map((p) => [p.id, Number(p.price)]));
+
     const groups = new Map<string, { id: string; name: string; sortOrder: number; items: unknown[] }>();
-    for (const { categories, price, ...dish } of dishes) {
+    for (const { categories, price, takeoutPackId, ...dish } of dishes) {
       const category = categories
         .map((c) => c.category)
         .filter((c) => c.isActive)
         .sort((a, b) => a.sortOrder - b.sortOrder)[0] ?? { id: 'other', name: 'Other', sortOrder: Number.MAX_SAFE_INTEGER };
       const group = groups.get(category.id) ?? { id: category.id, name: category.name, sortOrder: category.sortOrder, items: [] };
-      group.items.push({ ...dish, price: Number(price) });
+      const pack = takeoutPackId ? (packPrice.get(takeoutPackId) ?? null) : null;
+      group.items.push({ ...dish, price: Number(price), packPrice: pack });
       groups.set(category.id, group);
     }
 
@@ -157,7 +176,8 @@ export class OnlineOrderingService implements OnModuleInit {
     const phone = normalisePhone(dto.phone, org.phoneCountry, org.phoneBlocklist);
     if (!phone.ok) throw new BadRequestException(PHONE_REJECTION_MESSAGES[phone.reason]);
 
-    const lines = await this.priceLines(org.id, dto.items);
+    const dishLines = await this.priceLines(org.id, dto.items);
+    const lines = [...dishLines, ...(await this.packLines(org.id, dishLines))];
     const subtotal = round(lines.reduce((sum, l) => sum + l.amount, 0));
     const vatApplied = org.vatEnabled;
     const entertainmentTaxApplied = org.entertainmentTaxEnabled;
@@ -316,7 +336,7 @@ export class OnlineOrderingService implements OnModuleInit {
           (await tx.menuItem.findMany({ where: { id: { in: lines.map((l) => l.menuItemId) } }, select: { id: true } })).map((m) => m.id),
         );
         await tx.orderItem.createMany({
-          data: lines.map((l) => ({ ...l, menuItemId: stillThere.has(l.menuItemId) ? l.menuItemId : null, orderId: order.id })),
+          data: lines.map(({ isPack: _isPack, ...l }) => ({ ...l, menuItemId: stillThere.has(l.menuItemId) ? l.menuItemId : null, orderId: order.id })),
         });
 
         const fees = payment.fees / 100;
@@ -351,22 +371,7 @@ export class OnlineOrderingService implements OnModuleInit {
       delivery_fee: Number(checkout.deliveryFee),
       delivery_area: checkout.deliveryAreaName,
     });
-    // After the commit and not awaited: a printer being down must never fail a payment.
-    const kind = checkout.fulfilment === 'DELIVERY' ? 'DELIVERY' : 'PICKUP';
-    this.printing
-      .dispatchDocketsForNewItems(
-        checkout.organizationId,
-        {
-          id: created.orderId,
-          source: `Online ${kind}`,
-          heading: [`ONLINE ${kind} - ${checkout.customerName}`, checkout.deliveryAreaName]
-            .filter(Boolean)
-            .join('\n')
-            .replace(/[^\x20-\x7e\n]/g, '?'),
-        },
-        created.items.map((i) => ({ id: i.id, menuItemId: i.menuItemId, itemName: i.itemName, quantity: Number(i.quantity), notes: i.notes })),
-      )
-      .catch((err) => this.logger.warn(`Print dispatch failed for online order ${created.orderId}: ${(err as Error).message}`));
+    // No docket yet: the kitchen is told when staff accept the order (OnlineOrderDeskService.accept).
     return { success: true };
   }
 
@@ -430,6 +435,7 @@ export class OnlineOrderingService implements OnModuleInit {
       reference: c.reference,
       paymentUrl: c.paymentUrl,
       subtotal: Number(c.subtotal),
+      packsAmount: round(((c.items as unknown as CheckoutLine[]) ?? []).filter((l) => l.isPack).reduce((sum, l) => sum + l.amount, 0)),
       vatAmount: Number(c.vatAmount),
       entertainmentTaxAmount: Number(c.entertainmentTaxAmount),
       serviceChargeAmount: Number(c.serviceChargeAmount),
@@ -439,6 +445,36 @@ export class OnlineOrderingService implements OnModuleInit {
       amountToPay: Number(c.chargeAmount),
       expiresAt: c.expiresAt,
     };
+  }
+
+  /**
+   * Takeout packs are ordinary menu items ("Takeout Mid Pack"), added here, one per portion, so they
+   * are taxed, reported and printed like any other line. An unavailable or unpriced pack is skipped
+   * rather than blocking the order.
+   */
+  private async packLines(organizationId: string, dishLines: CheckoutLine[]): Promise<CheckoutLine[]> {
+    const [dishes, linked] = await Promise.all([
+      this.prisma.menuItem.findMany({
+        where: { organizationId, id: { in: dishLines.map((l) => l.menuItemId) } },
+        select: { id: true, takeoutPackId: true },
+      }),
+      this.prisma.menuItem.findMany({
+        where: { organizationId, takeoutPackId: { not: null } },
+        select: { takeoutPackId: true },
+        distinct: ['takeoutPackId'],
+      }),
+    ]);
+    const packIds = new Set<string>(linked.map((l) => l.takeoutPackId!));
+    const needed = packQuantities(dishLines, new Map(dishes.map((d) => [d.id, d])), packIds);
+    if (needed.size === 0) return [];
+    const packs = await this.prisma.menuItem.findMany({ where: { organizationId, id: { in: [...needed.keys()] } } });
+    return packs
+      .filter((p) => p.isAvailable && Number(p.price) > 0)
+      .map((p) => {
+        const quantity = needed.get(p.id)!;
+        const unitPrice = Number(p.price);
+        return { menuItemId: p.id, itemName: p.name, quantity, unitPrice, amount: round(unitPrice * quantity), notes: null, isPack: true };
+      });
   }
 
   // Prices always come from the menu, never from the guest's browser.

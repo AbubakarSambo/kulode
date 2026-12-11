@@ -75,7 +75,8 @@ function Review({ summary, areaName, onBack }: { summary: CheckoutSummary; areaN
       </button>
       <h2 className="text-lg font-semibold">Check your total</h2>
       <div className="space-y-2 rounded-xl border p-4 text-sm">
-        <Line label="Food and drinks" amount={summary.subtotal} />
+        <Line label="Food and drinks" amount={summary.subtotal - (summary.packsAmount ?? 0)} />
+        {(summary.packsAmount ?? 0) > 0 && <Line label="Takeaway packs" amount={summary.packsAmount!} />}
         {summary.vatAmount > 0 && <Line label="VAT" amount={summary.vatAmount} />}
         {summary.entertainmentTaxAmount > 0 && <Line label="Entertainment tax" amount={summary.entertainmentTaxAmount} />}
         {summary.serviceChargeAmount > 0 && <Line label="Service charge" amount={summary.serviceChargeAmount} />}
@@ -299,7 +300,10 @@ function Ordering({ slug, menu }: { slug: string; menu: PublicMenu }) {
                 <div className="min-w-0 flex-1">
                   <p className="font-medium">{dish.name}</p>
                   {dish.description && <p className="line-clamp-2 text-sm text-muted-foreground">{dish.description}</p>}
-                  <p className="text-sm">{formatPrice(dish.price)}</p>
+                  <p className="text-sm">
+                    {formatPrice(dish.price)}
+                    {dish.packPrice ? <span className="text-muted-foreground"> + {formatPrice(dish.packPrice)} takeaway pack</span> : null}
+                  </p>
                 </div>
                 <Stepper dish={dish} quantity={basket.quantities[dish.id] ?? 0} onChange={(n) => setQuantity(dish.id, n)} />
               </li>

@@ -7,6 +7,8 @@ export interface MenuDish {
   description: string | null
   price: number
   imageUrl: string | null
+  /** Takeaway pack added to this dish at checkout, per portion; null when it has none */
+  packPrice?: number | null
 }
 
 export interface PublicMenu {
@@ -40,6 +42,8 @@ export interface CheckoutSummary {
   reference: string
   paymentUrl: string
   subtotal: number
+  /** Part of subtotal: takeout packs added for the guest */
+  packsAmount?: number
   vatAmount: number
   entertainmentTaxAmount: number
   serviceChargeAmount: number

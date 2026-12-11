@@ -4,7 +4,9 @@ import { OrdersService } from '../orders/orders.service';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { PaystackService } from '../paystack/paystack.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { PrintingService } from '../printers';
 import { WhatsappService } from '../whatsapp';
+import { onlineDocketHeading } from './online-ordering.rules';
 
 // An online order stays on the desk until the till closes or voids it.
 const OPEN: OrderStatus[] = ['OPEN', 'IN_KITCHEN', 'READY', 'CLOSED_UNPAID'];
@@ -39,6 +41,7 @@ export class OnlineOrderDeskService implements OnModuleInit {
     private readonly orders: OrdersService,
     private readonly whatsapp: WhatsappService,
     private readonly paystack: PaystackService,
+    private readonly printing: PrintingService,
     @Optional() private readonly analytics?: AnalyticsService,
   ) {}
 
@@ -107,12 +110,30 @@ export class OnlineOrderDeskService implements OnModuleInit {
     });
     if (claimed.count === 0) throw new BadRequestException('This order has already been handled');
     this.analytics?.capture(organizationId, 'online_order_accepted', { fulfilment: checkout.fulfilment, minutes_waiting: this.minutesSince(checkout.paidAt) });
+    // The kitchen only hears about a paid online order once staff accept it. Not awaited: a printer
+    // being down must never fail an acceptance.
+    this.sendDocket(checkout).catch((err) => this.logger.warn(`Docket failed for online order ${checkout.id}: ${(err as Error).message}`));
     return this.tellGuest(checkout, TEMPLATES.accepted, [
       checkout.customerName,
       checkout.organization.name,
       code(checkout.orderId!),
       money(checkout.chargeAmount),
     ]);
+  }
+
+  private async sendDocket(checkout: Checkout) {
+    if (!checkout.orderId) return;
+    const kind = checkout.fulfilment === 'DELIVERY' ? 'DELIVERY' : 'PICKUP';
+    const items = await this.prisma.orderItem.findMany({ where: { orderId: checkout.orderId } });
+    await this.printing.dispatchDocketsForNewItems(
+      checkout.organizationId,
+      {
+        id: checkout.orderId,
+        source: `Online ${kind}`,
+        heading: onlineDocketHeading(kind, checkout.customerName, checkout.deliveryAreaName, checkout.notes),
+      },
+      items.map((i) => ({ id: i.id, menuItemId: i.menuItemId, itemName: i.itemName, quantity: Number(i.quantity), notes: i.notes })),
+    );
   }
 
   /** "Ready for pickup" or "out for delivery", depending on the order. */
