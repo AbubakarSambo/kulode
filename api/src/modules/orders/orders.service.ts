@@ -1591,7 +1591,7 @@ export class OrdersService {
   ) {
     const order = await this.prisma.order.findFirst({
       where: { id, organizationId },
-      include: { onlineOrder: { select: { id: true } } },
+      include: { onlineOrder: { select: { id: true, acceptedAt: true } } },
     });
     if (!order) throw new NotFoundException('Order not found');
     if (!VOIDABLE_STATUSES.includes(order.status)) {
@@ -1635,7 +1635,7 @@ export class OrdersService {
   private async cancelOrderRecord(
     organizationId: string,
     id: string,
-    order: { tableId: string | null; onlineOrder?: { id: string } | null },
+    order: { tableId: string | null; onlineOrder?: { id: string; acceptedAt?: Date | null } | null },
     actor: { id: string },
     approvedById: string | null,
     reason: string | undefined,
@@ -1673,7 +1673,9 @@ export class OrdersService {
       return tx.order.findUniqueOrThrow({ where: { id }, include: this.orderInclude });
     });
 
-    this.dispatchCancellationDocket(organizationId, cancelled, cancelled.items);
+    // An online order nobody accepted never reached the kitchen, so there is nothing to call off.
+    const neverPrinted = !!order.onlineOrder && !order.onlineOrder.acceptedAt;
+    if (!neverPrinted) this.dispatchCancellationDocket(organizationId, cancelled, cancelled.items);
 
     return { message: 'Order cancelled successfully' };
   }
