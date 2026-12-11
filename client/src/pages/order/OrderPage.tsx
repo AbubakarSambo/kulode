@@ -75,7 +75,8 @@ function Review({ summary, areaName, onBack }: { summary: CheckoutSummary; areaN
       </button>
       <h2 className="text-lg font-semibold">Check your total</h2>
       <div className="space-y-2 rounded-xl border p-4 text-sm">
-        <Line label="Food and drinks" amount={summary.subtotal} />
+        <Line label="Food and drinks" amount={summary.subtotal - (summary.packsAmount ?? 0)} />
+        {(summary.packsAmount ?? 0) > 0 && <Line label="Takeaway packs" amount={summary.packsAmount!} />}
         {summary.vatAmount > 0 && <Line label="VAT" amount={summary.vatAmount} />}
         {summary.entertainmentTaxAmount > 0 && <Line label="Entertainment tax" amount={summary.entertainmentTaxAmount} />}
         {summary.serviceChargeAmount > 0 && <Line label="Service charge" amount={summary.serviceChargeAmount} />}
@@ -267,6 +268,7 @@ function Ordering({ slug, menu }: { slug: string; menu: PublicMenu }) {
           <Textarea id="order-notes" maxLength={200} value={basket.notes} onChange={(e) => set({ notes: e.target.value })} />
         </div>
 
+        {menu.takeoutPacks && <p className="text-xs text-muted-foreground">Takeaway packs for your food are added to the total.</p>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <Button type="submit" size="lg" className="w-full" isLoading={submitting} disabled={!menu.open}>
           See total and pay

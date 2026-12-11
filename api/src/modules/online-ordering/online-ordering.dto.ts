@@ -117,6 +117,11 @@ export class UpdateOnlineOrderingSettingsDto {
   @IsString()
   @MaxLength(25)
   alertPhone?: string;
+
+  /** Menu item added once per portion on online orders; null stops charging for packs. */
+  @IsOptional()
+  @IsUUID()
+  defaultTakeoutPackId?: string | null;
 }
 
 export class DeclineOnlineOrderDto {

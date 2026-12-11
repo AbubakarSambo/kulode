@@ -30,3 +30,30 @@ export function paymentProblem(
   }
   return null;
 }
+
+export interface PackDish {
+  id: string;
+  takeoutPackId: string | null;
+  noTakeoutPack: boolean;
+}
+
+/**
+ * How many takeout packs an online order needs, by pack: one per portion of each dish. A dish uses
+ * its own pack, else the restaurant's default; drinks opt out; the packs themselves never need one.
+ */
+export function packQuantities(
+  lines: Array<{ menuItemId: string; quantity: number }>,
+  dishes: Map<string, PackDish>,
+  defaultPackId: string | null,
+  packIds: Set<string>,
+): Map<string, number> {
+  const needed = new Map<string, number>();
+  for (const line of lines) {
+    const dish = dishes.get(line.menuItemId);
+    if (!dish || dish.noTakeoutPack || packIds.has(dish.id)) continue;
+    const packId = dish.takeoutPackId ?? defaultPackId;
+    if (!packId) continue;
+    needed.set(packId, (needed.get(packId) ?? 0) + line.quantity);
+  }
+  return needed;
+}

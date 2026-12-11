@@ -8,7 +8,7 @@ import { PrintingService } from '../printers';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CheckoutDto, UpdateOnlineOrderingSettingsDto } from './online-ordering.dto';
-import { cleanText, isOpenAt, PAYMENT_WINDOW_MINUTES, paymentProblem } from './online-ordering.rules';
+import { cleanText, isOpenAt, packQuantities, PAYMENT_WINDOW_MINUTES, paymentProblem } from './online-ordering.rules';
 
 interface CheckoutLine {
   menuItemId: string;
@@ -17,6 +17,8 @@ interface CheckoutLine {
   unitPrice: number;
   amount: number;
   notes: string | null;
+  /** A takeout pack added by us, not chosen by the guest. */
+  isPack?: boolean;
 }
 
 const round = (n: number) => Math.round(n * 100) / 100;
@@ -58,8 +60,16 @@ export class OnlineOrderingService implements OnModuleInit {
   async getMenu(slug: string, now = new Date()) {
     const org = await this.openOrganization(slug);
     const settings = org.onlineOrderingSettings!;
+    // Packs are added for the guest at checkout, so they are not sold on their own.
+    const packRows = await this.prisma.menuItem.findMany({
+      where: { organizationId: org.id, takeoutPackId: { not: null } },
+      select: { takeoutPackId: true },
+      distinct: ['takeoutPackId'],
+    });
+    const packIds = packRows.map((r) => r.takeoutPackId!);
+    if (settings.defaultTakeoutPackId) packIds.push(settings.defaultTakeoutPackId);
     const dishes = await this.prisma.menuItem.findMany({
-      where: { organizationId: org.id, isAvailable: true, price: { gt: 0 } },
+      where: { organizationId: org.id, isAvailable: true, price: { gt: 0 }, id: { notIn: packIds } },
       orderBy: { name: 'asc' },
       select: {
         id: true,
@@ -94,6 +104,8 @@ export class OnlineOrderingService implements OnModuleInit {
       // With areas set up the fee depends on the one picked; this is for restaurants with one price.
       deliveryFee: Number(settings.deliveryFee),
       deliveryAreas: areas,
+      // Tells the order page to say that packs are added to the bill.
+      takeoutPacks: packIds.length > 0,
       categories: [...groups.values()]
         .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
         .map(({ id, name, items }) => ({ id, name, items })),
@@ -113,6 +125,10 @@ export class OnlineOrderingService implements OnModuleInit {
     if (dto.enabled) {
       if (org.posMode !== 'RESTAURANT') throw new BadRequestException('Online ordering is for restaurants');
       if (!org.paystackSubaccountCode) throw new BadRequestException('Set up Paystack before switching on online ordering');
+    }
+    if (dto.defaultTakeoutPackId) {
+      const pack = await this.prisma.menuItem.findFirst({ where: { id: dto.defaultTakeoutPackId, organizationId }, select: { id: true } });
+      if (!pack) throw new BadRequestException('That takeout pack is not on your menu');
     }
     const { alertPhone, ...rest } = dto;
     let phone: string | null | undefined;
@@ -157,7 +173,8 @@ export class OnlineOrderingService implements OnModuleInit {
     const phone = normalisePhone(dto.phone, org.phoneCountry, org.phoneBlocklist);
     if (!phone.ok) throw new BadRequestException(PHONE_REJECTION_MESSAGES[phone.reason]);
 
-    const lines = await this.priceLines(org.id, dto.items);
+    const dishLines = await this.priceLines(org.id, dto.items);
+    const lines = [...dishLines, ...(await this.packLines(org.id, dishLines, settings.defaultTakeoutPackId))];
     const subtotal = round(lines.reduce((sum, l) => sum + l.amount, 0));
     const vatApplied = org.vatEnabled;
     const entertainmentTaxApplied = org.entertainmentTaxEnabled;
@@ -316,7 +333,7 @@ export class OnlineOrderingService implements OnModuleInit {
           (await tx.menuItem.findMany({ where: { id: { in: lines.map((l) => l.menuItemId) } }, select: { id: true } })).map((m) => m.id),
         );
         await tx.orderItem.createMany({
-          data: lines.map((l) => ({ ...l, menuItemId: stillThere.has(l.menuItemId) ? l.menuItemId : null, orderId: order.id })),
+          data: lines.map(({ isPack: _isPack, ...l }) => ({ ...l, menuItemId: stillThere.has(l.menuItemId) ? l.menuItemId : null, orderId: order.id })),
         });
 
         const fees = payment.fees / 100;
@@ -430,6 +447,7 @@ export class OnlineOrderingService implements OnModuleInit {
       reference: c.reference,
       paymentUrl: c.paymentUrl,
       subtotal: Number(c.subtotal),
+      packsAmount: round(((c.items as unknown as CheckoutLine[]) ?? []).filter((l) => l.isPack).reduce((sum, l) => sum + l.amount, 0)),
       vatAmount: Number(c.vatAmount),
       entertainmentTaxAmount: Number(c.entertainmentTaxAmount),
       serviceChargeAmount: Number(c.serviceChargeAmount),
@@ -439,6 +457,37 @@ export class OnlineOrderingService implements OnModuleInit {
       amountToPay: Number(c.chargeAmount),
       expiresAt: c.expiresAt,
     };
+  }
+
+  /**
+   * Takeout packs are ordinary menu items ("Takeout Mid Pack"), added here, one per portion, so they
+   * are taxed, reported and printed like any other line. An unavailable or unpriced pack is skipped
+   * rather than blocking the order.
+   */
+  private async packLines(organizationId: string, dishLines: CheckoutLine[], defaultPackId: string | null): Promise<CheckoutLine[]> {
+    const [dishes, linked] = await Promise.all([
+      this.prisma.menuItem.findMany({
+        where: { organizationId, id: { in: dishLines.map((l) => l.menuItemId) } },
+        select: { id: true, takeoutPackId: true, noTakeoutPack: true },
+      }),
+      this.prisma.menuItem.findMany({
+        where: { organizationId, takeoutPackId: { not: null } },
+        select: { takeoutPackId: true },
+        distinct: ['takeoutPackId'],
+      }),
+    ]);
+    const packIds = new Set<string>(linked.map((l) => l.takeoutPackId!));
+    if (defaultPackId) packIds.add(defaultPackId);
+    const needed = packQuantities(dishLines, new Map(dishes.map((d) => [d.id, d])), defaultPackId, packIds);
+    if (needed.size === 0) return [];
+    const packs = await this.prisma.menuItem.findMany({ where: { organizationId, id: { in: [...needed.keys()] } } });
+    return packs
+      .filter((p) => p.isAvailable && Number(p.price) > 0)
+      .map((p) => {
+        const quantity = needed.get(p.id)!;
+        const unitPrice = Number(p.price);
+        return { menuItemId: p.id, itemName: p.name, quantity, unitPrice, amount: round(unitPrice * quantity), notes: null, isPack: true };
+      });
   }
 
   // Prices always come from the menu, never from the guest's browser.

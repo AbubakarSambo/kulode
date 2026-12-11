@@ -19,6 +19,8 @@ export interface PublicMenu {
   deliveryFee: number
   /** When set, the guest picks one and pays its price instead of deliveryFee */
   deliveryAreas?: { id: string; name: string; price: number }[]
+  /** Takeout packs are added to every order, so the page says so */
+  takeoutPacks?: boolean
   categories: { id: string; name: string; items: MenuDish[] }[]
 }
 
@@ -40,6 +42,8 @@ export interface CheckoutSummary {
   reference: string
   paymentUrl: string
   subtotal: number
+  /** Part of subtotal: takeout packs added for the guest */
+  packsAmount?: number
   vatAmount: number
   entertainmentTaxAmount: number
   serviceChargeAmount: number
@@ -69,6 +73,8 @@ export interface OnlineOrderingSettings {
   closesAt: string
   applyServiceCharge: boolean
   alertPhone: string | null
+  /** Menu item added once per portion on every online order; null charges no packs */
+  defaultTakeoutPackId?: string | null
 }
 
 export interface OnlineOrderingConfig {

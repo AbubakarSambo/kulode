@@ -9,7 +9,7 @@ import { toast } from 'sonner'
 import { Plus, Pencil, Trash2, Upload, LayoutGrid, List, Search, CookingPot } from 'lucide-react'
 import { ChefHatIcon } from '@hugeicons/core-free-icons'
 import { Header } from '@/components/layout'
-import { Button, Input, Label, Textarea, Card, CardContent, Badge, ConfirmDialog, EmptyState } from '@/components/ui'
+import { Button, Input, Label, Textarea, Card, CardContent, Badge, ConfirmDialog, EmptyState, SearchableSelect } from '@/components/ui'
 import { Modal } from '@/components/shared/Modal'
 import { CsvImportModal, type CsvColumn } from '@/components/shared/CsvImportModal'
 import { menuCategoriesApi, menuItemsApi } from '@/api'
@@ -26,9 +26,17 @@ const itemSchema = z.object({
   price: z.number().min(0, 'Price must be 0 or greater'),
   categoryIds: z.array(z.string()),
   durationMinutes: z.number().min(0, 'Duration must be 0 or greater').optional(),
+  // DEFAULT = the restaurant's pack, NONE = no pack, otherwise the id of a pack menu item
+  packChoice: z.string().optional(),
 })
 
 type ItemFormData = z.infer<typeof itemSchema>
+
+const packChoiceOf = (item: MenuItem) => (item.noTakeoutPack ? 'NONE' : (item.takeoutPackId ?? 'DEFAULT'))
+const packFields = (choice: string | undefined) => ({
+  takeoutPackId: choice && choice !== 'DEFAULT' && choice !== 'NONE' ? choice : null,
+  noTakeoutPack: choice === 'NONE',
+})
 
 const CSV_COLUMNS: CsvColumn[] = [
   { key: 'name', label: 'Name', required: true },
@@ -58,6 +66,8 @@ export function MenuManagementPage() {
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
+  const [bulkPackOpen, setBulkPackOpen] = useState(false)
+  const [bulkPackChoice, setBulkPackChoice] = useState('DEFAULT')
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
   const [search, setSearch] = useState('')
 
@@ -91,8 +101,10 @@ export function MenuManagementPage() {
   const selectedCategoryIds = itemForm.watch('categoryIds') ?? []
 
   const saveItem = useMutation({
-    mutationFn: (data: ItemFormData) =>
-      editingItem ? menuItemsApi.update(editingItem.id, data) : menuItemsApi.create(data),
+    mutationFn: ({ packChoice, ...data }: ItemFormData) => {
+      const body = { ...data, ...packFields(packChoice) }
+      return editingItem ? menuItemsApi.update(editingItem.id, body) : menuItemsApi.create(body)
+    },
     onSuccess: (_saved, data) => {
       posthog.capture(editingItem ? 'pos_menu_item_updated' : 'pos_menu_item_created', { zero_price: Number(data.price) === 0 })
       queryClient.invalidateQueries({ queryKey: ['menu-items'] })
@@ -106,6 +118,18 @@ export function MenuManagementPage() {
       const message = (err as { response?: { data?: { message?: string | string[] } } })?.response?.data?.message
       toast.error('Failed to save item', { description: Array.isArray(message) ? message[0] : message })
     },
+  })
+
+  // One update per item: there is no bulk endpoint, and a menu rarely needs more than a few dozen.
+  const bulkSetPack = useMutation({
+    mutationFn: (ids: string[]) => Promise.all(ids.map((id) => menuItemsApi.update(id, packFields(bulkPackChoice)))),
+    onSuccess: (_r, ids) => {
+      queryClient.invalidateQueries({ queryKey: ['menu-items'] })
+      toast.success(`Takeout pack set on ${ids.length} item${ids.length === 1 ? '' : 's'}`)
+      setBulkPackOpen(false)
+      setSelectedIds(new Set())
+    },
+    onError: () => toast.error('Could not set the takeout pack on every item'),
   })
 
   const toggleAvailability = useMutation({
@@ -165,9 +189,15 @@ export function MenuManagementPage() {
     setSelectedIds(allSelected ? new Set() : new Set(filteredItems?.map((i) => i.id)))
   }
 
+  const packOptions = (excludeId?: string) => [
+    { id: 'DEFAULT', label: 'Restaurant default pack' },
+    { id: 'NONE', label: 'No pack (drinks, the packs themselves)' },
+    ...(items ?? []).filter((i) => i.id !== excludeId).map((i) => ({ id: i.id, label: i.name })),
+  ]
+
   const openNewItem = () => {
     setEditingItem(null)
-    itemForm.reset({ name: '', description: '', price: undefined, categoryIds: [], durationMinutes: undefined })
+    itemForm.reset({ name: '', description: '', price: undefined, categoryIds: [], durationMinutes: undefined, packChoice: 'DEFAULT' })
     setItemModalOpen(true)
   }
 
@@ -179,6 +209,7 @@ export function MenuManagementPage() {
       price: item.price,
       categoryIds: item.categories.map((c) => c.id),
       durationMinutes: item.durationMinutes,
+      packChoice: packChoiceOf(item),
     })
     setItemModalOpen(true)
   }
@@ -258,6 +289,9 @@ export function MenuManagementPage() {
               <div className="flex gap-2">
                 <Button variant="outline" size="sm" onClick={() => setSelectedIds(new Set())}>
                   Cancel
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => setBulkPackOpen(true)}>
+                  Takeout Pack
                 </Button>
                 <Button variant="outline" size="sm" onClick={() => setBulkDeleteOpen(true)}>
                   <Trash2 className="mr-1.5 h-4 w-4 text-destructive" /> Delete Selected
@@ -479,6 +513,16 @@ export function MenuManagementPage() {
             />
           </div>
           <div>
+            <Label>Takeout pack (online orders)</Label>
+            <SearchableSelect
+              options={packOptions(editingItem?.id)}
+              value={itemForm.watch('packChoice') ?? 'DEFAULT'}
+              onChange={(v) => itemForm.setValue('packChoice', v)}
+              placeholder="Search your menu"
+            />
+            <p className="mt-1 text-xs text-muted-foreground">One pack is added per portion on pickup and delivery orders.</p>
+          </div>
+          <div>
             <Label>Categories</Label>
             {categories && categories.length > 0 ? (
               <div className="flex flex-wrap gap-2">
@@ -519,6 +563,18 @@ export function MenuManagementPage() {
         isDangerous
         isLoading={deleteItem.isPending}
       />
+
+      <Modal isOpen={bulkPackOpen} onClose={() => setBulkPackOpen(false)} title="Takeout Pack">
+        <div className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            Choose the pack added to online orders for each of the {selectedIds.size} selected item{selectedIds.size === 1 ? '' : 's'}.
+          </p>
+          <SearchableSelect options={packOptions()} value={bulkPackChoice} onChange={setBulkPackChoice} placeholder="Search your menu" />
+          <Button className="w-full" isLoading={bulkSetPack.isPending} onClick={() => bulkSetPack.mutate(Array.from(selectedIds))}>
+            Apply
+          </Button>
+        </div>
+      </Modal>
 
       <ConfirmDialog
         isOpen={bulkDeleteOpen}

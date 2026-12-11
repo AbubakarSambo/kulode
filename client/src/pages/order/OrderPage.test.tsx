@@ -70,6 +70,24 @@ describe('online ordering pages', () => {
     })
   })
 
+  it('tells the guest takeaway packs are added, and shows them as their own line on the review', async () => {
+    vi.mocked(onlineOrderingApi.getMenu).mockResolvedValue({ ...menu, takeoutPacks: true })
+    vi.mocked(onlineOrderingApi.checkout).mockResolvedValue({
+      reference: 'ONL-2', paymentUrl: 'https://pay.example', subtotal: 8700, packsAmount: 700, vatAmount: 0, entertainmentTaxAmount: 0,
+      serviceChargeAmount: 0, deliveryFee: 0, total: 8700, processingFee: 200, amountToPay: 8900,
+    })
+    const user = userEvent.setup()
+    at('/order/demo')
+    await user.click(await screen.findByRole('button', { name: 'Add Jollof' }))
+    await user.click(screen.getByRole('button', { name: /View order/ }))
+    expect(screen.getByText('Takeaway packs for your food are added to the total.')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Your name'), 'Ada')
+    await user.type(screen.getByLabelText('Phone number'), '08031234511')
+    await user.click(screen.getByRole('button', { name: 'See total and pay' }))
+    expect(await screen.findByText('Takeaway packs')).toBeInTheDocument()
+    expect(screen.getByText('Food and drinks').parentElement).toHaveTextContent('₦8,000')
+  })
+
   it('narrows the menu as the guest searches, keeping what is in the basket', async () => {
     const user = userEvent.setup()
     at('/order/demo')
