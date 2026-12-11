@@ -618,6 +618,8 @@ export interface OrderPayment {
   // e.g. in a list showing when a payment was actually taken.
   paymentDate: string
   createdAt: string
+  /** Recorded by a Moniepoint POS or transfer match, not by a person */
+  isAutoRecorded?: boolean
   /** For a wallet payment: who approved putting the customer into debt */
   walletTransactions?: { approvedBy?: { firstName: string; lastName: string } | null }[]
 }

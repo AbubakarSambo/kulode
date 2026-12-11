@@ -38,6 +38,9 @@ const OPEN_STATUSES: OrderStatus[] = [OrderStatus.OPEN, OrderStatus.IN_KITCHEN, 
 // still voidable, and still eligible to be closed out with an actual payment.
 const VOIDABLE_STATUSES: OrderStatus[] = [...OPEN_STATUSES, OrderStatus.CLOSED_UNPAID];
 const PAYABLE_STATUSES: OrderStatus[] = [...OPEN_STATUSES, OrderStatus.CLOSED_UNPAID];
+// How long after an auto-reconciled (POS / transfer) close a waiter can name the guest with no
+// reason or supervisor. Keep in step with AUTO_CLOSE_ATTACH_WINDOW_MS in the client.
+export const AUTO_CLOSE_ATTACH_WINDOW_MS = 5 * 60 * 1000;
 
 function toNumber(val: Prisma.Decimal | number): number {
   return typeof val === 'number' ? val : Number(val);
@@ -1017,6 +1020,7 @@ export class OrdersService {
     const paid = order.status === OrderStatus.CLOSED_PAID;
     const changing = (dto.customerId ?? null) !== order.customerId;
     let approvedById: string | undefined;
+    let graceNote: string | undefined;
     if (paid && changing) {
       const org = await this.prisma.organization.findUniqueOrThrow({
         where: { id: organizationId },
@@ -1024,13 +1028,27 @@ export class OrdersService {
       });
       if (org.loyaltyEnabled) {
         if (!actor) throw new ForbiddenException('Approval required');
-        const reason = dto.reason?.trim();
-        if (!reason) throw new BadRequestException({ message: 'Give a reason for changing the customer on a paid order', code: 'REASON_REQUIRED' });
-        const shift = { shiftStartTime: org.shiftStartTime, shiftEndTime: org.shiftEndTime };
-        if (!order.closedAt || businessDateFor(order.closedAt, shift).getTime() !== businessDateFor(new Date(), shift).getTime()) {
-          throw new BadRequestException({ message: 'A paid order can only be changed on the same business day', code: 'PAID_ORDER_LOCKED' });
+        // A Moniepoint POS or transfer closes the order the moment it lands, before the waiter
+        // can attach the guest. For a short while after that, naming the guest on an order that
+        // has none moves no spend between members, so it needs no reason or supervisor.
+        const freshAutoClose =
+          !order.customerId &&
+          !!dto.customerId &&
+          !!order.closedAt &&
+          Date.now() - order.closedAt.getTime() <= AUTO_CLOSE_ATTACH_WINDOW_MS &&
+          (await this.prisma.payment.count({ where: { orderId: id, organizationId, isAutoRecorded: true } })) > 0;
+        if (freshAutoClose) {
+          approvedById = actor.id;
+          graceNote = 'Attached within minutes of an auto-reconciled payment';
+        } else {
+          const reason = dto.reason?.trim();
+          if (!reason) throw new BadRequestException({ message: 'Give a reason for changing the customer on a paid order', code: 'REASON_REQUIRED' });
+          const shift = { shiftStartTime: org.shiftStartTime, shiftEndTime: org.shiftEndTime };
+          if (!order.closedAt || businessDateFor(order.closedAt, shift).getTime() !== businessDateFor(new Date(), shift).getTime()) {
+            throw new BadRequestException({ message: 'A paid order can only be changed on the same business day', code: 'PAID_ORDER_LOCKED' });
+          }
+          approvedById = await this.resolveApprover(organizationId, actor, dto.approverPin);
         }
-        approvedById = await this.resolveApprover(organizationId, actor, dto.approverPin);
       }
     }
 
@@ -1041,7 +1059,7 @@ export class OrdersService {
     });
 
     if (paid && changing && approvedById) {
-      const note = dto.reason?.trim();
+      const note = graceNote ?? dto.reason?.trim();
       // Spend follows the order: take it off the old customer, give it to the new one (if a member).
       if (order.customerId) await reverseOrderSpend(this.prisma, id, order.customerId, { actorId: approvedById, note });
       if (dto.customerId) await creditOrderSpendSafe(this.prisma, this.logger, id, { force: true, actorId: approvedById, note });

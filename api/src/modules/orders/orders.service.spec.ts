@@ -60,6 +60,8 @@ function createMockPrisma() {
       findUniqueOrThrow: jest.fn(),
     },
     menuItem: { findMany: jest.fn() },
+    // setCustomer asks whether the closing payment was auto-recorded.
+    payment: { count: jest.fn().mockResolvedValue(0) },
     deliveryArea: { findFirst: jest.fn() },
     // Credit sales need no approval unless a test turns it on
     organization: { findUniqueOrThrow: jest.fn(), findUnique: jest.fn() },
@@ -1004,6 +1006,48 @@ describe('OrdersService — status transitions across the waiter/cashier split',
       await service.setCustomer(ORG_ID, ORDER_ID, { customerId: NEW, reason: 'Forgot number' }, SUPERVISOR);
       expect(reverseOrderSpend).not.toHaveBeenCalled();
       expect(creditOrderSpendSafe).toHaveBeenCalled();
+    });
+
+    describe('just after an auto-reconciled close', () => {
+      const MINUTE = 60_000;
+      beforeEach(() => prisma.payment.count.mockResolvedValue(1));
+
+      it('lets a waiter name the guest with no reason or PIN, and credits the spend', async () => {
+        prisma.order.findFirst.mockResolvedValue(paid({ customerId: null, closedAt: new Date(Date.now() - 2 * MINUTE) }));
+        await service.setCustomer(ORG_ID, ORDER_ID, { customerId: NEW }, WAITER);
+        expect(prisma.order.update).toHaveBeenCalled();
+        expect(reverseOrderSpend).not.toHaveBeenCalled();
+        expect(creditOrderSpendSafe).toHaveBeenCalledWith(prisma, expect.anything(), ORDER_ID, {
+          force: true,
+          actorId: WAITER.id,
+          note: expect.stringContaining('auto-reconciled'),
+        });
+      });
+
+      it('is refused after the window, falling back to the reason and supervisor gate', async () => {
+        prisma.order.findFirst.mockResolvedValue(paid({ customerId: null, closedAt: new Date(Date.now() - 6 * MINUTE) }));
+        await expect(service.setCustomer(ORG_ID, ORDER_ID, { customerId: NEW }, WAITER)).rejects.toMatchObject({
+          response: expect.objectContaining({ code: 'REASON_REQUIRED' }),
+        });
+        expect(prisma.order.update).not.toHaveBeenCalled();
+      });
+
+      it('does not apply when the payment was not auto-recorded (cash, manual assignment)', async () => {
+        prisma.payment.count.mockResolvedValue(0);
+        prisma.order.findFirst.mockResolvedValue(paid({ customerId: null, closedAt: new Date(Date.now() - 2 * MINUTE) }));
+        await expect(service.setCustomer(ORG_ID, ORDER_ID, { customerId: NEW }, WAITER)).rejects.toMatchObject({
+          response: expect.objectContaining({ code: 'REASON_REQUIRED' }),
+        });
+        expect(prisma.order.update).not.toHaveBeenCalled();
+      });
+
+      it('does not apply to swapping a member already on the order', async () => {
+        prisma.order.findFirst.mockResolvedValue(paid({ customerId: OLD, closedAt: new Date(Date.now() - 2 * MINUTE) }));
+        await expect(service.setCustomer(ORG_ID, ORDER_ID, { customerId: NEW }, WAITER)).rejects.toMatchObject({
+          response: expect.objectContaining({ code: 'REASON_REQUIRED' }),
+        });
+        expect(prisma.order.update).not.toHaveBeenCalled();
+      });
     });
 
     it('is not gated while the order is still open', async () => {
