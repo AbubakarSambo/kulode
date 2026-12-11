@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.10.1': {
+    version: '1.10.1',
+    date: '2026-12-11',
+    title: 'Online Order Notes Reach the Kitchen',
+    type: 'patch',
+    features: [
+      {
+        title: 'Guest Notes Now Print on the Kitchen Docket',
+        description: 'When a guest types something in "Anything we should know?" on an online order, such as "no ice" or an allergy, it now prints under their name on the kitchen and bar docket instead of only showing on the order screen.',
+        tag: 'Stability',
+      },
+    ],
+  },
   '1.10.0': {
     version: '1.10.0',
     date: '2026-12-10',

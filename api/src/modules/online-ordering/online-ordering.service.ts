@@ -8,7 +8,7 @@ import { PrintingService } from '../printers';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CheckoutDto, UpdateOnlineOrderingSettingsDto } from './online-ordering.dto';
-import { cleanText, isOpenAt, PAYMENT_WINDOW_MINUTES, paymentProblem } from './online-ordering.rules';
+import { cleanText, isOpenAt, onlineDocketHeading, PAYMENT_WINDOW_MINUTES, paymentProblem } from './online-ordering.rules';
 
 interface CheckoutLine {
   menuItemId: string;
@@ -359,10 +359,7 @@ export class OnlineOrderingService implements OnModuleInit {
         {
           id: created.orderId,
           source: `Online ${kind}`,
-          heading: [`ONLINE ${kind} - ${checkout.customerName}`, checkout.deliveryAreaName]
-            .filter(Boolean)
-            .join('\n')
-            .replace(/[^\x20-\x7e\n]/g, '?'),
+          heading: onlineDocketHeading(kind, checkout.customerName, checkout.deliveryAreaName, checkout.notes),
         },
         created.items.map((i) => ({ id: i.id, menuItemId: i.menuItemId, itemName: i.itemName, quantity: Number(i.quantity), notes: i.notes })),
       )
