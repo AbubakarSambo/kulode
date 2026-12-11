@@ -46,7 +46,7 @@ describe('OnlineOrderingService.sweep', () => {
       },
     };
     const paystack: any = { getTransaction: jest.fn().mockResolvedValue(null) };
-    const service = new OnlineOrderingService(prisma, paystack, {} as any);
+    const service = new OnlineOrderingService(prisma, paystack);
     const confirm = jest.spyOn(service, 'confirmPayment').mockResolvedValue({ success: true });
     return { prisma, paystack, service, confirm };
   }

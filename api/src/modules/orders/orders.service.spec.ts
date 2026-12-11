@@ -242,6 +242,28 @@ describe('OrdersService — status transitions across the waiter/cashier split',
     });
   });
 
+  describe('cancelling a paid online order', () => {
+    const items = [{ id: 'item-1', menuItemId: 'menu-1', itemName: 'Burger', quantity: 2, notes: null }];
+    const arrange = (acceptedAt: Date | null) => {
+      prisma.order.findFirst.mockResolvedValue(orderWith({ status: 'OPEN', onlineOrder: { id: 'o1', acceptedAt } }));
+      prisma.__tx.order.updateMany.mockResolvedValue({ count: 1 });
+      (prisma.__tx as any).onlineOrder = { update: jest.fn() };
+      prisma.__tx.order.findUniqueOrThrow.mockResolvedValue(orderWith({ status: 'CANCELLED', items }));
+    };
+
+    it('sends no VOID docket when the kitchen was never told (not accepted yet)', async () => {
+      arrange(null);
+      await service.cancel(ORG_ID, ORDER_ID, SUPERVISOR);
+      expect(printingService.dispatchDocketsForCancellation).not.toHaveBeenCalled();
+    });
+
+    it('still sends it once the order was accepted and printed', async () => {
+      arrange(new Date());
+      await service.cancel(ORG_ID, ORDER_ID, SUPERVISOR);
+      expect(printingService.dispatchDocketsForCancellation).toHaveBeenCalled();
+    });
+  });
+
   // ─── supervisor approval for a cashier's void/discount ──────────────────────
 
   describe('void/discount approval', () => {
