@@ -4,7 +4,6 @@ import { randomBytes } from 'crypto';
 import { normalisePhone, PHONE_REJECTION_MESSAGES, phoneDigitVariants } from '../../common/phone';
 import { computeOrderCharges } from '../orders/order-charges';
 import { OnlineOrderPayment, PaystackService } from '../paystack/paystack.service';
-import { PrintingService } from '../printers';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CheckoutDto, UpdateOnlineOrderingSettingsDto } from './online-ordering.dto';
@@ -34,7 +33,6 @@ export class OnlineOrderingService implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     private readonly paystack: PaystackService,
-    private readonly printing: PrintingService,
     @Optional() private readonly analytics?: AnalyticsService,
   ) {}
 
@@ -373,22 +371,7 @@ export class OnlineOrderingService implements OnModuleInit {
       delivery_fee: Number(checkout.deliveryFee),
       delivery_area: checkout.deliveryAreaName,
     });
-    // After the commit and not awaited: a printer being down must never fail a payment.
-    const kind = checkout.fulfilment === 'DELIVERY' ? 'DELIVERY' : 'PICKUP';
-    this.printing
-      .dispatchDocketsForNewItems(
-        checkout.organizationId,
-        {
-          id: created.orderId,
-          source: `Online ${kind}`,
-          heading: [`ONLINE ${kind} - ${checkout.customerName}`, checkout.deliveryAreaName]
-            .filter(Boolean)
-            .join('\n')
-            .replace(/[^\x20-\x7e\n]/g, '?'),
-        },
-        created.items.map((i) => ({ id: i.id, menuItemId: i.menuItemId, itemName: i.itemName, quantity: Number(i.quantity), notes: i.notes })),
-      )
-      .catch((err) => this.logger.warn(`Print dispatch failed for online order ${created.orderId}: ${(err as Error).message}`));
+    // No docket yet: the kitchen is told when staff accept the order (OnlineOrderDeskService.accept).
     return { success: true };
   }
 

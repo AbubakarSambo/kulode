@@ -54,3 +54,21 @@ export function packQuantities(
   }
   return needed;
 }
+
+/**
+ * The bold block at the top of a kitchen docket for an online order. Includes the guest's own note
+ * ("no ice", an allergy) so the kitchen sees what the guest asked for; phone and address stay off,
+ * the kitchen does not need them. Thermal printers only take plain ASCII.
+ */
+export function onlineDocketHeading(
+  kind: 'DELIVERY' | 'PICKUP',
+  customerName: string,
+  deliveryAreaName: string | null | undefined,
+  note: string | null | undefined,
+): string {
+  const noteLine = cleanText(note ?? undefined);
+  return [`ONLINE ${kind} - ${customerName}`, deliveryAreaName, noteLine ? `NOTE: ${noteLine}` : null]
+    .filter(Boolean)
+    .join('\n')
+    .replace(/[^\x20-\x7e\n]/g, '?');
+}

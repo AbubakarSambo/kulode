@@ -25,7 +25,8 @@ describe('OnlineOrderDeskService', () => {
   const orders = { cancel: jest.fn() };
   const whatsapp = { sendCustomerTemplate: jest.fn() };
   const paystack = { createRefund: jest.fn(), onRefund: jest.fn() };
-  const desk = new OnlineOrderDeskService(prisma as never, orders as never, whatsapp as never, paystack as never);
+  const printing = { dispatchDocketsForNewItems: jest.fn() };
+  const desk = new OnlineOrderDeskService(prisma as never, orders as never, whatsapp as never, paystack as never, printing as never);
 
   beforeAll(() => jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined));
   beforeEach(() => {
@@ -46,6 +47,29 @@ describe('OnlineOrderDeskService', () => {
       templateName: 'online_order_confirmed_v1',
       bodyValues: ['Ada', 'Living Room', '#A3F9B2C1', 'NGN 10,355'],
     });
+  });
+
+  it('prints the docket, with the guest note, only when the order is accepted', async () => {
+    prisma.onlineOrder.findFirst.mockResolvedValue({ ...checkout, deliveryAreaName: null, notes: 'No ice' });
+    (prisma as any).orderItem = { findMany: jest.fn().mockResolvedValue([{ id: 'i1', menuItemId: 'm1', itemName: 'Mojito', quantity: 2, notes: null }]) };
+    await desk.accept('org1', 'c1', 'u1');
+    await new Promise((r) => setImmediate(r));
+    expect(printing.dispatchDocketsForNewItems).toHaveBeenCalledWith(
+      'org1',
+      expect.objectContaining({ id: ORDER_ID, heading: 'ONLINE PICKUP - Ada\nNOTE: No ice' }),
+      [expect.objectContaining({ itemName: 'Mojito', quantity: 2 })],
+    );
+  });
+
+  it('prints nothing when another till got there first, or a printer fails', async () => {
+    prisma.onlineOrder.updateMany.mockResolvedValue({ count: 0 });
+    await expect(desk.accept('org1', 'c1', 'u1')).rejects.toThrow(BadRequestException);
+    expect(printing.dispatchDocketsForNewItems).not.toHaveBeenCalled();
+
+    prisma.onlineOrder.updateMany.mockResolvedValue({ count: 1 });
+    (prisma as any).orderItem = { findMany: jest.fn().mockResolvedValue([{ id: 'i1', itemName: 'Mojito', quantity: 1 }]) };
+    printing.dispatchDocketsForNewItems.mockRejectedValue(new Error('printer offline'));
+    await expect(desk.accept('org1', 'c1', 'u1')).resolves.toEqual({ notified: true });
   });
 
   it('sends nothing when another till got there first', async () => {
