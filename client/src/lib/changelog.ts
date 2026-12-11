@@ -21,7 +21,7 @@ export const changelogData: Record<string, ChangelogEntry> = {
     features: [
       {
         title: 'Waiters Have 5 Minutes to Add the Customer',
-        description: 'When a card swipe or bank transfer pays an order, it closes straight away. For the next 5 minutes the waiter can still add the customer, with no reason or supervisor PIN, so the customer gets their loyalty credit for that order. The order shows a reminder while the time is open.',
+        description: 'When a card swipe or bank transfer pays an order, it closes straight away. For the next 5 minutes the waiter can still add the customer, with no reason or supervisor PIN, so the customer gets their loyalty credit for that order. The order shows a reminder while the time is open. Turn it on under Settings, Organization, "Add the customer after a card or transfer payment". It is off until you do.',
         tag: 'Stability',
       },
     ],

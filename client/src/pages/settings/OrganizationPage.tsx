@@ -24,6 +24,7 @@ const organizationSchema = z.object({
   showQrCode: z.boolean().optional(),
   showTakingsStrip: z.boolean().optional(),
   waitersOwnTablesOnly: z.boolean().optional(),
+  attachCustomerAfterAutoClose: z.boolean().optional(),
   creditSaleApproval: z.boolean().optional(),
   itemUndoWindowSeconds: z.number().int().min(0).max(600).optional(),
   shiftStartTime: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'Use HH:mm format').optional(),
@@ -107,6 +108,7 @@ export function OrganizationPage() {
       showQrCode: false,
       showTakingsStrip: false,
       waitersOwnTablesOnly: false,
+      attachCustomerAfterAutoClose: false,
       creditSaleApproval: false,
       itemUndoWindowSeconds: 20,
       shiftStartTime: '00:00',
@@ -140,6 +142,7 @@ export function OrganizationPage() {
         showQrCode: organization.showQrCode ?? false,
         showTakingsStrip: organization.showTakingsStrip ?? false,
         waitersOwnTablesOnly: organization.waitersOwnTablesOnly ?? false,
+        attachCustomerAfterAutoClose: organization.attachCustomerAfterAutoClose ?? false,
         creditSaleApproval: organization.creditSaleApproval ?? false,
         itemUndoWindowSeconds: organization.itemUndoWindowSeconds ?? 20,
         shiftStartTime: organization.shiftStartTime || '00:00',
@@ -169,6 +172,7 @@ export function OrganizationPage() {
         showQrCode: !!data.showQrCode,
         showTakingsStrip: !!data.showTakingsStrip,
         waitersOwnTablesOnly: !!data.waitersOwnTablesOnly,
+        attachCustomerAfterAutoClose: !!data.attachCustomerAfterAutoClose,
         creditSaleApproval: !!data.creditSaleApproval,
         itemUndoWindowSeconds: Math.max(0, Math.min(600, Math.round(Number(data.itemUndoWindowSeconds) || 0))),
         taxRate: Number(data.taxRate) || 0,
@@ -615,6 +619,22 @@ export function OrganizationPage() {
                   Waiters see free tables and their own. Other waiters' tables show as taken and can't be
                   opened or changed. Moving a table or changing its waiter is for cashiers and above, so
                   at handover a supervisor reassigns the tables of anyone going home.
+                </p>
+              </div>
+              <div className="space-y-3 border-t border-border pt-4">
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={watch('attachCustomerAfterAutoClose') || false}
+                    onChange={(e) => setValue('attachCustomerAfterAutoClose', e.target.checked, { shouldDirty: true })}
+                    className="h-4 w-4 rounded border-gray-300"
+                  />
+                  <span className="text-sm font-medium">Add the customer after a card or transfer payment</span>
+                </label>
+                <p className="text-xs text-muted-foreground">
+                  A card swipe or bank transfer closes the order the moment it lands. With this on, the order
+                  reminds the waiter to add the customer for 5 minutes, and with loyalty on they can do it
+                  without a supervisor's PIN, so the customer still earns their credit.
                 </p>
               </div>
               <div className="space-y-3 border-t border-border pt-4">

@@ -1024,7 +1024,7 @@ export class OrdersService {
     if (paid && changing) {
       const org = await this.prisma.organization.findUniqueOrThrow({
         where: { id: organizationId },
-        select: { loyaltyEnabled: true, shiftStartTime: true, shiftEndTime: true },
+        select: { loyaltyEnabled: true, attachCustomerAfterAutoClose: true, shiftStartTime: true, shiftEndTime: true },
       });
       if (org.loyaltyEnabled) {
         if (!actor) throw new ForbiddenException('Approval required');
@@ -1032,6 +1032,7 @@ export class OrdersService {
         // can attach the guest. For a short while after that, naming the guest on an order that
         // has none moves no spend between members, so it needs no reason or supervisor.
         const freshAutoClose =
+          org.attachCustomerAfterAutoClose &&
           !order.customerId &&
           !!dto.customerId &&
           !!order.closedAt &&

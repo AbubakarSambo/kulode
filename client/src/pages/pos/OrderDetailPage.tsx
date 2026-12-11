@@ -565,15 +565,16 @@ function SyncedOrderView({ id }: { id: string }) {
   // supervisor's authority (their PIN, from anyone below supervisor).
   const loyaltyOn = useLoyaltyOn()
   // A POS or transfer closes the order the instant it lands, before the waiter can name the guest.
-  // For a few minutes after that, naming a guest on an order that has none needs no reason or PIN
-  // (the server enforces the same window, so a skewed clock here only means the form shows).
+  // For a few minutes after that, we remind the waiter to name the guest, and with loyalty on that
+  // needs no reason or PIN (the server enforces the same window, so a skewed clock here only means
+  // the form shows). With loyalty off a paid order was never gated, but the reminder still helps.
   const [nowMs, setNowMs] = useState(() => Date.now())
   const closedAtMs = order?.closedAt ? new Date(order.closedAt).getTime() : null
   const autoCloseWindowLeftMs =
     order?.status === 'CLOSED_PAID' && !order.customerId && closedAtMs && order.payments.some((p) => p.isAutoRecorded)
       ? closedAtMs + AUTO_CLOSE_ATTACH_WINDOW_MS - nowMs
       : 0
-  const autoCloseWindowOpen = loyaltyOn && autoCloseWindowLeftMs > 0
+  const autoCloseWindowOpen = !!organization?.attachCustomerAfterAutoClose && autoCloseWindowLeftMs > 0
   useEffect(() => {
     if (!autoCloseWindowOpen) return
     const timer = setInterval(() => setNowMs(Date.now()), 15_000)
@@ -1228,7 +1229,7 @@ function SyncedOrderView({ id }: { id: string }) {
         {autoCloseWindowOpen && canEditCustomerOrWaiter && (
           <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 p-3">
             <p className="text-sm text-foreground">
-              Payment received. Add the customer within {Math.max(1, Math.ceil(autoCloseWindowLeftMs / 60_000))} min so they earn loyalty.
+              Payment received. Add the customer within {Math.max(1, Math.ceil(autoCloseWindowLeftMs / 60_000))} min{loyaltyOn ? ' so they earn loyalty' : ''}.
             </p>
             <Button
               size="sm"

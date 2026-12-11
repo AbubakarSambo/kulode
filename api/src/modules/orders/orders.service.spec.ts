@@ -1010,7 +1010,29 @@ describe('OrdersService — status transitions across the waiter/cashier split',
 
     describe('just after an auto-reconciled close', () => {
       const MINUTE = 60_000;
-      beforeEach(() => prisma.payment.count.mockResolvedValue(1));
+      beforeEach(() => {
+        prisma.payment.count.mockResolvedValue(1);
+        prisma.organization.findUniqueOrThrow.mockResolvedValue({
+          loyaltyEnabled: true,
+          attachCustomerAfterAutoClose: true,
+          shiftStartTime: '00:00',
+          shiftEndTime: '23:59',
+        });
+      });
+
+      it('does nothing special when the org has not turned the setting on', async () => {
+        prisma.organization.findUniqueOrThrow.mockResolvedValue({
+          loyaltyEnabled: true,
+          attachCustomerAfterAutoClose: false,
+          shiftStartTime: '00:00',
+          shiftEndTime: '23:59',
+        });
+        prisma.order.findFirst.mockResolvedValue(paid({ customerId: null, closedAt: new Date(Date.now() - 2 * MINUTE) }));
+        await expect(service.setCustomer(ORG_ID, ORDER_ID, { customerId: NEW }, WAITER)).rejects.toMatchObject({
+          response: expect.objectContaining({ code: 'REASON_REQUIRED' }),
+        });
+        expect(prisma.order.update).not.toHaveBeenCalled();
+      });
 
       it('lets a waiter name the guest with no reason or PIN, and credits the spend', async () => {
         prisma.order.findFirst.mockResolvedValue(paid({ customerId: null, closedAt: new Date(Date.now() - 2 * MINUTE) }));

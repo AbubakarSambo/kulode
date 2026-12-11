@@ -197,6 +197,8 @@ export interface Organization {
   showQrCode: boolean
   showTakingsStrip: boolean
   waitersOwnTablesOnly: boolean
+  /** A few minutes after a POS or transfer closes an order, the waiter can add the customer with no supervisor */
+  attachCustomerAfterAutoClose?: boolean
   /** Credit sales need a supervisor or manager to approve them */
   creditSaleApproval?: boolean
   itemUndoWindowSeconds?: number
