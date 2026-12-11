@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.11.1': {
+    version: '1.11.1',
+    date: '2026-12-11',
+    title: 'Add the Customer After a Card or Transfer Payment',
+    type: 'patch',
+    features: [
+      {
+        title: 'Waiters Have 5 Minutes to Add the Customer',
+        description: 'When a card swipe or bank transfer pays an order, it closes straight away. For the next 5 minutes the waiter can still add the customer, with no reason or supervisor PIN, so the customer gets their loyalty credit for that order. The order shows a reminder while the time is open. Turn it on under Settings, Organization, "Add the customer after a card or transfer payment". It is off until you do.',
+        tag: 'Stability',
+      },
+    ],
+  },
   '1.11.0': {
     version: '1.11.0',
     date: '2026-12-11',

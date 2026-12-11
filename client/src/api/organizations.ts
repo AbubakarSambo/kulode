@@ -16,6 +16,7 @@ export interface UpdateOrganizationData {
   showQrCode?: boolean
   showTakingsStrip?: boolean
   waitersOwnTablesOnly?: boolean
+  attachCustomerAfterAutoClose?: boolean
   creditSaleApproval?: boolean
   itemUndoWindowSeconds?: number
   shiftStartTime?: string

@@ -333,6 +333,9 @@ model Organization {
   // the floor, can't change another waiter's order, and can't move a table or reassign its waiter
   // (cashier and up still can). Off by default; enforced in OrdersService, not just the client.
   waitersOwnTablesOnly    Boolean   @default(false) @map("waiters_own_tables_only")
+  // After a Moniepoint POS or transfer closes an order, the waiter gets a few minutes to add the
+  // customer with no reason or supervisor PIN (when loyalty is on), and sees a reminder. Off by default.
+  attachCustomerAfterAutoClose Boolean @default(false) @map("attach_customer_after_auto_close")
   // A wallet payment that puts the customer into debt needs a supervisor or manager to approve it.
   creditSaleApproval      Boolean   @default(false) @map("credit_sale_approval")
   // How long (seconds) after adding an item the same waiter can take it back off without a
