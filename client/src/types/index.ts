@@ -559,9 +559,8 @@ export interface MenuItem {
   imageUrl?: string
   isAvailable: boolean
   durationMinutes?: number
-  // Online orders add this pack per portion; null means the restaurant's default pack
+  // Online orders add this pack (another menu item) per portion; null adds none
   takeoutPackId?: string | null
-  noTakeoutPack?: boolean
   ingredients: MenuItemIngredient[]
   // Ingredient cost of one serving at today's inventory costs; null when there's no recipe
   plateCost: number | null

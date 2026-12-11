@@ -268,7 +268,6 @@ function Ordering({ slug, menu }: { slug: string; menu: PublicMenu }) {
           <Textarea id="order-notes" maxLength={200} value={basket.notes} onChange={(e) => set({ notes: e.target.value })} />
         </div>
 
-        {menu.takeoutPacks && <p className="text-xs text-muted-foreground">Takeaway packs for your food are added to the total.</p>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <Button type="submit" size="lg" className="w-full" isLoading={submitting} disabled={!menu.open}>
           See total and pay
@@ -301,7 +300,10 @@ function Ordering({ slug, menu }: { slug: string; menu: PublicMenu }) {
                 <div className="min-w-0 flex-1">
                   <p className="font-medium">{dish.name}</p>
                   {dish.description && <p className="line-clamp-2 text-sm text-muted-foreground">{dish.description}</p>}
-                  <p className="text-sm">{formatPrice(dish.price)}</p>
+                  <p className="text-sm">
+                    {formatPrice(dish.price)}
+                    {dish.packPrice ? <span className="text-muted-foreground"> + {formatPrice(dish.packPrice)} takeaway pack</span> : null}
+                  </p>
                 </div>
                 <Stepper dish={dish} quantity={basket.quantities[dish.id] ?? 0} onChange={(n) => setQuantity(dish.id, n)} />
               </li>

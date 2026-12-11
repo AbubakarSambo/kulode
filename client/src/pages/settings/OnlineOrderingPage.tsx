@@ -4,8 +4,7 @@ import { toast } from 'sonner'
 import { Link } from 'react-router-dom'
 import { Header } from '@/components/layout'
 import { deliveryAreasApi } from '@/api/deliveryAreas'
-import { Button, Card, CardContent, Input, Label, SearchableSelect } from '@/components/ui'
-import { menuItemsApi } from '@/api'
+import { Button, Card, CardContent, Input, Label } from '@/components/ui'
 import { onlineOrderingApi, type OnlineOrderingConfig, type OnlineOrderingSettings } from '@/api/onlineOrdering'
 
 const DEFAULTS: OnlineOrderingSettings = {
@@ -17,7 +16,6 @@ const DEFAULTS: OnlineOrderingSettings = {
   closesAt: '23:59',
   applyServiceCharge: false,
   alertPhone: '',
-  defaultTakeoutPackId: null,
 }
 
 function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
@@ -43,14 +41,11 @@ function SettingsForm({ config }: { config: OnlineOrderingConfig }) {
           closesAt: saved.closesAt,
           applyServiceCharge: saved.applyServiceCharge,
           alertPhone: saved.alertPhone ?? '',
-          defaultTakeoutPackId: saved.defaultTakeoutPackId ?? null,
         }
       : DEFAULTS,
   )
   const set = (patch: Partial<OnlineOrderingSettings>) => setForm((f) => ({ ...f, ...patch }))
   const areas = useQuery({ queryKey: ['delivery-areas'], queryFn: deliveryAreasApi.list })
-  const menuItems = useQuery({ queryKey: ['menu-items'], queryFn: () => menuItemsApi.list() })
-  const packOptions = [{ id: '', label: 'No takeout packs' }, ...(menuItems.data ?? []).map((m) => ({ id: m.id, label: m.name }))]
   const link = `${window.location.origin}/order/${config.slug}`
 
   const save = useMutation({
@@ -103,19 +98,6 @@ function SettingsForm({ config }: { config: OnlineOrderingConfig }) {
           {config.serviceChargeAvailable && (
             <Toggle label="Add your service charge to online orders" checked={form.applyServiceCharge} onChange={(applyServiceCharge) => set({ applyServiceCharge })} />
           )}
-          <div>
-            <Label>Takeout pack added to online orders</Label>
-            <SearchableSelect
-              options={packOptions}
-              value={form.defaultTakeoutPackId ?? ''}
-              onChange={(id) => set({ defaultTakeoutPackId: id || null })}
-              placeholder="Search your menu"
-            />
-            <p className="mt-1 text-xs text-muted-foreground">
-              One pack is added for every portion on pickup and delivery orders, at that menu item's price. A dish can use a different
-              pack, or none (drinks), from the Menu page.
-            </p>
-          </div>
           <div>
             <Label htmlFor="alert-phone">WhatsApp number for late orders (optional)</Label>
             <Input id="alert-phone" type="tel" inputMode="tel" value={form.alertPhone ?? ''} onChange={(e) => set({ alertPhone: e.target.value })} />

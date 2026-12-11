@@ -1,33 +1,32 @@
 import { packQuantities } from './online-ordering.rules';
 
 describe('packQuantities', () => {
-  const dish = (id: string, over: Partial<{ takeoutPackId: string | null; noTakeoutPack: boolean }> = {}) =>
-    [id, { id, takeoutPackId: null, noTakeoutPack: false, ...over }] as const;
+  const dish = (id: string, takeoutPackId: string | null = null) => [id, { id, takeoutPackId }] as const;
   const dishes = new Map([
-    dish('rice'),
-    dish('stew'),
-    dish('platter', { takeoutPackId: 'platter-pack' }),
-    dish('water', { noTakeoutPack: true }),
+    dish('rice', 'mid-pack'),
+    dish('stew', 'mid-pack'),
+    dish('platter', 'platter-pack'),
+    dish('water'),
     dish('mid-pack'),
   ]);
   const packIds = new Set(['mid-pack', 'platter-pack']);
 
-  it('adds one default pack per portion, summed across dishes', () => {
-    const needed = packQuantities([{ menuItemId: 'rice', quantity: 30 }, { menuItemId: 'stew', quantity: 10 }], dishes, 'mid-pack', packIds);
+  it('adds one pack per portion, summed across dishes that share a pack', () => {
+    const needed = packQuantities([{ menuItemId: 'rice', quantity: 30 }, { menuItemId: 'stew', quantity: 10 }], dishes, packIds);
     expect(needed.get('mid-pack')).toBe(40);
   });
 
-  it("uses a dish's own pack instead of the default, and skips drinks", () => {
+  it("uses each dish's own pack, and adds nothing for a dish with none", () => {
     const needed = packQuantities(
       [{ menuItemId: 'platter', quantity: 2 }, { menuItemId: 'water', quantity: 6 }, { menuItemId: 'rice', quantity: 1 }],
-      dishes, 'mid-pack', packIds,
+      dishes, packIds,
     );
     expect([...needed]).toEqual([['platter-pack', 2], ['mid-pack', 1]]);
   });
 
-  it('charges no packs without a default pack, and never packs a pack', () => {
-    expect(packQuantities([{ menuItemId: 'rice', quantity: 3 }], dishes, null, packIds).size).toBe(0);
-    expect(packQuantities([{ menuItemId: 'mid-pack', quantity: 3 }], dishes, 'mid-pack', packIds).size).toBe(0);
+  it('never packs a pack', () => {
+    const odd = new Map([dish('mid-pack', 'platter-pack')]);
+    expect(packQuantities([{ menuItemId: 'mid-pack', quantity: 3 }], odd, packIds).size).toBe(0);
   });
 });
 
@@ -41,17 +40,17 @@ describe('OnlineOrderingService.packLines', () => {
         findMany: jest
           .fn()
           // dishes in the cart, then dishes linked to a pack, then the packs themselves
-          .mockResolvedValueOnce([{ id: 'rice', takeoutPackId: null, noTakeoutPack: false }, { id: 'water', takeoutPackId: null, noTakeoutPack: true }])
-          .mockResolvedValueOnce([])
+          .mockResolvedValueOnce([{ id: 'rice', takeoutPackId: 'mid' }, { id: 'water', takeoutPackId: null }])
+          .mockResolvedValueOnce([{ takeoutPackId: 'mid' }])
           .mockResolvedValueOnce([pack]),
       },
     };
     return new OnlineOrderingService(prisma, {} as any, {} as any) as any;
   };
 
-  it('prices 40 meals as 40 packs at the pack\'s own price, and leaves drinks alone', async () => {
+  it("prices 40 meals as 40 packs at the pack's own price, and leaves drinks alone", async () => {
     const service = setup({ id: 'mid', name: 'Takeout Mid Pack', price: 700, isAvailable: true });
-    const lines = await service.packLines('org', [dishLine('rice', 40), dishLine('water', 4)], 'mid');
+    const lines = await service.packLines('org', [dishLine('rice', 40), dishLine('water', 4)]);
     expect(lines).toEqual([
       { menuItemId: 'mid', itemName: 'Takeout Mid Pack', quantity: 40, unitPrice: 700, amount: 28000, notes: null, isPack: true },
     ]);
@@ -59,6 +58,6 @@ describe('OnlineOrderingService.packLines', () => {
 
   it('skips a pack that is switched off instead of blocking the order', async () => {
     const service = setup({ id: 'mid', name: 'Takeout Mid Pack', price: 700, isAvailable: false });
-    await expect(service.packLines('org', [dishLine('rice', 2)], 'mid')).resolves.toEqual([]);
+    await expect(service.packLines('org', [dishLine('rice', 2)])).resolves.toEqual([]);
   });
 });

@@ -1858,9 +1858,8 @@ model MenuItem {
   // Expected kitchen prep time in minutes; drives the countdown timer on the kitchen ticket board. Optional — items without one are excluded from that calculation.
   durationMinutes Int?    @map("duration_minutes")
   // Online orders add one of these (a "Takeout Mid Pack" menu item) per portion of this dish. Null
-  // means the restaurant's default pack; noTakeoutPack opts the item out (drinks, the packs themselves).
+  // means no pack, which is right for drinks and for the packs themselves.
   takeoutPackId   String? @map("takeout_pack_id")
-  noTakeoutPack   Boolean @default(false) @map("no_takeout_pack")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -1870,7 +1869,6 @@ model MenuItem {
   inventoryItem    InventoryItem?          @relation(fields: [inventoryItemId], references: [id], onDelete: SetNull)
   takeoutPack      MenuItem?               @relation("TakeoutPack", fields: [takeoutPackId], references: [id], onDelete: SetNull)
   packedItems      MenuItem[]              @relation("TakeoutPack")
-  defaultPackFor   OnlineOrderingSettings[] @relation("DefaultTakeoutPack")
   orderItems       OrderItem[]
   invoiceItems     InvoiceItem[]
   categories       MenuItemCategory[]
@@ -2130,14 +2128,10 @@ model OnlineOrderingSettings {
   applyServiceCharge Boolean  @default(false) @map("apply_service_charge")
   // WhatsApp number told about an order nobody has accepted; the owner's number when empty.
   alertPhone         String?  @map("alert_phone")
-  // The menu item added once per portion on every online order (pickup and delivery) unless the dish
-  // names its own pack or opts out. Null charges nothing for packs.
-  defaultTakeoutPackId String? @map("default_takeout_pack_id")
   createdAt          DateTime @default(now()) @map("created_at")
   updatedAt          DateTime @updatedAt @map("updated_at")
 
   organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  defaultTakeoutPack MenuItem?    @relation("DefaultTakeoutPack", fields: [defaultTakeoutPackId], references: [id], onDelete: SetNull)
 
   @@map("online_ordering_settings")
 }

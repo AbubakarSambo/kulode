@@ -26,17 +26,13 @@ const itemSchema = z.object({
   price: z.number().min(0, 'Price must be 0 or greater'),
   categoryIds: z.array(z.string()),
   durationMinutes: z.number().min(0, 'Duration must be 0 or greater').optional(),
-  // DEFAULT = the restaurant's pack, NONE = no pack, otherwise the id of a pack menu item
+  // Empty = no pack; otherwise the id of the pack menu item
   packChoice: z.string().optional(),
 })
 
 type ItemFormData = z.infer<typeof itemSchema>
 
-const packChoiceOf = (item: MenuItem) => (item.noTakeoutPack ? 'NONE' : (item.takeoutPackId ?? 'DEFAULT'))
-const packFields = (choice: string | undefined) => ({
-  takeoutPackId: choice && choice !== 'DEFAULT' && choice !== 'NONE' ? choice : null,
-  noTakeoutPack: choice === 'NONE',
-})
+const packFields = (choice: string | undefined) => ({ takeoutPackId: choice || null })
 
 const CSV_COLUMNS: CsvColumn[] = [
   { key: 'name', label: 'Name', required: true },
@@ -67,7 +63,8 @@ export function MenuManagementPage() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
   const [bulkPackOpen, setBulkPackOpen] = useState(false)
-  const [bulkPackChoice, setBulkPackChoice] = useState('DEFAULT')
+  const [bulkPackChoice, setBulkPackChoice] = useState('')
+  const [categoryFilter, setCategoryFilter] = useState('')
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
   const [search, setSearch] = useState('')
 
@@ -91,11 +88,13 @@ export function MenuManagementPage() {
   })
 
   const query = search.trim().toLowerCase()
-  const filteredItems = query
+  const searched = query
     ? items?.filter(
         (i) => i.name.toLowerCase().includes(query) || i.description?.toLowerCase().includes(query),
       )
     : items
+  // Lets staff tick a whole category (all the rice dishes) and give them a pack in one go.
+  const filteredItems = categoryFilter ? searched?.filter((i) => i.categories.some((c) => c.id === categoryFilter)) : searched
 
   const itemForm = useForm<ItemFormData>({ resolver: zodResolver(itemSchema) })
   const selectedCategoryIds = itemForm.watch('categoryIds') ?? []
@@ -190,14 +189,13 @@ export function MenuManagementPage() {
   }
 
   const packOptions = (excludeId?: string) => [
-    { id: 'DEFAULT', label: 'Restaurant default pack' },
-    { id: 'NONE', label: 'No pack (drinks, the packs themselves)' },
+    { id: '', label: 'No pack (drinks, the packs themselves)' },
     ...(items ?? []).filter((i) => i.id !== excludeId).map((i) => ({ id: i.id, label: i.name })),
   ]
 
   const openNewItem = () => {
     setEditingItem(null)
-    itemForm.reset({ name: '', description: '', price: undefined, categoryIds: [], durationMinutes: undefined, packChoice: 'DEFAULT' })
+    itemForm.reset({ name: '', description: '', price: undefined, categoryIds: [], durationMinutes: undefined, packChoice: '' })
     setItemModalOpen(true)
   }
 
@@ -209,7 +207,7 @@ export function MenuManagementPage() {
       price: item.price,
       categoryIds: item.categories.map((c) => c.id),
       durationMinutes: item.durationMinutes,
-      packChoice: packChoiceOf(item),
+      packChoice: item.takeoutPackId ?? '',
     })
     setItemModalOpen(true)
   }
@@ -272,6 +270,26 @@ export function MenuManagementPage() {
               placeholder="Search menu items..."
               className="pl-10"
             />
+          </div>
+        )}
+        {canManage && !!categories?.length && (
+          <div className="mb-3 flex flex-wrap gap-2">
+            {[{ id: '', name: 'All' }, ...categories].map((cat) => (
+              <button
+                key={cat.id || 'all'}
+                type="button"
+                onClick={() => {
+                  setCategoryFilter(cat.id)
+                  setSelectedIds(new Set())
+                }}
+                className={cn(
+                  'min-h-11 cursor-pointer rounded-full px-4 text-sm font-medium',
+                  categoryFilter === cat.id ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground',
+                )}
+              >
+                {cat.name}
+              </button>
+            ))}
           </div>
         )}
         {canManage && !!filteredItems?.length && (
@@ -516,11 +534,11 @@ export function MenuManagementPage() {
             <Label>Takeout pack (online orders)</Label>
             <SearchableSelect
               options={packOptions(editingItem?.id)}
-              value={itemForm.watch('packChoice') ?? 'DEFAULT'}
+              value={itemForm.watch('packChoice') ?? ''}
               onChange={(v) => itemForm.setValue('packChoice', v)}
               placeholder="Search your menu"
             />
-            <p className="mt-1 text-xs text-muted-foreground">One pack is added per portion on pickup and delivery orders.</p>
+            <p className="mt-1 text-xs text-muted-foreground">Added once per portion on pickup and delivery orders. Leave as "No pack" for drinks.</p>
           </div>
           <div>
             <Label>Categories</Label>

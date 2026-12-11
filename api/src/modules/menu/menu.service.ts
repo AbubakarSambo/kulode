@@ -321,7 +321,6 @@ export class MenuService {
         imageUrl: dto.imageUrl,
         durationMinutes: dto.durationMinutes,
         takeoutPackId: dto.takeoutPackId ?? null,
-        noTakeoutPack: dto.noTakeoutPack ?? false,
         categories: { create: categoryIds.map((categoryId) => ({ categoryId })) },
       },
       include: {
@@ -364,7 +363,6 @@ export class MenuService {
         ...(dto.isAvailable !== undefined && { isAvailable: dto.isAvailable }),
         ...(dto.durationMinutes !== undefined && { durationMinutes: dto.durationMinutes }),
         ...(dto.takeoutPackId !== undefined && { takeoutPackId: dto.takeoutPackId }),
-        ...(dto.noTakeoutPack !== undefined && { noTakeoutPack: dto.noTakeoutPack }),
         ...(dto.categoryIds !== undefined && {
           categories: {
             deleteMany: {},

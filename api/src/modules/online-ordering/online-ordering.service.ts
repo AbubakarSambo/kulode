@@ -67,7 +67,6 @@ export class OnlineOrderingService implements OnModuleInit {
       distinct: ['takeoutPackId'],
     });
     const packIds = packRows.map((r) => r.takeoutPackId!);
-    if (settings.defaultTakeoutPackId) packIds.push(settings.defaultTakeoutPackId);
     const dishes = await this.prisma.menuItem.findMany({
       where: { organizationId: org.id, isAvailable: true, price: { gt: 0 }, id: { notIn: packIds } },
       orderBy: { name: 'asc' },
@@ -77,18 +76,30 @@ export class OnlineOrderingService implements OnModuleInit {
         description: true,
         price: true,
         imageUrl: true,
+        takeoutPackId: true,
         categories: { select: { category: { select: { id: true, name: true, sortOrder: true, isActive: true } } } },
       },
     });
 
+    // What each dish's pack costs, so the guest sees the price on the dish. A pack that is switched
+    // off or unpriced is not charged at checkout either, so it shows nothing here.
+    const packs = packIds.length
+      ? await this.prisma.menuItem.findMany({
+          where: { organizationId: org.id, id: { in: packIds }, isAvailable: true, price: { gt: 0 } },
+          select: { id: true, price: true },
+        })
+      : [];
+    const packPrice = new Map(packs.map((p) => [p.id, Number(p.price)]));
+
     const groups = new Map<string, { id: string; name: string; sortOrder: number; items: unknown[] }>();
-    for (const { categories, price, ...dish } of dishes) {
+    for (const { categories, price, takeoutPackId, ...dish } of dishes) {
       const category = categories
         .map((c) => c.category)
         .filter((c) => c.isActive)
         .sort((a, b) => a.sortOrder - b.sortOrder)[0] ?? { id: 'other', name: 'Other', sortOrder: Number.MAX_SAFE_INTEGER };
       const group = groups.get(category.id) ?? { id: category.id, name: category.name, sortOrder: category.sortOrder, items: [] };
-      group.items.push({ ...dish, price: Number(price) });
+      const pack = takeoutPackId ? (packPrice.get(takeoutPackId) ?? null) : null;
+      group.items.push({ ...dish, price: Number(price), packPrice: pack });
       groups.set(category.id, group);
     }
 
@@ -104,8 +115,6 @@ export class OnlineOrderingService implements OnModuleInit {
       // With areas set up the fee depends on the one picked; this is for restaurants with one price.
       deliveryFee: Number(settings.deliveryFee),
       deliveryAreas: areas,
-      // Tells the order page to say that packs are added to the bill.
-      takeoutPacks: packIds.length > 0,
       categories: [...groups.values()]
         .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
         .map(({ id, name, items }) => ({ id, name, items })),
@@ -125,10 +134,6 @@ export class OnlineOrderingService implements OnModuleInit {
     if (dto.enabled) {
       if (org.posMode !== 'RESTAURANT') throw new BadRequestException('Online ordering is for restaurants');
       if (!org.paystackSubaccountCode) throw new BadRequestException('Set up Paystack before switching on online ordering');
-    }
-    if (dto.defaultTakeoutPackId) {
-      const pack = await this.prisma.menuItem.findFirst({ where: { id: dto.defaultTakeoutPackId, organizationId }, select: { id: true } });
-      if (!pack) throw new BadRequestException('That takeout pack is not on your menu');
     }
     const { alertPhone, ...rest } = dto;
     let phone: string | null | undefined;
@@ -174,7 +179,7 @@ export class OnlineOrderingService implements OnModuleInit {
     if (!phone.ok) throw new BadRequestException(PHONE_REJECTION_MESSAGES[phone.reason]);
 
     const dishLines = await this.priceLines(org.id, dto.items);
-    const lines = [...dishLines, ...(await this.packLines(org.id, dishLines, settings.defaultTakeoutPackId))];
+    const lines = [...dishLines, ...(await this.packLines(org.id, dishLines))];
     const subtotal = round(lines.reduce((sum, l) => sum + l.amount, 0));
     const vatApplied = org.vatEnabled;
     const entertainmentTaxApplied = org.entertainmentTaxEnabled;
@@ -464,11 +469,11 @@ export class OnlineOrderingService implements OnModuleInit {
    * are taxed, reported and printed like any other line. An unavailable or unpriced pack is skipped
    * rather than blocking the order.
    */
-  private async packLines(organizationId: string, dishLines: CheckoutLine[], defaultPackId: string | null): Promise<CheckoutLine[]> {
+  private async packLines(organizationId: string, dishLines: CheckoutLine[]): Promise<CheckoutLine[]> {
     const [dishes, linked] = await Promise.all([
       this.prisma.menuItem.findMany({
         where: { organizationId, id: { in: dishLines.map((l) => l.menuItemId) } },
-        select: { id: true, takeoutPackId: true, noTakeoutPack: true },
+        select: { id: true, takeoutPackId: true },
       }),
       this.prisma.menuItem.findMany({
         where: { organizationId, takeoutPackId: { not: null } },
@@ -477,8 +482,7 @@ export class OnlineOrderingService implements OnModuleInit {
       }),
     ]);
     const packIds = new Set<string>(linked.map((l) => l.takeoutPackId!));
-    if (defaultPackId) packIds.add(defaultPackId);
-    const needed = packQuantities(dishLines, new Map(dishes.map((d) => [d.id, d])), defaultPackId, packIds);
+    const needed = packQuantities(dishLines, new Map(dishes.map((d) => [d.id, d])), packIds);
     if (needed.size === 0) return [];
     const packs = await this.prisma.menuItem.findMany({ where: { organizationId, id: { in: [...needed.keys()] } } });
     return packs
