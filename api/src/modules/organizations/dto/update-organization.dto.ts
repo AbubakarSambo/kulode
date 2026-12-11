@@ -110,6 +110,11 @@ export class UpdateOrganizationDto {
   @IsBoolean()
   waitersOwnTablesOnly?: boolean;
 
+  @ApiPropertyOptional({ example: false, description: 'After a POS or transfer closes an order, give the waiter a few minutes to add the customer without a supervisor' })
+  @IsOptional()
+  @IsBoolean()
+  attachCustomerAfterAutoClose?: boolean;
+
   @ApiPropertyOptional({ description: 'Need a supervisor or manager to approve wallet payments that put a customer into debt' })
   @IsOptional()
   @IsBoolean()

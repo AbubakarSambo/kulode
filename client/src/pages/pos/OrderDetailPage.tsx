@@ -25,6 +25,9 @@ import { useHeldToOwnTables, orderOwnerId } from '@/hooks/useHeldToOwnTables'
 import type { OrderItemStatus, MenuItem, OrderSource, LoyaltyEarned } from '@/types'
 import type { CreateOrderItemData } from '@/api/orders'
 
+// Keep in step with AUTO_CLOSE_ATTACH_WINDOW_MS in api/src/modules/orders/orders.service.ts.
+const AUTO_CLOSE_ATTACH_WINDOW_MS = 5 * 60 * 1000
+
 const ITEM_STATUS_FLOW: OrderItemStatus[] = ['PENDING', 'ON_IT', 'PASS', 'SERVED']
 const ITEM_STATUS_LABELS: Record<OrderItemStatus, string> = {
   PENDING: 'Pending',
@@ -561,7 +564,23 @@ function SyncedOrderView({ id }: { id: string }) {
   // Changing who a PAID order belongs to moves loyalty spend, so the server wants a reason and a
   // supervisor's authority (their PIN, from anyone below supervisor).
   const loyaltyOn = useLoyaltyOn()
-  const paidGate = loyaltyOn && order?.status === 'CLOSED_PAID'
+  // A POS or transfer closes the order the instant it lands, before the waiter can name the guest.
+  // For a few minutes after that, we remind the waiter to name the guest, and with loyalty on that
+  // needs no reason or PIN (the server enforces the same window, so a skewed clock here only means
+  // the form shows). With loyalty off a paid order was never gated, but the reminder still helps.
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  const closedAtMs = order?.closedAt ? new Date(order.closedAt).getTime() : null
+  const autoCloseWindowLeftMs =
+    order?.status === 'CLOSED_PAID' && !order.customerId && closedAtMs && order.payments.some((p) => p.isAutoRecorded)
+      ? closedAtMs + AUTO_CLOSE_ATTACH_WINDOW_MS - nowMs
+      : 0
+  const autoCloseWindowOpen = !!organization?.attachCustomerAfterAutoClose && autoCloseWindowLeftMs > 0
+  useEffect(() => {
+    if (!autoCloseWindowOpen) return
+    const timer = setInterval(() => setNowMs(Date.now()), 15_000)
+    return () => clearInterval(timer)
+  }, [autoCloseWindowOpen])
+  const paidGate = loyaltyOn && order?.status === 'CLOSED_PAID' && !autoCloseWindowOpen
   const [attachReason, setAttachReason] = useState('')
   const [attachPin, setAttachPin] = useState('')
   const attachReady = !paidGate || (attachReason.trim() !== '' && (!needsApproval || attachPin.trim() !== ''))
@@ -1204,6 +1223,23 @@ function SyncedOrderView({ id }: { id: string }) {
                 )}
               </div>
             )}
+          </div>
+        )}
+
+        {autoCloseWindowOpen && canEditCustomerOrWaiter && (
+          <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 p-3">
+            <p className="text-sm text-foreground">
+              Payment received. Add the customer within {Math.max(1, Math.ceil(autoCloseWindowLeftMs / 60_000))} min{loyaltyOn ? ' so they earn loyalty' : ''}.
+            </p>
+            <Button
+              size="sm"
+              onClick={() => {
+                setSelectedCustomerId('')
+                setCustomerModalOpen(true)
+              }}
+            >
+              Add customer
+            </Button>
           </div>
         )}
 
