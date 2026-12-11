@@ -13,6 +13,24 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.11.0': {
+    version: '1.11.0',
+    date: '2026-12-11',
+    title: 'Takeout Packs on Online Orders',
+    type: 'minor',
+    features: [
+      {
+        title: 'Takeout Packs Are Charged Automatically',
+        description: 'Give a dish a takeout pack on the Menu page and online pickup and delivery orders add one pack for every portion of it, at the pack\'s own price, so 40 meals add 40 packs. The pack price shows on the dish, and as "Takeaway packs" on the guest\'s bill before they pay. Dishes with no pack, like drinks, add nothing.',
+        tag: 'New Feature',
+      },
+      {
+        title: 'Set Packs for a Whole Category',
+        description: 'On the Menu page, filter by category, tick the dishes and tap "Takeout Pack" to set the pack for all of them at once.',
+        tag: 'New Feature',
+      },
+    ],
+  },
   '1.10.1': {
     version: '1.10.1',
     date: '2026-12-11',

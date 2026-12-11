@@ -30,6 +30,7 @@ export interface CreateMenuItemData {
   categoryIds?: string[]
   inventoryItemId?: string
   imageUrl?: string
+  takeoutPackId?: string | null
 }
 
 export interface UpdateMenuItemData {
@@ -40,6 +41,7 @@ export interface UpdateMenuItemData {
   inventoryItemId?: string
   imageUrl?: string
   isAvailable?: boolean
+  takeoutPackId?: string | null
 }
 
 export const menuCategoriesApi = {

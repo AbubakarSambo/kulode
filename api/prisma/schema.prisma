@@ -1857,6 +1857,9 @@ model MenuItem {
   isAvailable     Boolean @default(true) @map("is_available")
   // Expected kitchen prep time in minutes; drives the countdown timer on the kitchen ticket board. Optional — items without one are excluded from that calculation.
   durationMinutes Int?    @map("duration_minutes")
+  // Online orders add one of these (a "Takeout Mid Pack" menu item) per portion of this dish. Null
+  // means no pack, which is right for drinks and for the packs themselves.
+  takeoutPackId   String? @map("takeout_pack_id")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -1864,6 +1867,8 @@ model MenuItem {
   // Relations
   organization     Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   inventoryItem    InventoryItem?          @relation(fields: [inventoryItemId], references: [id], onDelete: SetNull)
+  takeoutPack      MenuItem?               @relation("TakeoutPack", fields: [takeoutPackId], references: [id], onDelete: SetNull)
+  packedItems      MenuItem[]              @relation("TakeoutPack")
   orderItems       OrderItem[]
   invoiceItems     InvoiceItem[]
   categories       MenuItemCategory[]
@@ -2126,7 +2131,7 @@ model OnlineOrderingSettings {
   createdAt          DateTime @default(now()) @map("created_at")
   updatedAt          DateTime @updatedAt @map("updated_at")
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@map("online_ordering_settings")
 }
