@@ -4,6 +4,7 @@ import type {
   PlatformPosDashboard,
   PlatformDailyOrders,
   PlatformWarRoom,
+  PlatformAdminActivity,
   ApiResponse,
   PlatformOrganizationsResponse,
   PlatformOrganizationDetails,
@@ -111,6 +112,11 @@ export const platformApi = {
 
   getWarRoom: async (): Promise<PlatformWarRoom> => {
     const response = await apiClient.get<ApiResponse<PlatformWarRoom>>('/platform/war-room')
+    return response.data.data
+  },
+
+  getAdminActivity: async (): Promise<PlatformAdminActivity> => {
+    const response = await apiClient.get<ApiResponse<PlatformAdminActivity>>('/platform/admin-activity')
     return response.data.data
   },
 

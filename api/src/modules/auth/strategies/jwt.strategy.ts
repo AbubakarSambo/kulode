@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { PrismaService } from '../../prisma/prisma.service';
+import { recordSeen } from '../../../common/user-activity';
 
 export interface JwtPayload {
   sub: string;
@@ -80,6 +81,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         isPlatformAdmin: true,
         isPlatformManager: true,
         isActive: true,
+        lastSeenAt: true,
       },
     });
 
@@ -88,7 +90,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       if (activeOrganizationId && activeOrganizationId !== row.organizationId) {
         const membership = await this.prisma.userOrganization.findUnique({
           where: { userId_organizationId: { userId, organizationId: activeOrganizationId } },
-          select: { roles: true },
+          select: { roles: true, lastSeenAt: true },
         });
         // No membership (revoked since the token was issued, or a forged claim) — fail closed
         // rather than silently falling back to the user's default org.
@@ -114,7 +116,21 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
               viaSetupAccess: !!setup,
             }
           : null;
+        if (user) {
+          void recordSeen(this.prisma, {
+            userId,
+            organizationId: activeOrganizationId,
+            isHomeOrganization: false,
+            lastSeenAt: membership?.lastSeenAt,
+          });
+        }
       } else {
+        void recordSeen(this.prisma, {
+          userId,
+          organizationId: row.organizationId,
+          isHomeOrganization: true,
+          lastSeenAt: row.lastSeenAt,
+        });
         user = {
           id: row.id,
           email: row.email,
