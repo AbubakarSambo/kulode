@@ -8,8 +8,8 @@ sources:
 
 # Moniepoint POS and unreconciled payments
 
-Status: live. Verified against code and `docs/moniepoint-onboarding.md`; not yet clicked through in the
-app. Money topic: the agent explains and checks, and escalates anything about missing or wrong money.
+Status: live. Verified against code and `docs/moniepoint-onboarding.md`; screens checked on the demo businesses
+(12 Dec 2026). Money topic: the agent explains and checks, and escalates anything about missing or wrong money.
 
 ## What it does
 

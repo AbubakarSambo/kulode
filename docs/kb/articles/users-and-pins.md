@@ -11,7 +11,8 @@ sources:
 
 # Users, roles and PINs
 
-Status: live. Verified against code; not yet clicked through in the app. For what each role can do, see
+Status: live. Verified against code; screens checked on the demo businesses
+(12 Dec 2026). For what each role can do, see
 `access-plans-and-roles.md` and `generated/roles-and-permissions.md`.
 
 ## What it does

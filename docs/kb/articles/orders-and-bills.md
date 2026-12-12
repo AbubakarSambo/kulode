@@ -10,8 +10,8 @@ sources:
 
 # Orders and bills: split, merge, move, void, discount, pay
 
-Status: live. Restaurant mode (retail sales are in `retail-checkout.md`). Verified against code; not yet
-clicked through in the app.
+Status: live. Restaurant mode (retail sales are in `retail-checkout.md`). Verified against code; screens checked on the demo businesses
+(12 Dec 2026).
 
 ## The life of an order
 
@@ -139,7 +139,7 @@ they print. **Email Receipt** sends the receipt to the customer's email.
 | "This order can no longer be undone here. Ask a supervisor to void it." | The undo window passed, or the kitchen started, or someone else added items. Void instead. |
 | "This order has a discount applied — clear it before …" | Remove the discount, make the change, re-apply. |
 | "This order already has a payment recorded — cannot …" | Part-paid orders can't be edited, merged or moved. |
-| "Cannot edit an item once the kitchen has started on it" | The kitchen marked it "On it". |
+| "Cannot edit an item once the kitchen has started on it" | The kitchen marked it "On It". |
 | "(Table) already has an open order. Pick a free table." | Moving an order to a table that's in use. Merge instead, or pick another table. |
 | "\"(item)\" is currently unavailable" | The menu item is marked unavailable. Change it under Menu. |
 | "Amount exceeds the remaining balance of …" | The payment is more than what's left. |

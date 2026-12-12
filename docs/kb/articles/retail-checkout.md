@@ -7,7 +7,8 @@ sources:
 # Retail checkout and held sales (shops)
 
 Status: live, for businesses in **retail mode** (supermarkets, pharmacies). Restaurants use the order screen
-instead (see `orders-and-bills.md`). Verified against code; not yet clicked through in the app.
+instead (see `orders-and-bills.md`). Verified against code; screens checked on the demo businesses
+(12 Dec 2026).
 
 ## What it does
 
@@ -47,9 +48,9 @@ account (approved credit)."). See `customers-wallet-credit.md`.
 
 ## Held sales
 
-- **Hold** parks the current cart ("Sale held — recall it from any lane"). The held list shows the first
+- **Hold sale** parks the current cart ("Sale held — recall it from any lane"). The held list shows the first
   few product names to recognise the cart.
-- **Recall** it from any till. Finish or hold the current sale first.
+- **Held (n)** lists the parked carts; recall one from any till. Finish or hold the current sale first.
 - Prices are re-checked on recall: changed prices are flagged, and products no longer sellable are left out
   ("No longer sellable, left out: …").
 - If two cashiers recall the same cart at once, only one gets it: "This sale has already been picked up at

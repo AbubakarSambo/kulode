@@ -12,7 +12,8 @@ sources:
 # Online ordering and delivery areas
 
 Status: built and on production, **off for every restaurant until switched on**. Restaurant mode only.
-Verified against code; not yet clicked through in the app. Money topic: escalate refunds and missing
+Verified against code; screens checked on the demo businesses
+(12 Dec 2026). Money topic: escalate refunds and missing
 payments.
 
 ## What it does

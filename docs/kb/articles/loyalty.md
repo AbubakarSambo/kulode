@@ -11,8 +11,8 @@ sources:
 # Loyalty programme
 
 Status: live, **restaurant mode only** ("Loyalty is only available for restaurant organizations").
-WhatsApp loyalty messages are switched on in production. Verified against code; not yet clicked through in
-the app.
+WhatsApp loyalty messages are switched on in production. Verified against code; screens checked on the demo businesses
+(12 Dec 2026).
 
 ## What it does
 

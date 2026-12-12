@@ -74,10 +74,8 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
    - nine permissions have no description
 2. Should `docs/kb/generated/` be committed to GitHub, given the repo is public and it maps every endpoint
    and who can call it? (Moot while the branch stays local.)
-3. Business-day timezone bug (checked 2026-12-12): production runs on UTC (no `TZ` set), and
-   `api/src/common/shift-hours.ts` uses server local time instead of `Organization.timezone`, so dashboard
-   and report days are one hour behind Lagos. Fix in code (use the org's timezone) rather than setting
-   `TZ`, which would also move every cron and date-only calculation. Owner to decide.
+3. Resolved 2026-12-12: business days now use `Organization.timezone` (1.11.3, PR #423, on production).
+   Left over: the AI chat's own month ranges still use the server clock.
 4. Moniepoint POS TRANSFER vs TRANSFER: why some transfers never fire a webhook is unknown (one account,
    2026-10-30). Still open with Moniepoint support; worth checking production data for any non-`AP_TRSF`
    transfer references (needs the read-only DB login).
@@ -92,7 +90,11 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
    and tax (invoicing side), Google Sheets sync (paused), the platform owner's tools (not customer-facing).
 2. Fill explanations for the statuses and errors customers actually hit (orders, payments, shifts,
    subscription, printing first).
-3. Click through the important flows on the demo orgs to check the articles against the real screens.
+3. Screens checked 2026-12-12 on local copies of the three demo businesses: 16 articles matched, with
+   wording fixes. Still to click through: invoicing, AI chat, offline (internet off), year in review, the
+   kitchen board workflow. App issues found (not article problems): the close-shift form and Recent Shifts
+   show raw method names (MONIEPOINT_POS, BANK_TRANSFER); the help text under Boss's WhatsApp Number(s)
+   doesn't say the shift report goes there too.
 4. Question-style articles from the WhatsApp log, pointing into the feature articles.
 5. Draft-mode agent (knowledge base only), used by the owner on real questions.
 6. Read-only lookups, with tenant-scoping tests.

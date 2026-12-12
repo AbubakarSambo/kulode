@@ -12,8 +12,8 @@ sources:
 
 # Reports, dashboard and the business day
 
-Status: live, POS businesses. (Invoicing reports are in `invoicing.md`.) Verified against code; not yet
-clicked through in the app.
+Status: live, POS businesses. (Invoicing reports are in `invoicing.md`.) Verified against code; screens checked on the demo businesses
+(12 Dec 2026).
 
 ## The business day
 
@@ -59,7 +59,7 @@ What the numbers mean:
 
 Gross and net sales with a comparison, a breakdown by department, category and item, best and worst sellers,
 dayparts, order types, payments, staff, and a **controls** block with voids and discounts. Can be downloaded
-as CSV.
+as CSV or printed (**Print / PDF**).
 
 - Each sale counts once. If an item is in several categories, it's counted under the **most specific** one
   (the category with the fewest items).
@@ -97,12 +97,12 @@ and the figure that looks wrong if it still doesn't add up.
 
 ## Internal notes (not for customers)
 
-- Business-day helpers: `api/src/common/shift-hours.ts` (`businessDateFor`, `applyShiftHours`). They use
-  the **server's local time** (`new Date(y, m, d, h, mm)`), not the organization's timezone
-  (`Organization.timezone`, default Africa/Lagos, is ignored here). Checked 2026-12-12: production has no
-  `TZ` set and runs on UTC (its log times match UTC). So shift hours are read as UTC, one hour behind
-  Lagos: with the default 00:00 to 23:59, "today" runs 1am to 1am Lagos time, and a 06:00 start means
-  7am Lagos. **Known bug, not yet fixed.** Don't tell customers to shift their hours to compensate.
+- Business-day helpers: `api/src/common/shift-hours.ts` (`businessDateFor`, `applyShiftHours`,
+  `periodDates`). They work in the organization's timezone (`Organization.timezone`, default
+  Africa/Lagos), not the server's (production runs on UTC). Until 1.11.3 (12 Dec 2026, PR #423) they used
+  the server clock, so the business day ran one hour behind Lagos. A customer comparing figures from before
+  that date may see first-hour sales on the previous day. The AI chat still builds its month ranges on the
+  server clock (off only in the first hour of a month).
 - Dashboard: `api/src/modules/orders/pos-dashboard.service.ts` (sales by order `closedAt`, comps excluded,
   wallet credit split out).
 - Sales report: `api/src/modules/pos-reports/sales-report.service.ts` and `sales-report.builder.ts`

@@ -10,7 +10,8 @@ sources:
 
 # Customers, wallet and credit
 
-Status: live, every POS business. Verified against code; not yet clicked through in the app. Money topic:
+Status: live, every POS business. Verified against code; screens checked on the demo businesses
+(12 Dec 2026). Money topic:
 escalate disputes about balances.
 
 ## What it does
@@ -32,8 +33,8 @@ Loyalty membership and message consent are covered in `loyalty.md`; collecting p
 | Action | Who |
 |---|---|
 | Add a customer, attach a customer to an order, pay from the wallet | Everyone who takes orders |
-| **Top Up Wallet** (money in) | Cashier and up, Accountant |
-| **Adjust Wallet Balance** (a manual change with no money behind it) | Manager and up |
+| **Top Up** on the customer's Wallet card (money in) | Cashier and up, Accountant |
+| **Adjust** on the Wallet card (a manual change with no money behind it) | Manager and up |
 | Set a **credit limit** | Manager and up |
 | Move a wallet payment to the right customer | Supervisor and up, Accountant |
 
@@ -50,7 +51,7 @@ Loyalty membership and message consent are covered in `loyalty.md`; collecting p
 
 ### Top up (money in)
 
-**Top Up Wallet**: amount and **Payment Method** (cash, bank transfer, card, other). It shows in the shift
+**Top Up** (on the customer's page, Wallet card): amount and **Payment Method** (cash, bank transfer, card, other). It shows in the shift
 cash-up under that method (cash top-ups are expected in the drawer). A Moniepoint payment that wasn't for an
 order can also be put on a wallet from Unreconciled Transfers.
 
@@ -58,7 +59,7 @@ If the customer owes money, a top-up pays off the debt first.
 
 ### Paying from the wallet
 
-At **Close & Pay**, choose **Wallet** (the customer must be attached to the order). The screen shows the
+At **Close & Pay**, choose **Customer Wallet** (the customer must be attached to the order). The screen shows the
 current balance and the balance after payment.
 
 - If the payment takes the balance below zero, it's **credit**. It's refused beyond the credit limit:
@@ -68,7 +69,7 @@ current balance and the balance after payment.
 
 ### Adjusting (Manager and up)
 
-**Adjust Wallet Balance** changes the balance by a signed amount (positive adds, negative takes away) and
+**Adjust** (Wallet card) changes the balance by a signed amount (positive adds, negative takes away) and
 needs a **Reason**. Use it for corrections, never for money actually received (use Top Up for that).
 
 ### Credit limit (Manager and up)
@@ -106,7 +107,7 @@ Credit-sale approval is on, and this payment puts the customer into debt.
 Attach the customer first.
 
 **"Customer already exists" when adding**
-That phone number is on another customer. Search for it.
+That number is already saved on another customer. Press **Open customer** on the message to go to them.
 
 **The balance looks wrong**
 Check the customer's wallet history. **Escalate** if the customer disputes it.

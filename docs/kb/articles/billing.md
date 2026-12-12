@@ -9,7 +9,8 @@ sources:
 # Paying for Tarione: trial, subscription and renewals
 
 Status: live. Plans, prices and what read-only means are in `access-plans-and-roles.md`. This page covers
-paying. Verified against code; not yet clicked through in the app. Money topic: escalate any charge the
+paying. Verified against code; screens checked on the demo businesses
+(12 Dec 2026). Money topic: escalate any charge the
 customer disputes.
 
 ## Who can do it

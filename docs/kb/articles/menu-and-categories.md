@@ -10,7 +10,8 @@ sources:
 # Menu and categories
 
 Status: live, restaurant mode only (retail shops sell products from Inventory; see `inventory.md`).
-Verified against code; not yet clicked through in the app.
+Verified against code; screens checked on the demo businesses
+(12 Dec 2026).
 
 ## What it does
 
@@ -18,7 +19,7 @@ The **Menu** is everything a restaurant sells: each item has a name, price, opti
 time and one or more **categories**. Categories group the menu on the Sell screen, and they also decide:
 
 - which **printer** an item's docket goes to (set per printer; see `printing.md`)
-- whether an item shows on the **Kitchen** or the **Drinks** board (the category's **kind**)
+- whether an item shows on the **Kitchen** or the **Drinks** board (the category's **Type**)
 - food vs drink figures in reports and customers' year in review
 
 ## Who can do what
@@ -30,11 +31,11 @@ time and one or more **categories**. Categories group the menu on the Sell scree
 
 ## Categories (Categories in the menu)
 
-Each category has a name, a **sort order** (its position on the Sell screen) and a **kind**: Food, Drink or
+Each category has a name, a **sort order** (its position on the Sell screen) and a **Type**: Food, Drink or
 Other.
 
-**The kind decides the board.** An item shows on the **Drinks** board only if at least one of its
-categories has kind **Drink**. Everything else goes to the **Kitchen** board. This is separate from printer
+**The Type decides the board.** An item shows on the **Drinks** board only if at least one of its
+categories has Type **Drink**. Everything else goes to the **Kitchen** board. This is separate from printer
 routing: an item can print at the bar printer and still appear on the Kitchen board if its category isn't
 marked Drink.
 
@@ -96,7 +97,7 @@ Quantities are in the stock item's own unit; there's no conversion between units
 3. Was it deleted?
 
 **An item is on the wrong board (Kitchen instead of Drinks, or the other way round)**
-Check the kind of the item's categories under **Categories**. Any category with kind Drink sends it to
+Check the Type of the item's categories under **Categories**. Any category with Type Drink sends it to
 Drinks.
 
 **Can't create a category: "already exists", but it isn't in the list**

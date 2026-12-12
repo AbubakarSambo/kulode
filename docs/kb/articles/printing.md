@@ -7,7 +7,8 @@ sources:
 
 # Printing: kitchen dockets, bills and the print agent
 
-Status: live. Restaurant mode. Verified against code; not yet clicked through in the app.
+Status: live. Restaurant mode. Verified against code; screens checked on the demo businesses
+(12 Dec 2026).
 
 ## What it does
 
@@ -30,10 +31,12 @@ printers. It checks Tarione for print jobs every few seconds and sends them to t
 1. Settings → Printers → **Download for Windows**, and install it on a computer at the restaurant that
    stays on during service. Windows may warn about the installer; choose "More info", then "Run anyway".
    No administrator rights are needed, and it starts by itself when the person signs in to Windows.
-2. On the Printers page, get a pairing code ("Type this code into the installer") and type it into the
+2. On the Printers page, press **Connect a computer** to get a pairing code ("Type this code into the
+   installer"). A code works once and only for a short time; **Get a new code** makes another. Type it into the
    installer.
 3. The page shows **Agent online**.
-4. Add each printer: name, station (e.g. Kitchen, Bar), connection type and paper width (80mm or 58mm).
+4. **Add Printer**: name, station (e.g. Kitchen, Bar) and connection. **Paper width** (80mm or 58mm) only
+   appears once **Print customer bills and receipts here** is ticked.
    - **Network** printers need an IP address (port 9100 by default). "Printers on your network" lists
      printers the agent has found, so you can pick one.
    - **USB or Bluetooth** printers are plugged into the agent's computer and need the **Windows share

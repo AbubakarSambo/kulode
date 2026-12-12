@@ -9,8 +9,8 @@ sources:
 
 # Organization settings
 
-Status: live. Settings → **Organization** (and the Paystack and Directors pages). Verified against code; not
-yet clicked through in the app. Feature settings have their own pages: printers (`printing.md`),
+Status: live. Settings → **Organization** (and the Paystack and Directors pages). Verified against code; screens checked on the demo businesses
+(12 Dec 2026). Feature settings have their own pages: printers (`printing.md`),
 Moniepoint (`moniepoint-and-transfers.md`), loyalty, online ordering, delivery areas, Billing & Plans
 (`billing.md`), users (`users-and-pins.md`).
 

@@ -6,7 +6,8 @@ sources:
 
 # Shifts: opening and closing the till
 
-Status: live, restaurant and retail. Verified against code; not yet clicked through in the app.
+Status: live, restaurant and retail. Verified against code; screens checked on the demo businesses
+(12 Dec 2026).
 
 ## What it does
 

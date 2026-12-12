@@ -14,7 +14,7 @@ Status: live, restaurant mode only. Verified against code; not yet clicked throu
 The **Kitchen** and **Drinks** boards are screens for the kitchen and bar, usually on a tablet. They show a
 ticket for every open order with the items that station has to make, and let staff move each item along:
 
-**Pending → On it → Pass → Served**
+**Pending → On It → Pass → Served**
 
 They work alongside printed dockets (see `printing.md`), not instead of them.
 
@@ -25,16 +25,16 @@ boards** (waiters can still mark items on the order screen).
 
 ## Which items go where
 
-- An item goes to the **Drinks** board if any of its menu categories has kind **Drink**.
+- An item goes to the **Drinks** board if any of its menu categories has Type **Drink**.
 - **Everything else goes to Kitchen**, including items with no category.
 
-Set the kind under **Categories** (see `menu-and-categories.md`). This is separate from which printer an item
+Set the Type under **Categories** (see `menu-and-categories.md`). This is separate from which printer an item
 prints at.
 
 ## Using the board
 
 1. New tickets appear at the top. The board refreshes every 5 seconds.
-2. Tap **On it** to start an item. The first time, it asks **"Who's making this?"**: pick the cook or
+2. Tap **On It** to start an item. The first time, it asks **"Who's making this?"**: pick the cook or
    bartender. Only staff with the **Kitchen** role are listed. Tap the name later to **Reassign**.
 3. Tap **Pass** when it's ready to go out, and **Served** when it reaches the table.
 4. **Served is final**; the item can't be moved back.
@@ -72,7 +72,7 @@ Nobody has the Kitchen role, so items can't be started. Give the cooks and barte
 the Users page.
 
 **An item is on the wrong board**
-Check the kind of its categories (Drink or not).
+Check the Type of its categories (Drink or not).
 
 **An order disappeared from the board before it was made**
 The order was marked ready for payment, paid or voided. Check the order on the Orders page.

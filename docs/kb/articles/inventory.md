@@ -7,7 +7,8 @@ sources:
 # Inventory (Catalog for shops)
 
 Status: live. Called **Inventory** for restaurants and **Catalog** for retail businesses. The menu link shows
-on the **Pro** plan and up. Verified against code; not yet clicked through in the app.
+on the **Pro** plan and up. Verified against code; screens checked on the demo businesses
+(12 Dec 2026).
 
 ## What it does
 

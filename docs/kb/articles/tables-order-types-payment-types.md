@@ -11,7 +11,8 @@ sources:
 # Tables, order types and payment types
 
 Status: live. Tables and order types are restaurant mode only; payment types are for every POS business.
-Verified against code; not yet clicked through in the app.
+Verified against code; screens checked on the demo businesses
+(12 Dec 2026).
 
 ## Who can do what
 
@@ -54,10 +55,10 @@ delete a table with an open order".
 
 ## Order types (Order Types in the menu)
 
-How the order is being served. A new restaurant starts with **Dine In** (needs a table), **Takeaway**,
+How the order is being served. A new restaurant starts with **Dine In** (requires a table), **Takeaway**,
 **Delivery** and **Third Party**; a retail shop starts with **Retail Sale**.
 
-- Add your own (for example "Hotel Room Service"), set the order and whether it **needs a table**.
+- Add your own (for example "Hotel Room Service"), set the order and whether it **Requires a table**.
 - Orders store the order type's **name**, which appears on dockets, bills and reports.
 - Deleting an order type hides it; past orders keep the name.
 - Names must be unique (ignoring capitals): "An order type with this name already exists".
@@ -84,7 +85,7 @@ Tapping it shows "No active order found": its order was probably merged into a b
 Tap it; that marks it cleaned.
 
 **An order type doesn't ask for a table (or always does)**
-Check **needs a table** on that order type.
+Check **Requires a table** on that order type.
 
 **Tapping a table asks for an order type every time**
 Give the table a default order type under Tables.
