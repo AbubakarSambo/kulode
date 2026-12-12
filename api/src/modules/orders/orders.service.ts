@@ -31,7 +31,7 @@ import { computeOrderCharges, discountForTargetTotal } from './order-charges';
 import { creditOrderSpendSafe, reverseOrderSpend } from '../loyalty/loyalty.earn';
 import { loyaltyReceipt } from '../loyalty/loyalty.receipt';
 import { discountReasonWith, memberDiscountFor, stripMemberLabel } from '../loyalty/loyalty.discount';
-import { paginate, runIdempotent, resolvePayment, hasPermission, APPROVER_PIN_ROLES, businessDateFor } from '../../common';
+import { paginate, runIdempotent, resolvePayment, hasPermission, APPROVER_PIN_ROLES, businessDateFor, SHIFT_HOURS_SELECT, shiftHoursOf } from '../../common';
 
 const OPEN_STATUSES: OrderStatus[] = [OrderStatus.OPEN, OrderStatus.IN_KITCHEN, OrderStatus.READY];
 // CLOSED_UNPAID means "a waiter marked this ready for payment, a cashier hasn't taken it yet" —
@@ -1024,7 +1024,7 @@ export class OrdersService {
     if (paid && changing) {
       const org = await this.prisma.organization.findUniqueOrThrow({
         where: { id: organizationId },
-        select: { loyaltyEnabled: true, attachCustomerAfterAutoClose: true, shiftStartTime: true, shiftEndTime: true },
+        select: { loyaltyEnabled: true, attachCustomerAfterAutoClose: true, ...SHIFT_HOURS_SELECT },
       });
       if (org.loyaltyEnabled) {
         if (!actor) throw new ForbiddenException('Approval required');
@@ -1044,8 +1044,8 @@ export class OrdersService {
         } else {
           const reason = dto.reason?.trim();
           if (!reason) throw new BadRequestException({ message: 'Give a reason for changing the customer on a paid order', code: 'REASON_REQUIRED' });
-          const shift = { shiftStartTime: org.shiftStartTime, shiftEndTime: org.shiftEndTime };
-          if (!order.closedAt || businessDateFor(order.closedAt, shift).getTime() !== businessDateFor(new Date(), shift).getTime()) {
+          const shift = shiftHoursOf(org);
+          if (!order.closedAt || businessDateFor(order.closedAt, shift) !== businessDateFor(new Date(), shift)) {
             throw new BadRequestException({ message: 'A paid order can only be changed on the same business day', code: 'PAID_ORDER_LOCKED' });
           }
           approvedById = await this.resolveApprover(organizationId, actor, dto.approverPin);
