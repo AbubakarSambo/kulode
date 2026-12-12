@@ -3,6 +3,7 @@ import type {
   PlatformDashboard,
   PlatformPosDashboard,
   PlatformDailyOrders,
+  PlatformWarRoom,
   ApiResponse,
   PlatformOrganizationsResponse,
   PlatformOrganizationDetails,
@@ -105,6 +106,11 @@ export const platformApi = {
     const response = await apiClient.get<ApiResponse<PlatformPosDashboard>>('/platform/pos-dashboard', {
       params: { startDate, endDate },
     })
+    return response.data.data
+  },
+
+  getWarRoom: async (): Promise<PlatformWarRoom> => {
+    const response = await apiClient.get<ApiResponse<PlatformWarRoom>>('/platform/war-room')
     return response.data.data
   },
 

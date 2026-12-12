@@ -10,6 +10,7 @@ import { RecordSubscriptionPaymentDto } from './dto/record-subscription-payment.
 import { SubscriptionService } from '../subscription/subscription.service';
 import { GoLiveDto } from './dto/go-live.dto';
 import { OrgGoLiveService } from './org-go-live.service';
+import { WarRoomService } from './war-room.service';
 import { CurrentUser, CurrentUserData } from '../../common/decorators/current-user.decorator';
 import { PlanTier, SubscriptionStatus } from '@prisma/client';
 
@@ -22,7 +23,16 @@ export class PlatformController {
     private readonly platformService: PlatformService,
     private readonly orgGoLiveService: OrgGoLiveService,
     private readonly subscriptionService: SubscriptionService,
+    private readonly warRoomService: WarRoomService,
   ) {}
+
+  @Get('war-room')
+  @ApiOperation({ summary: 'What is happening across the platform right now, and what needs action' })
+  @ApiResponse({ status: 200, description: 'Live totals, a ranked list of problems, and one row per venue' })
+  @ApiResponse({ status: 403, description: 'Not a platform admin' })
+  async getWarRoom() {
+    return this.warRoomService.getWarRoom();
+  }
 
   @Get('dashboard')
   @ApiOperation({ summary: 'Get platform admin dashboard data' })

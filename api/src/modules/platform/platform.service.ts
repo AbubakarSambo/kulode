@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, BadRequestException } from '@nestjs/comm
 import { PrismaService } from '../prisma/prisma.service';
 import { assertNotBecomingInvoicingOnly } from '../../common/org-modules';
 import { canHoldPin } from '../../common/pin';
+import { demoOrgIds, liveOrgWhere, PLATFORM_DATA_START } from '../../common/platform-data';
 import { PlanTier, SubscriptionStatus, OrgModule, UserRole, PosMode } from '@prisma/client';
 
 @Injectable()
@@ -35,6 +36,10 @@ export class PlatformService {
       priorPeriodStart = new Date(currentPeriodStart.getTime() - durationMs);
     }
 
+    if (currentPeriodStart < PLATFORM_DATA_START) currentPeriodStart = PLATFORM_DATA_START;
+    if (priorPeriodStart < PLATFORM_DATA_START) priorPeriodStart = PLATFORM_DATA_START;
+    const sinceStart = { gte: PLATFORM_DATA_START };
+
     const startOfWeek = new Date(now);
     startOfWeek.setDate(now.getDate() - now.getDay());
     startOfWeek.setHours(0, 0, 0, 0);
@@ -51,8 +56,8 @@ export class PlatformService {
 
     // Excludes the team's own internal/QA orgs (see Organization.isTestAccount) from every
     // platform-wide metric, so test data never pollutes real GMV/org-count/top-orgs numbers.
-    const nonTestOrgWhere = { isTestAccount: false };
-    const nonTestOrgRelationWhere = { organization: { isTestAccount: false } };
+    const nonTestOrgWhere = liveOrgWhere(now);
+    const nonTestOrgRelationWhere = { organization: nonTestOrgWhere };
 
     const [
       totalOrgs,
@@ -105,7 +110,7 @@ export class PlatformService {
 
       // Active orgs (have at least one invoice)
       this.prisma.organization.count({
-        where: { ...nonTestOrgWhere, invoices: { some: {} } },
+        where: { ...nonTestOrgWhere, invoices: { some: { createdAt: sinceStart } } },
       }),
 
       // Total users
@@ -117,6 +122,7 @@ export class PlatformService {
         where: {
           status: { notIn: ['DRAFT', 'CANCELLED'] },
           deletedAt: null,
+          createdAt: sinceStart,
           ...nonTestOrgRelationWhere,
         },
       }),
@@ -124,7 +130,7 @@ export class PlatformService {
       // Platform fee revenue
       this.prisma.payment.aggregate({
         _sum: { platformFees: true },
-        where: nonTestOrgRelationWhere,
+        where: { createdAt: sinceStart, ...nonTestOrgRelationWhere },
       }),
 
       // Invoice count by status
@@ -132,7 +138,7 @@ export class PlatformService {
         by: ['status'],
         _count: { id: true },
         _sum: { total: true },
-        where: { deletedAt: null, ...nonTestOrgRelationWhere },
+        where: { deletedAt: null, createdAt: sinceStart, ...nonTestOrgRelationWhere },
       }),
 
       // Recent 10 signups (organizations) with user/invoice counts
@@ -191,10 +197,12 @@ export class PlatformService {
         LEFT JOIN (
           SELECT organization_id, COUNT(*) AS invoice_count, SUM(total) AS volume
           FROM invoices
-          WHERE status = 'PAID' AND deleted_at IS NULL
+          WHERE status = 'PAID' AND deleted_at IS NULL AND created_at >= ${PLATFORM_DATA_START}
           GROUP BY organization_id
         ) i ON i.organization_id = o.id
         WHERE o.is_test_account = false
+          AND NOT (o.id = ANY(${demoOrgIds()}::text[]))
+          AND (o.created_at >= ${PLATFORM_DATA_START} OR i.invoice_count > 0)
         ORDER BY volume DESC NULLS LAST
         LIMIT 10
       `,
@@ -221,7 +229,7 @@ export class PlatformService {
       // Total subscription payment revenue
       this.prisma.subscriptionPayment.aggregate({
         _sum: { amount: true },
-        where: nonTestOrgRelationWhere,
+        where: { createdAt: sinceStart, ...nonTestOrgRelationWhere },
       }),
 
       // Last month organizations
@@ -321,7 +329,7 @@ export class PlatformService {
       // Collected GMV — PAID invoices only (all-time)
       this.prisma.invoice.aggregate({
         _sum: { total: true },
-        where: { status: 'PAID', deletedAt: null, ...nonTestOrgRelationWhere },
+        where: { status: 'PAID', deletedAt: null, createdAt: sinceStart, ...nonTestOrgRelationWhere },
       }),
 
       // Current month collected GMV
@@ -477,7 +485,8 @@ export class PlatformService {
       const start = new Date(d.getFullYear(), d.getMonth(), 1, 0, 0, 0, 0);
       const end = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59, 999);
       const label = d.toLocaleString('en-US', { month: 'short' });
-      trendMonths.push({ start, end, label });
+      if (end < PLATFORM_DATA_START) continue;
+      trendMonths.push({ start: start < PLATFORM_DATA_START ? PLATFORM_DATA_START : start, end, label });
     }
 
     const trendDataPromises = trendMonths.map(async (m) => {
@@ -615,7 +624,7 @@ export class PlatformService {
     // Every POS platform-admin figure is scoped to start no earlier than this — mainly to keep
     // pre-launch/seed/test activity out of the headline numbers. Applied both to the previously
     // unbounded all-time aggregates below and as a floor on any requested/default period.
-    const STATS_CUTOFF = new Date('2026-09-01T00:00:00.000Z');
+    const STATS_CUTOFF = PLATFORM_DATA_START;
 
     let currentPeriodStart = new Date(now.getFullYear(), now.getMonth(), 1);
     let currentPeriodEnd = new Date(now);
@@ -639,8 +648,8 @@ export class PlatformService {
     const thirtyDaysAgo = new Date(now);
     thirtyDaysAgo.setDate(now.getDate() - 30);
 
-    // isTestAccount excludes the team's own internal/QA orgs from every POS metric below.
-    const posOrgWhere = { enabledModules: { in: [OrgModule.POS, OrgModule.BOTH] }, isTestAccount: false };
+    // Leaves out test and demo accounts, and orgs not seen since operations started.
+    const posOrgWhere = { ...liveOrgWhere(now), enabledModules: { in: [OrgModule.POS, OrgModule.BOTH] } };
     // MERGED orders are emptied into another order, so counting them would double-count that sale.
     const nonCancelledOrderWhere = { status: { notIn: ['CANCELLED' as const, 'MERGED' as const] } };
 
@@ -682,7 +691,7 @@ export class PlatformService {
 
       // Active POS orgs — placed at least one order, ever (mirrors invoicing's "has ≥1 invoice")
       this.prisma.organization.count({
-        where: { ...posOrgWhere, orders: { some: {} } },
+        where: { ...posOrgWhere, orders: { some: { createdAt: { gte: STATS_CUTOFF } } } },
       }),
 
       // GMV — all non-cancelled order totals (an order can be CLOSED_UNPAID and still count as
@@ -817,6 +826,8 @@ export class PlatformService {
           GROUP BY organization_id
         ) ord ON ord.organization_id = o.id
         WHERE o.enabled_modules IN ('POS', 'BOTH') AND o.is_test_account = false
+          AND NOT (o.id = ANY(${demoOrgIds()}::text[]))
+          AND (o.created_at >= ${STATS_CUTOFF} OR ord.order_count > 0)
         ORDER BY volume DESC NULLS LAST
         LIMIT 10
       `,
@@ -831,6 +842,7 @@ export class PlatformService {
           AND ord.closed_at IS NOT NULL
           AND o.enabled_modules IN ('POS', 'BOTH')
           AND o.is_test_account = false
+          AND NOT (o.id = ANY(${demoOrgIds()}::text[]))
           AND ord.created_at >= ${currentPeriodStart}
           AND ord.created_at <= ${currentPeriodEnd}
       `,
@@ -888,7 +900,12 @@ export class PlatformService {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
       const start = new Date(d.getFullYear(), d.getMonth(), 1, 0, 0, 0, 0);
       const end = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59, 999);
-      trendMonths.push({ start, end, label: d.toLocaleString('en-US', { month: 'short' }) });
+      if (end < PLATFORM_DATA_START) continue;
+      trendMonths.push({
+        start: start < PLATFORM_DATA_START ? PLATFORM_DATA_START : start,
+        end,
+        label: d.toLocaleString('en-US', { month: 'short' }),
+      });
     }
 
     const trends = await Promise.all(
@@ -1001,14 +1018,15 @@ export class PlatformService {
     const dayKey = (daysAgo: number) =>
       new Date(todayStartMs + lagosOffsetMs - daysAgo * dayMs).toISOString().slice(0, 10);
     const dayKeys = Array.from({ length: days }, (_, i) => dayKey(days - 1 - i));
-    const since = new Date(todayStartMs - (lookbackDays - 1) * dayMs);
+    const since = new Date(
+      Math.max(todayStartMs - (lookbackDays - 1) * dayMs, PLATFORM_DATA_START.getTime()),
+    );
 
-    const demoOrgIds = (process.env.DEMO_ORG_IDS ?? '').split(',').map((v) => v.trim()).filter(Boolean);
     const orgs = await this.prisma.organization.findMany({
       where: {
         enabledModules: { in: [OrgModule.POS, OrgModule.BOTH] },
         isTestAccount: false,
-        id: { notIn: demoOrgIds },
+        id: { notIn: demoOrgIds() },
       },
       select: { id: true, name: true },
     });

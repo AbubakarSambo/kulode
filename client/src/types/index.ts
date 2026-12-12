@@ -960,6 +960,53 @@ export interface PlatformDashboard {
   }>
 }
 
+export interface WarRoomVenue {
+  id: string
+  name: string
+  planTier: string
+  subscriptionStatus: string
+  isGrandfathered: boolean
+  isPaying: boolean
+  monthlyRevenue: number
+  planEndsAt: string | null
+  today: { orders: number; sales: number }
+  sameTimeLastWeek: { orders: number; sales: number }
+  week: { orders: number; sales: number }
+  /** Percent against the venue's own recent weekly average; null when there isn't enough history. */
+  changeFromUsual: number | null
+  /** Orders per business day, oldest first; the last entry is today. */
+  sparkline: number[]
+  firstOrderAt: string | null
+  lastOrderAt: string | null
+  printAgent: 'NONE' | 'ONLINE' | 'OFFLINE'
+  failedPrintsWeek: number
+}
+
+export interface PlatformWarRoom {
+  generatedAt: string
+  dataStart: string
+  summary: {
+    ordersToday: number
+    ordersSameTimeLastWeek: number
+    salesToday: number
+    salesSameTimeLastWeek: number
+    venuesTradingNow: number
+    venuesOrderedToday: number
+    venuesActiveWeek: number
+    mrr: number
+    payingCount: number
+    usingWithoutPayingCount: number
+  }
+  attention: Array<{
+    organizationId: string
+    name: string
+    kind: string
+    severity: 'critical' | 'warning' | 'info'
+    reason: string
+  }>
+  venues: WarRoomVenue[]
+}
+
 export interface PlatformDailyOrders {
   /** YYYY-MM-DD in Africa/Lagos, oldest first. The last entry is today. */
   days: string[]
