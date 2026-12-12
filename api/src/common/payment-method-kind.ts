@@ -14,3 +14,19 @@ export function classifyPaymentMethod(paymentMethod: string): PaymentMethodKind 
   if (method.includes('CARD') || method.includes('POS') || method === 'PAYSTACK') return 'card';
   return 'other';
 }
+
+/**
+ * A payment method as people should read it. Reserved codes are ALL_CAPS (BANK_TRANSFER,
+ * MONIEPOINT_POS) and get title-cased; WALLET reads as "Customer Wallet". A PaymentType name the
+ * business typed itself ("Card (Moniepoint)") is shown as typed. Same rules as the client's
+ * formatPaymentMethod, so screens and printed reports agree.
+ */
+export function paymentMethodLabel(paymentMethod: string): string {
+  if (!paymentMethod) return '';
+  if (paymentMethod === 'WALLET') return 'Customer Wallet';
+  if (!/^[A-Z0-9_]+$/.test(paymentMethod)) return paymentMethod;
+  return paymentMethod
+    .split('_')
+    .map((w) => w.charAt(0) + w.slice(1).toLowerCase())
+    .join(' ');
+}

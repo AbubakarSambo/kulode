@@ -1,4 +1,4 @@
-import { classifyPaymentMethod } from './payment-method-kind';
+import { classifyPaymentMethod, paymentMethodLabel } from './payment-method-kind';
 
 describe('classifyPaymentMethod', () => {
   it.each([
@@ -16,5 +16,19 @@ describe('classifyPaymentMethod', () => {
     ['Cheque', 'other'],
   ])('%s is %s', (method, kind) => {
     expect(classifyPaymentMethod(method)).toBe(kind);
+  });
+});
+
+describe('paymentMethodLabel', () => {
+  it.each([
+    ['MONIEPOINT_POS', 'Moniepoint Pos'],
+    ['MONIEPOINT_TRANSFER', 'Moniepoint Transfer'],
+    ['BANK_TRANSFER', 'Bank Transfer'],
+    ['CASH', 'Cash'],
+    ['WALLET', 'Customer Wallet'],
+    ['Card (Moniepoint)', 'Card (Moniepoint)'],
+    ['', ''],
+  ])('%s reads as %s', (method, label) => {
+    expect(paymentMethodLabel(method)).toBe(label);
   });
 });
