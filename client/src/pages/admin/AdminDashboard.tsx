@@ -34,6 +34,7 @@ import { GoLivePanel } from './GoLivePanel'
 import { PlatformManagersPanel } from './PlatformManagersPanel'
 import { WrappedAnalyticsPanel } from './WrappedAnalyticsPanel'
 import { DailyOrdersPanel } from './DailyOrdersPanel'
+import { WarRoomPanel } from './WarRoomPanel'
 import { PrinterDiagnosticsModal } from './PrinterDiagnosticsModal'
 import { toast } from 'sonner'
 import type { PlatformOrganizationDetails, PlatformOrganization, OrgModule, PosMode, UserRole, PlatformUserLookup } from '@/types'
@@ -204,12 +205,23 @@ function MoMBadge({ value }: { value: number | undefined | null }) {
   )
 }
 
+type AdminTab =
+  | 'warRoom'
+  | 'pos'
+  | 'invoicing'
+  | 'organizations'
+  | 'revenue'
+  | 'vendorPayouts'
+  | 'userAccess'
+  | 'managers'
+  | 'wrapped'
+
 export function AdminDashboardPage() {
   const navigate = useNavigate()
   const user = useAuthStore((state) => state.user)
   const startImpersonation = useStartImpersonation()
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'pos' | 'organizations' | 'revenue' | 'vendorPayouts' | 'userAccess' | 'managers' | 'wrapped'>('overview')
+  const [activeTab, setActiveTab] = useState<AdminTab>('warRoom')
   const [periodFilter, setPeriodFilter] = useState<'current_month' | 'last_30_days' | 'last_90_days' | 'ytd'>('current_month')
 
   const getComparisonLabel = (filter: typeof periodFilter) => {
@@ -290,7 +302,7 @@ export function AdminDashboardPage() {
   const { data: dashboardData, isLoading: isLoadingDashboard } = useQuery({
     queryKey: ['platform', 'dashboard', { startDate, endDate }],
     queryFn: () => platformApi.getDashboard(startDate, endDate),
-    enabled: !!user?.isPlatformAdmin && activeTab !== 'organizations' && activeTab !== 'pos',
+    enabled: !!user?.isPlatformAdmin && (activeTab === 'invoicing' || activeTab === 'revenue'),
   })
 
   // POS Dashboard Query
@@ -362,7 +374,7 @@ export function AdminDashboardPage() {
 
   if (!user?.isPlatformAdmin) return null
 
-  const handleTabChange = (tab: 'overview' | 'pos' | 'organizations' | 'revenue' | 'vendorPayouts' | 'userAccess' | 'managers' | 'wrapped') => {
+  const handleTabChange = (tab: AdminTab) => {
     setActiveTab(tab)
   }
 
@@ -374,6 +386,8 @@ export function AdminDashboardPage() {
         title="Platform Admin"
         description="Overview of all organizations, revenue growth, and tenant control parameters."
         action={
+          // The war room is always about now, so a period has nothing to do there.
+          activeTab !== 'warRoom' && (
           <div className="flex items-center gap-2">
             <span className="text-[10px] font-bold text-[#434655] uppercase tracking-wider">Period:</span>
             <div className="w-44">
@@ -389,13 +403,14 @@ export function AdminDashboardPage() {
               />
             </div>
           </div>
+          )
         }
       />
 
       {/* Tabs Navigation */}
       <div className="px-6 border-b border-slate-200/50 bg-white">
         <div className="flex gap-6">
-          {(['overview', 'pos', 'organizations', 'revenue', 'vendorPayouts', 'userAccess', 'managers', 'wrapped'] as const).map((tab) => (
+          {(['warRoom', 'pos', 'invoicing', 'organizations', 'revenue', 'vendorPayouts', 'userAccess', 'managers', 'wrapped'] as const).map((tab) => (
             <button
               key={tab}
               onClick={() => handleTabChange(tab)}
@@ -405,8 +420,9 @@ export function AdminDashboardPage() {
                   : 'text-slate-400 hover:text-slate-600'
               }`}
             >
-              {tab === 'overview' && 'Overview'}
+              {tab === 'warRoom' && 'War Room'}
               {tab === 'pos' && 'POS'}
+              {tab === 'invoicing' && 'Invoicing'}
               {tab === 'organizations' && 'Organizations'}
               {tab === 'revenue' && 'Revenue & Billing'}
               {tab === 'vendorPayouts' && 'Vendor Payouts'}
@@ -422,8 +438,10 @@ export function AdminDashboardPage() {
       </div>
 
       <div className="flex-1 overflow-auto p-4 sm:p-6">
-        {/* OVERVIEW TAB */}
-        {activeTab === 'overview' && (
+        {activeTab === 'warRoom' && <WarRoomPanel onOpenOrganization={setEditingOrgId} />}
+
+        {/* INVOICING TAB */}
+        {activeTab === 'invoicing' && (
           <>
             {isLoadingDashboard ? (
               <div className="flex items-center justify-center py-12">
