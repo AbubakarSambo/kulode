@@ -12,8 +12,9 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
 ## Decisions
 
 - First audience: organization admins and owners.
-- Support happens on WhatsApp today. The owner is collecting those questions into a log; the log stays
-  **outside this repo** (public repo; it has names and numbers).
+- Support happens on WhatsApp today. The owner is collecting those questions into a **Google Doc** (the
+  question log). It stays outside this repo (public repo; it has names and numbers).
+- The branch stays on the owner's machine: not pushed to GitHub until the owner says so.
 - Two-layer knowledge base: `generated/` from code (rebuilt by script, checked on every PR) and
   `articles/` written in customer language. See `README.md`.
 - Every answer cites an article or a lookup result, or the agent escalates.
@@ -57,9 +58,9 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
    - the Free plan's invoicing block (`restrictedPages`) is never enforced
    - the schema comment on `MenuCategoryPrinter` contradicts the routing code
    - nine permissions have no description
-2. Should `docs/kb/generated/` be committed, given the repo is public and it maps every endpoint and who
-   can call it?
-3. Where does the question log live, and when is it ready?
+2. Should `docs/kb/generated/` be committed to GitHub, given the repo is public and it maps every endpoint
+   and who can call it? (Moot while the branch stays local.)
+3. When is the question log (Google Doc) ready, and what is its link?
 
 ## Next
 
