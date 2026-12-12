@@ -1,0 +1,13 @@
+{
+  "name": "tarione-support-draft",
+  "private": true,
+  "description": "Owner-only tool: drafts answers to customer support questions from docs/kb. Not part of the app.",
+  "type": "module",
+  "scripts": {
+    "draft": "node draft.mjs",
+    "stats": "node draft.mjs --stats"
+  },
+  "dependencies": {
+    "openai": "^6.49.0"
+  }
+}
