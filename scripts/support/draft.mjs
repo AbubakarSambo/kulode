@@ -2,6 +2,8 @@
 //
 //   node draft.mjs "customer question"      draft an answer (or pipe the question on stdin)
 //   node draft.mjs --stats                  how often drafts were right, per topic
+//   node draft.mjs --verdict right|edited|wrong ["note"]
+//                                           mark the most recent draft (for when no one answered the prompt)
 //
 // It answers ONLY from docs/kb (articles + generated reference). It cannot see anyone's account
 // yet, so anything that needs account data is flagged for a person. Drafts and verdicts are saved
@@ -12,7 +14,7 @@
 
 import OpenAI from 'openai';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
@@ -205,16 +207,39 @@ function stats() {
   }
 }
 
+// ---------- verdict on the last draft ----------
+
+function markLast(value, note) {
+  if (!['right', 'edited', 'wrong'].includes(value)) {
+    console.error('Verdict must be right, edited or wrong.');
+    process.exit(1);
+  }
+  if (!existsSync(logFile)) {
+    console.error('No drafts yet.');
+    process.exit(1);
+  }
+  const lines = readFileSync(logFile, 'utf8').split('\n').filter(Boolean);
+  const last = JSON.parse(lines[lines.length - 1]);
+  last.verdict = value;
+  last.note = note ?? '';
+  last.judgedAt = new Date().toISOString();
+  lines[lines.length - 1] = JSON.stringify(last);
+  writeFileSync(logFile, lines.join('\n') + '\n', { mode: 0o600 });
+  console.log(`Marked the last draft (${last.topic}, ${last.at}) as ${value}.`);
+}
+
 // ---------- main ----------
 
 const args = process.argv.slice(2);
 if (args[0] === '--stats') {
   stats();
+} else if (args[0] === '--verdict') {
+  markLast(args[1], args.slice(2).join(' ').trim());
 } else {
   let question = args.join(' ').trim();
   if (!question && !process.stdin.isTTY) question = readFileSync(0, 'utf8').trim();
   if (!question) {
-    console.error('Usage: node draft.mjs "customer question"   (or pipe it in)   |   node draft.mjs --stats');
+    console.error('Usage: node draft.mjs "customer question"   (or pipe it in)   |   --stats   |   --verdict right|edited|wrong ["note"]');
     process.exit(1);
   }
   const { result, usage, model } = await draft(question);
