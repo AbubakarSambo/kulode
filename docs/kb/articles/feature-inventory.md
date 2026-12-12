@@ -80,8 +80,9 @@ These explain most "I can't find X" questions, so the bot needs them before anyt
 
 ## 5. Shifts, staff and performance
 
-- **Shift** (`Shift`): open with a starting float, close with counted cash, shift report. Managers can open
-  a shift after the fact.
+- **Shift** (`Shift`): one till cash-up for the whole business: open with a float, close with a counted
+  total, variance and shift report. Selling doesn't need an open shift. Managers can open a shift after
+  the fact. (See `shifts.md`.)
 - **Users** (`Users`): add staff, roles, PINs, resend invites. Managers manage floor staff only.
 - **Approval PIN**: Supervisors and up can hold a PIN that approves a cashier's void or discount.
 - **Leaderboard** (`Leaderboard`): staff ranking by revenue or average check; settings decide who sees
@@ -123,8 +124,8 @@ These explain most "I can't find X" questions, so the bot needs them before anyt
 - **POS reports** (`POS Reports`): item sales (waiters see only their own) and the sales report
   (departments, dayparts, staff, controls; Manager up). CSV export.
 - **Business day**: reports count "today" from the shift start and end times set for the organization.
-- **End-of-day summary** for the owner: a manager sends it through a WhatsApp link (it opens their own
-  WhatsApp), and it can also be emailed. The owner doesn't need a login.
+- **Shift report** for the owner: sent automatically by WhatsApp and email when a shift closes, to the
+  numbers and addresses under Settings → Organization. The owner doesn't need a login. (See `shifts.md`.)
 - **AI Chat** (Pro, Admins): ask questions about the business's own data. There are separate POS and
   invoicing versions.
 - **Insights** (Pro).
