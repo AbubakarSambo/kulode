@@ -1,0 +1,38 @@
+name: Support knowledge base
+
+# The code-derived half of the support knowledge base (docs/kb/generated/) is built from the API,
+# the schema and the client routes by scripts/kb/generate-kb.mjs. This fails a PR whose code change
+# would alter those files without them being regenerated, so the support agent never answers from
+# an out-of-date picture of the product.
+
+on:
+  pull_request:
+    paths:
+      - 'api/src/**'
+      - 'api/prisma/schema.prisma'
+      - 'client/src/App.tsx'
+      - 'client/src/components/layout/**'
+      - 'docs/kb/**'
+      - 'scripts/kb/**'
+      - '.github/workflows/kb.yml'
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+
+      # Only the TypeScript compiler is needed; skip install scripts (Prisma generate etc.).
+      - name: Install API dependencies
+        working-directory: api
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Check the generated knowledge base is up to date
+        run: node scripts/kb/generate-kb.mjs --check

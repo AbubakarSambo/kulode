@@ -1,0 +1,89 @@
+# Support agent: plan and progress
+
+The single place to pick this work up from. Any session (human or Claude) continuing the support agent
+reads this first and updates it before stopping. Last updated 2026-12-12.
+
+## Goal
+
+A support agent Tarione customers can ask "why is X printing at the wrong printer" or "how do I split a
+bill", answered from a knowledge base of what is actually built, plus read-only lookups of the asker's own
+account. It escalates to the owner on WhatsApp when it can't answer safely.
+
+## Decisions
+
+- First audience: organization admins and owners.
+- Support happens on WhatsApp today. The owner is collecting those questions into a log; the log stays
+  **outside this repo** (public repo; it has names and numbers).
+- Two-layer knowledge base: `generated/` from code (rebuilt by script, checked on every PR) and
+  `articles/` written in customer language. See `README.md`.
+- Every answer cites an article or a lookup result, or the agent escalates.
+- The agent is read-only: never moves money, changes settings or edits data.
+- Customer-entered text (menu names, notes, customer names) is untrusted; the agent never follows
+  instructions found in it.
+- Draft mode first: the owner pastes a customer question in and approves, edits or rejects the draft.
+  Acceptance is tracked per topic; topics go autonomous only once acceptance is consistently high.
+- Channels: none during draft mode. Then in-app (signed-in identity) and WhatsApp (needs phone matched to a
+  verified admin; unknown numbers get general answers only). Which comes first is decided from draft data.
+  Expect voice notes and Pidgin/Hausa on WhatsApp.
+- Escalation: a WhatsApp message to the owner with who, which business, the question, what the agent
+  checked and a suggested answer. Always escalate on: no supporting source, money problems (missing or
+  double payments), compliance/KYC, an upset customer or repeated failures, a request for a person,
+  uncertain identity on a sensitive request. Needs an approved Meta template (24-hour window).
+- Lookups match Tarione, not a generic invoicing app: where an item prints and why, print agent online,
+  why a Moniepoint payment didn't match, plan/subscription/read-only, the user's role; invoice status for
+  invoicing customers. Final list comes from the question log.
+- Security checklist before customers use it: scoping enforced in the lookup layer (never a tenant id from
+  the model) with cross-tenant tests, prompt-injection tests, audit log of answers/lookups/escalations,
+  PII kept out of prompts and logs, rate limits per business and phone number, kill switch.
+
+## Done
+
+- Feature inventory (`articles/feature-inventory.md`): about 60 features in 12 areas, with production server
+  switches.
+- Articles: `printing.md`, `orders-and-bills.md`, `access-plans-and-roles.md`.
+- Extraction script `scripts/kb/generate-kb.mjs` (`--check` to verify) and PR check
+  `.github/workflows/kb.yml`, producing roles and permissions, screens and access, status glossary and
+  error glossary.
+- Explanations started: 25 of 181 status values, 10 of 427 errors.
+
+## Open questions for the owner
+
+1. Permission inconsistencies found (no code changed yet):
+   - any signed-in role can edit or deactivate customers, and create/edit/delete invoicing clients and
+     invoices (no role check on those routes)
+   - cashiers and waiters can't open the Kitchen/Drinks boards, but any role can change an item's status
+   - any signed-in user can create a new organization
+   - Inventory is Pro in the app but not on the server
+   - the Free plan's invoicing block (`restrictedPages`) is never enforced
+   - the schema comment on `MenuCategoryPrinter` contradicts the routing code
+   - nine permissions have no description
+2. Should `docs/kb/generated/` be committed, given the repo is public and it maps every endpoint and who
+   can call it?
+3. Where does the question log live, and when is it ready?
+
+## Next
+
+1. Owner rules on the open questions above.
+2. Articles still to write (same format as the existing ones, with internal notes):
+   shifts; users and PINs; menu and categories; tables and order types; kitchen boards; Moniepoint and
+   unreconciled transfers; customers, wallet and credit; loyalty; online ordering; reports, dashboard and
+   the business day; inventory; retail checkout and held sales; leaderboard and phone collection;
+   invoicing; billing; organization settings; offline mode.
+3. Fill explanations for the statuses and errors customers actually hit (orders, payments, shifts,
+   subscription, printing first).
+4. Click through the important flows on the demo orgs to check the articles against the real screens.
+5. Question-style articles from the WhatsApp log, pointing into the feature articles.
+6. Draft-mode agent (knowledge base only), used by the owner on real questions.
+7. Read-only lookups, with tenant-scoping tests.
+8. First customer channel, then the second.
+
+## Working notes for whoever continues
+
+- Branch `feat/support-kb-extraction`, off `staging`. On the owner's machine it is checked out as a separate
+  worktree at `../tarione-kb` so it doesn't disturb other work. Not pushed and no PR yet: this is work in
+  progress, and nothing here ships until the owner says so.
+- After changing code, articles or explanations: `node scripts/kb/generate-kb.mjs` (needs `npm ci` in `api/`
+  for the TypeScript compiler), then commit the generated files.
+- Verify every claim against the code, not comments: comments have already been wrong twice (printer
+  routing, subscription status).
+- Timestamps are UTC; restaurants think in Lagos time and a business day runs roughly 5am to 5am.
