@@ -90,10 +90,12 @@ PIN, and sees a reminder. Useful for loyalty.
    Moniepoint subscription.
 
 **Transfers never arrive, but card payments do**
-Moniepoint only notifies Tarione about some transfers: ones Moniepoint labels **POS TRANSFER**. Ordinary
-**TRANSFER** credits into the account never reach Tarione, whatever is set up. In the Moniepoint app, the
-transaction's details show which type it was. Tarione can't change this; those transfers have to be
-recorded by hand at Close & Pay. **Escalate** if POS transfers are also missing.
+Every transfer Tarione has received so far was one Moniepoint labels **POS TRANSFER**. On at least one
+account, a credit labelled plain **TRANSFER** never reached Tarione, even with every notification type
+switched on. Why Moniepoint labels some transfers one way and some the other isn't known; it has been raised
+with Moniepoint. In the Moniepoint app, the transaction's details show which type it was. Ask the customer
+for that type, record the payment by hand at Close & Pay, and **escalate** so it can be checked and added to
+what we know.
 
 **Moniepoint says "Invalid key provided" when connecting**
 The wrong API key was used. Use the `mptp_` key from POS APPS Developer → API Keys.
@@ -107,7 +109,7 @@ Each Moniepoint business can be connected to only one Tarione business. **Escala
 ## Limits
 
 - Matching uses only the amount, not the sender's name or narration.
-- Ordinary bank transfers (not POS TRANSFER) can't be picked up.
+- Some bank transfers (ones Moniepoint labels plain TRANSFER) have not been picked up; the cause is unknown.
 - No undo for an automatic match.
 
 ## Internal notes (not for customers)
@@ -119,3 +121,6 @@ Each Moniepoint business can be connected to only one Tarione business. **Escala
 - Full onboarding and webhook troubleshooting with curl: `docs/moniepoint-onboarding.md` (parts of its
   route-gating notes are older than the permission ladder: the pages are Cashier and up now).
 - Attach window: `AUTO_CLOSE_ATTACH_WINDOW_MS` (5 min) in `orders.service.ts`.
+- The POS TRANSFER / TRANSFER pattern is an observation, not code: seen on one account on 2026-10-30, all 12
+  event types subscribed (`docs/moniepoint-onboarding.md`, Troubleshooting). Cause unknown; question open
+  with Moniepoint support. Don't present it to customers as a fixed rule.

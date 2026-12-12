@@ -98,9 +98,11 @@ and the figure that looks wrong if it still doesn't add up.
 ## Internal notes (not for customers)
 
 - Business-day helpers: `api/src/common/shift-hours.ts` (`businessDateFor`, `applyShiftHours`). They use
-  the **server's local time** (`new Date(y, m, d, h, mm)`), not the organization's timezone. **Open
-  question:** is `TZ=Africa/Lagos` set on the production API service? If not, shift hours are read as UTC,
-  one hour off Lagos.
+  the **server's local time** (`new Date(y, m, d, h, mm)`), not the organization's timezone
+  (`Organization.timezone`, default Africa/Lagos, is ignored here). Checked 2026-12-12: production has no
+  `TZ` set and runs on UTC (its log times match UTC). So shift hours are read as UTC, one hour behind
+  Lagos: with the default 00:00 to 23:59, "today" runs 1am to 1am Lagos time, and a 06:00 start means
+  7am Lagos. **Known bug, not yet fixed.** Don't tell customers to shift their hours to compensate.
 - Dashboard: `api/src/modules/orders/pos-dashboard.service.ts` (sales by order `closedAt`, comps excluded,
   wallet credit split out).
 - Sales report: `api/src/modules/pos-reports/sales-report.service.ts` and `sales-report.builder.ts`

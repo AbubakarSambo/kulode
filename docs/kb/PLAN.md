@@ -74,12 +74,16 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
    - nine permissions have no description
 2. Should `docs/kb/generated/` be committed to GitHub, given the repo is public and it maps every endpoint
    and who can call it? (Moot while the branch stays local.)
-3. Is `TZ=Africa/Lagos` set on the production API service in Railway? Business-day hours are read in
-   the server's local time; without it they are UTC, one hour off Lagos (see
-   `articles/reports-dashboard-business-day.md`).
-4. Is `NODE_ENV=production` set on the production API? `POST /paystack/simulate-success` is public and only
-   its NODE_ENV check stops it marking payments as paid.
-5. The question log is a Google Doc. Its link is kept out of this public repo; it is in Claude's memory for
+3. Business-day timezone bug (checked 2026-12-12): production runs on UTC (no `TZ` set), and
+   `api/src/common/shift-hours.ts` uses server local time instead of `Organization.timezone`, so dashboard
+   and report days are one hour behind Lagos. Fix in code (use the org's timezone) rather than setting
+   `TZ`, which would also move every cron and date-only calculation. Owner to decide.
+4. Moniepoint POS TRANSFER vs TRANSFER: why some transfers never fire a webhook is unknown (one account,
+   2026-10-30). Still open with Moniepoint support; worth checking production data for any non-`AP_TRSF`
+   transfer references (needs the read-only DB login).
+5. Resolved 2026-12-12: `POST /paystack/simulate-success` refuses in production ("Simulation only available
+   in development environment"), so NODE_ENV is not development there.
+6. The question log is a Google Doc. Its link is kept out of this public repo; it is in Claude's memory for
    this project (`tarione-support-question-log`), or ask the owner.
 
 ## Next
