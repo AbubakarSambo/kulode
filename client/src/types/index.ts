@@ -1007,6 +1007,23 @@ export interface PlatformWarRoom {
   venues: WarRoomVenue[]
 }
 
+export interface PlatformAdminActivity {
+  organizations: Array<{
+    id: string
+    name: string
+    /** The latest of its admins' activity; null when none has been seen since tracking began. */
+    lastSeenAt: string | null
+    admins: Array<{
+      id: string
+      name: string
+      email: string | null
+      role: 'SUPER_ADMIN' | 'ADMIN'
+      lastSeenAt: string | null
+      lastLoginAt: string | null
+    }>
+  }>
+}
+
 export interface PlatformDailyOrders {
   /** YYYY-MM-DD in Africa/Lagos, oldest first. The last entry is today. */
   days: string[]
