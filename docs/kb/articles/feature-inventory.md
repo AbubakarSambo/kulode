@@ -41,7 +41,7 @@ These explain most "I can't find X" questions, so the bot needs them before anyt
   - Add items, item note, order notes
   - Change order type, assign waiter, attach or correct customer
   - **Split the bill**: "Bill Split", number of ways, and "Move to Another Order" (moves items)
-  - **Merge**: "Merge Another Order In" (Cashier and up), "Merge Bills Back Together"
+  - **Merge**: "Merge Another Order In" (Cashier and up), "Merge Bill 2 back in" (undoes a split; Waiter and up)
   - Apply discount, void order (Cashiers need a supervisor PIN for both)
   - Undo an item: the same waiter can remove an item within 20 seconds (configurable) without a PIN
   - Close order and take payment; email receipt; print bill
