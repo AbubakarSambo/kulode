@@ -45,7 +45,8 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
   `users-and-pins.md`, `menu-and-categories.md`,
   `tables-order-types-payment-types.md`, `kitchen-boards.md`,
   `moniepoint-and-transfers.md`, `customers-wallet-credit.md`,
-  `loyalty.md`, `online-ordering.md`.
+  `loyalty.md`, `online-ordering.md`,
+  `reports-dashboard-business-day.md`.
 - Extraction script `scripts/kb/generate-kb.mjs` (`--check` to verify) and PR check
   `.github/workflows/kb.yml`, producing roles and permissions, screens and access, status glossary and
   error glossary.
@@ -64,14 +65,16 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
    - nine permissions have no description
 2. Should `docs/kb/generated/` be committed to GitHub, given the repo is public and it maps every endpoint
    and who can call it? (Moot while the branch stays local.)
-3. The question log is a Google Doc. Its link is kept out of this public repo; it is in Claude's memory for
+3. Is `TZ=Africa/Lagos` set on the production API service in Railway? Business-day hours are read in
+   the server's local time; without it they are UTC, one hour off Lagos (see
+   `articles/reports-dashboard-business-day.md`).
+4. The question log is a Google Doc. Its link is kept out of this public repo; it is in Claude's memory for
    this project (`tarione-support-question-log`), or ask the owner.
 
 ## Next
 
 1. Articles still to write (same format as the existing ones, with internal notes):
-   reports, dashboard and
-   the business day; inventory; retail checkout and held sales; leaderboard and phone collection;
+   inventory; retail checkout and held sales; leaderboard and phone collection;
    invoicing; billing; organization settings; offline mode; customer and owner year in review; AI chat.
 2. Fill explanations for the statuses and errors customers actually hit (orders, payments, shifts,
    subscription, printing first).
