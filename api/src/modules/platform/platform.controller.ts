@@ -11,6 +11,7 @@ import { SubscriptionService } from '../subscription/subscription.service';
 import { GoLiveDto } from './dto/go-live.dto';
 import { OrgGoLiveService } from './org-go-live.service';
 import { WarRoomService } from './war-room.service';
+import { AdminActivityService } from './admin-activity.service';
 import { CurrentUser, CurrentUserData } from '../../common/decorators/current-user.decorator';
 import { PlanTier, SubscriptionStatus } from '@prisma/client';
 
@@ -24,6 +25,7 @@ export class PlatformController {
     private readonly orgGoLiveService: OrgGoLiveService,
     private readonly subscriptionService: SubscriptionService,
     private readonly warRoomService: WarRoomService,
+    private readonly adminActivityService: AdminActivityService,
   ) {}
 
   @Get('war-room')
@@ -32,6 +34,14 @@ export class PlatformController {
   @ApiResponse({ status: 403, description: 'Not a platform admin' })
   async getWarRoom() {
     return this.warRoomService.getWarRoom();
+  }
+
+  @Get('admin-activity')
+  @ApiOperation({ summary: "When each organization's admins and super admins last signed in and were last active" })
+  @ApiResponse({ status: 200, description: 'Organizations with their admins, most recently active first' })
+  @ApiResponse({ status: 403, description: 'Not a platform admin' })
+  async getAdminActivity() {
+    return this.adminActivityService.getAdminActivity();
   }
 
   @Get('dashboard')

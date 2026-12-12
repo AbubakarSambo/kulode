@@ -522,6 +522,11 @@ model User {
   // email is ever sent to it, and the UI shouldn't show it as a real address.
   hasPlaceholderEmail Boolean    @default(false) @map("has_placeholder_email")
 
+  // When they last signed in, and when they last used their own business (written at most every
+  // few minutes). Both are written by raw SQL so they don't move updatedAt. See common/user-activity.
+  lastLoginAt DateTime? @map("last_login_at")
+  lastSeenAt  DateTime? @map("last_seen_at")
+
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
@@ -621,6 +626,9 @@ model UserOrganization {
   // on User). Only used to authorise voids/discounts here — it never signs anyone in.
   pinHash        String?    @map("pin_hash")
   pinSetAt       DateTime?  @map("pin_set_at")
+
+  // When this member last used this business, where it isn't their own.
+  lastSeenAt DateTime? @map("last_seen_at")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")

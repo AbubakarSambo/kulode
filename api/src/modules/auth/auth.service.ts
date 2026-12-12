@@ -17,6 +17,7 @@ import { emailDomain, SignupContext } from './signup-context';
 import { RegisterDto, LoginDto, AuthResponseDto, VerifyEmailDto, SetPasswordDto, ResendVerificationDto, ForgotPasswordDto, ResetPasswordDto, MagicLinkRegisterDto, PinLoginDto, CreateOrganizationDto } from './dto';
 import { TokenType, PosMode, Prisma } from '@prisma/client';
 import { hasPermission, PIN_ELIGIBLE_ROLES, Role } from '../../common';
+import { recordSignIn } from '../../common/user-activity';
 
 @Injectable()
 export class AuthService {
@@ -246,6 +247,7 @@ export class AuthService {
       }
 
       const accessToken = this.generateToken(user);
+      await recordSignIn(this.prisma, user.id);
 
       return this.buildAuthResponse(user, accessToken);
     } catch (error) {
@@ -351,6 +353,7 @@ export class AuthService {
     });
 
     const accessToken = this.generateToken(user);
+    await recordSignIn(this.prisma, user.id);
 
     return {
       accessToken,
@@ -432,6 +435,7 @@ export class AuthService {
     });
 
     const accessToken = this.generateToken(user);
+    await recordSignIn(this.prisma, user.id);
 
     return {
       accessToken,
@@ -608,6 +612,7 @@ export class AuthService {
     });
 
     const accessToken = this.generateToken(user);
+    await recordSignIn(this.prisma, user.id);
 
     return {
       accessToken,
@@ -696,6 +701,7 @@ export class AuthService {
       throw new UnauthorizedException('Account is deactivated');
     }
 
+    await recordSignIn(this.prisma, user.id);
     return { token: this.generateToken(user), isNewUser };
   }
 
