@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { posthog, setAnalyticsContext } from '@/lib/posthog'
+import { Sentry } from '@/lib/sentry'
 import { queryClient } from '@/lib/queryClient'
 import { rememberOrgContext } from '@/lib/deviceOrgContext'
 import type { User } from '@/types'
@@ -110,3 +111,16 @@ export const useAuthStore = create<AuthState>()(
     }
   )
 )
+
+// Lets an error be traced to who hit it and at which venue. IDs only: no names or email addresses.
+function identifyForErrors(user: User | null) {
+  Sentry.setUser(user ? { id: user.id } : null)
+  Sentry.setTag('organizationId', user?.organizationId)
+}
+
+// Subscribing covers sign-in, sign-out and "View as"; the first call covers a session restored
+// from storage before this line ran.
+identifyForErrors(useAuthStore.getState().user)
+useAuthStore.subscribe((state, previous) => {
+  if (state.user !== previous.user) identifyForErrors(state.user)
+})

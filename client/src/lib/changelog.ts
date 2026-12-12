@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.11.2': {
+    version: '1.11.2',
+    date: '2026-12-12',
+    title: 'No More Reloading Over and Over',
+    type: 'patch',
+    features: [
+      {
+        title: 'A Page That Fails to Load No Longer Keeps Reloading',
+        description: 'On a weak connection the app could reload every few seconds and become unusable. It now reloads once, and if the page still does not load, it asks you to check your internet and tap "Try again".',
+        tag: 'Stability',
+      },
+    ],
+  },
   '1.11.1': {
     version: '1.11.1',
     date: '2026-12-11',
