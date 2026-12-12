@@ -48,7 +48,7 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
   `loyalty.md`, `online-ordering.md`,
   `reports-dashboard-business-day.md`, `inventory.md`,
   `retail-checkout.md`, `leaderboard-and-phone-collection.md`,
-  `invoicing.md`, `billing.md`.
+  `invoicing.md`, `billing.md`, `organization-settings.md`.
 - Extraction script `scripts/kb/generate-kb.mjs` (`--check` to verify) and PR check
   `.github/workflows/kb.yml`, producing roles and permissions, screens and access, status glossary and
   error glossary.
@@ -70,13 +70,15 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
 3. Is `TZ=Africa/Lagos` set on the production API service in Railway? Business-day hours are read in
    the server's local time; without it they are UTC, one hour off Lagos (see
    `articles/reports-dashboard-business-day.md`).
-4. The question log is a Google Doc. Its link is kept out of this public repo; it is in Claude's memory for
+4. Is `NODE_ENV=production` set on the production API? `POST /paystack/simulate-success` is public and only
+   its NODE_ENV check stops it marking payments as paid.
+5. The question log is a Google Doc. Its link is kept out of this public repo; it is in Claude's memory for
    this project (`tarione-support-question-log`), or ask the owner.
 
 ## Next
 
 1. Articles still to write (same format as the existing ones, with internal notes):
-   organization settings; offline mode; customer and owner year in review; AI chat.
+   offline mode; customer and owner year in review; AI chat.
 2. Fill explanations for the statuses and errors customers actually hit (orders, payments, shifts,
    subscription, printing first).
 3. Click through the important flows on the demo orgs to check the articles against the real screens.
