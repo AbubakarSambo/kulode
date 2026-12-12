@@ -1,6 +1,7 @@
 import apiClient from './client'
 import type {
   PlatformDashboard,
+  PlatformPeriod,
   PlatformPosDashboard,
   PlatformDailyOrders,
   PlatformWarRoom,
@@ -96,16 +97,16 @@ export const platformApi = {
     await apiClient.post('/impersonation/exit')
   },
 
-  getDashboard: async (startDate?: string, endDate?: string): Promise<PlatformDashboard> => {
+  getDashboard: async (period: PlatformPeriod): Promise<PlatformDashboard> => {
     const response = await apiClient.get<ApiResponse<PlatformDashboard>>('/platform/dashboard', {
-      params: { startDate, endDate }
+      params: { period },
     })
     return response.data.data
   },
 
-  getPosDashboard: async (startDate?: string, endDate?: string): Promise<PlatformPosDashboard> => {
+  getPosDashboard: async (period: PlatformPeriod): Promise<PlatformPosDashboard> => {
     const response = await apiClient.get<ApiResponse<PlatformPosDashboard>>('/platform/pos-dashboard', {
-      params: { startDate, endDate },
+      params: { period },
     })
     return response.data.data
   },

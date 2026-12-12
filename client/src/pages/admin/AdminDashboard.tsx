@@ -38,7 +38,7 @@ import { WarRoomPanel } from './WarRoomPanel'
 import { AdminActivityPanel } from './AdminActivityPanel'
 import { PrinterDiagnosticsModal } from './PrinterDiagnosticsModal'
 import { toast } from 'sonner'
-import type { PlatformOrganizationDetails, PlatformOrganization, OrgModule, PosMode, UserRole, PlatformUserLookup } from '@/types'
+import type { PlatformOrganizationDetails, PlatformOrganization, OrgModule, PosMode, UserRole, PlatformUserLookup, PlatformPeriod } from '@/types'
 import {
   ResponsiveContainer,
   AreaChart,
@@ -224,7 +224,7 @@ export function AdminDashboardPage() {
   const startImpersonation = useStartImpersonation()
 
   const [activeTab, setActiveTab] = useState<AdminTab>('warRoom')
-  const [periodFilter, setPeriodFilter] = useState<'current_month' | 'last_30_days' | 'last_90_days' | 'ytd'>('current_month')
+  const [periodFilter, setPeriodFilter] = useState<PlatformPeriod>('current_month')
 
   const getComparisonLabel = (filter: typeof periodFilter) => {
     switch (filter) {
@@ -233,41 +233,12 @@ export function AdminDashboardPage() {
       case 'last_90_days':
         return 'vs prior 90d'
       case 'ytd':
-        return 'vs prior YTD'
+        return 'vs same days last year'
       case 'current_month':
       default:
-        return 'vs last month'
+        return 'vs same days last month'
     }
   }
-
-  // Helper for period dates
-  const getPeriodDates = (filter: typeof periodFilter) => {
-    const now = new Date()
-    let startDate: Date
-    const endDate = now
-
-    switch (filter) {
-      case 'last_30_days':
-        startDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)
-        break;
-      case 'last_90_days':
-        startDate = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000)
-        break;
-      case 'ytd':
-        startDate = new Date(now.getFullYear(), 0, 1)
-        break;
-      case 'current_month':
-      default:
-        startDate = new Date(now.getFullYear(), now.getMonth(), 1)
-        break;
-    }
-    return {
-      startDate: startDate.toISOString().split('T')[0],
-      endDate: endDate.toISOString().split('T')[0],
-    }
-  }
-
-  const { startDate, endDate } = getPeriodDates(periodFilter)
 
   // Organizations query state
   const [search, setSearch] = useState('')
@@ -302,15 +273,15 @@ export function AdminDashboardPage() {
 
   // Dashboard Overview Query
   const { data: dashboardData, isLoading: isLoadingDashboard } = useQuery({
-    queryKey: ['platform', 'dashboard', { startDate, endDate }],
-    queryFn: () => platformApi.getDashboard(startDate, endDate),
+    queryKey: ['platform', 'dashboard', periodFilter],
+    queryFn: () => platformApi.getDashboard(periodFilter),
     enabled: !!user?.isPlatformAdmin && (activeTab === 'invoicing' || activeTab === 'revenue'),
   })
 
   // POS Dashboard Query
   const { data: posDashboardData, isLoading: isLoadingPosDashboard } = useQuery({
-    queryKey: ['platform', 'pos-dashboard', { startDate, endDate }],
-    queryFn: () => platformApi.getPosDashboard(startDate, endDate),
+    queryKey: ['platform', 'pos-dashboard', periodFilter],
+    queryFn: () => platformApi.getPosDashboard(periodFilter),
     enabled: !!user?.isPlatformAdmin && activeTab === 'pos',
   })
 
@@ -473,7 +444,7 @@ export function AdminDashboardPage() {
                           </p>
                           <div className="mt-2 flex items-center gap-1.5">
                             <MoMBadge value={dashboardData.subscriptions.revenueChangePct} />
-                            <span className="text-[10px] text-blue-200">{getComparisonLabel(periodFilter)}</span>
+                            {dashboardData.subscriptions.revenueChangePct !== null && <span className="text-[10px] text-blue-200">{getComparisonLabel(periodFilter)}</span>}
                           </div>
                         </div>
                         <div className="rounded-2xl bg-white/10 p-3 shrink-0 ml-2">
@@ -575,7 +546,7 @@ export function AdminDashboardPage() {
                           </p>
                           <div className="mt-2 flex items-center gap-1.5">
                             <MoMBadge value={dashboardData.health.collectedGmvChangePct} />
-                            <span className="text-[10px] text-[#434655]">{getComparisonLabel(periodFilter)}</span>
+                            {dashboardData.health.collectedGmvChangePct !== null && <span className="text-[10px] text-[#434655]">{getComparisonLabel(periodFilter)}</span>}
                           </div>
                         </div>
                         <div className="rounded-2xl bg-[#eef4ff] p-3 shrink-0 ml-2">
@@ -858,7 +829,7 @@ export function AdminDashboardPage() {
             ) : posDashboardData ? (
               <div className="space-y-6">
                 {/* Stats Cards Row */}
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   <Card className="border-0 shadow-[0px_12px_32px_rgba(0,55,176,0.12)] rounded-3xl bg-gradient-to-br from-[#0037b0] to-[#1d4ed8] text-white hover:shadow-[0px_16px_40px_rgba(0,55,176,0.16)] transition-all relative hover:z-20">
                     <CardContent className="p-6">
                       <div className="flex items-start justify-between">
@@ -872,7 +843,7 @@ export function AdminDashboardPage() {
                           </p>
                           <div className="mt-2 flex items-center gap-1.5">
                             <MoMBadge value={posDashboardData.revenue.gmvChangePct} />
-                            <span className="text-[10px] text-blue-200">{getComparisonLabel(periodFilter)}</span>
+                            {posDashboardData.revenue.gmvChangePct !== null && <span className="text-[10px] text-blue-200">{getComparisonLabel(periodFilter)}</span>}
                           </div>
                         </div>
                         <div className="rounded-2xl bg-white/10 p-3 shrink-0 ml-2">
@@ -895,7 +866,7 @@ export function AdminDashboardPage() {
                           </p>
                           <div className="mt-2 flex items-center gap-1.5">
                             <MoMBadge value={posDashboardData.revenue.collectedGmvChangePct} />
-                            <span className="text-[10px] text-[#434655]">{getComparisonLabel(periodFilter)}</span>
+                            {posDashboardData.revenue.collectedGmvChangePct !== null && <span className="text-[10px] text-[#434655]">{getComparisonLabel(periodFilter)}</span>}
                           </div>
                         </div>
                         <div className="rounded-2xl bg-[#eef4ff] p-3 shrink-0 ml-2">
@@ -942,28 +913,6 @@ export function AdminDashboardPage() {
                     </CardContent>
                   </Card>
 
-                  <Card className="border-0 shadow-[0px_12px_32px_rgba(0,55,176,0.04)] rounded-3xl bg-white hover:shadow-[0px_16px_40px_rgba(0,55,176,0.08)] transition-all relative hover:z-20">
-                    <CardContent className="p-6">
-                      <div className="flex items-start justify-between">
-                        <div className="flex-1 min-w-0">
-                          <p className="text-[10px] font-semibold uppercase tracking-wider text-[#434655] flex items-center gap-1">
-                            Avg. Fulfillment Time
-                            <MetricTooltip content="Average minutes from order placed to order closed+paid this period — a proxy for how smoothly the floor/kitchen is running." />
-                          </p>
-                          <p className="mt-1.5 text-2xl font-bold tracking-tight text-[#121c28]">
-                            {posDashboardData.health.avgFulfillmentMinutes.toFixed(0)}
-                            <span className="text-sm font-semibold text-[#434655] ml-1">min</span>
-                          </p>
-                          <div className="mt-2 flex items-center gap-1.5">
-                            <span className="text-[10px] text-[#434655]">order placed → closed &amp; paid</span>
-                          </div>
-                        </div>
-                        <div className="rounded-2xl bg-[#eef4ff] p-3 shrink-0 ml-2">
-                          <HugeiconsIcon icon={AnalyticsIcon} size={18} strokeWidth={1.5} className="text-[#0037b0]" />
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
                 </div>
 
                 {/* Adoption + Org counts row */}
@@ -1441,7 +1390,9 @@ export function AdminDashboardPage() {
                       </p>
                       <div className="mt-4 flex items-center gap-1.5 text-[10px] font-semibold text-[#bfdbfe]">
                         <MoMBadge value={dashboardData.subscriptions.revenueChangePct} />
-                        <span>{getComparisonLabel(periodFilter)} ({formatCurrency(dashboardData.subscriptions.revenuePreviousMonth)})</span>
+                        {dashboardData.subscriptions.revenueChangePct !== null && (
+                          <span>{getComparisonLabel(periodFilter)} ({formatCurrency(dashboardData.subscriptions.revenuePreviousMonth)})</span>
+                        )}
                       </div>
                     </CardContent>
                   </Card>
