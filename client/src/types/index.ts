@@ -870,6 +870,8 @@ export interface ApiResponse<T> {
 }
 
 // Platform admin types
+export type PlatformPeriod = 'current_month' | 'last_30_days' | 'last_90_days' | 'ytd'
+
 export interface PlatformDashboard {
   organizations: {
     total: number
@@ -878,7 +880,7 @@ export interface PlatformDashboard {
     active: number
     inactive: number
     lastMonth: number
-    changePct: number
+    changePct: number | null
   }
   users: {
     total: number
@@ -887,11 +889,11 @@ export interface PlatformDashboard {
     gmv: number
     gmvCurrentMonth: number
     gmvPreviousMonth: number
-    gmvChangePct: number
+    gmvChangePct: number | null
     platformFees: number
     platformFeesCurrentMonth: number
     platformFeesPreviousMonth: number
-    platformFeesChangePct: number
+    platformFeesChangePct: number | null
   }
   subscriptions: {
     byPlan: { FREE: number; STARTER: number; PRO: number; BUSINESS: number }
@@ -902,7 +904,7 @@ export interface PlatformDashboard {
     revenue: number
     revenueCurrentMonth: number
     revenuePreviousMonth: number
-    revenueChangePct: number
+    revenueChangePct: number | null
   }
   health: {
     trialConversionRate: number
@@ -914,7 +916,7 @@ export interface PlatformDashboard {
     collectedGmv: number
     collectedGmvCurrentMonth: number
     collectedGmvPreviousMonth: number
-    collectedGmvChangePct: number
+    collectedGmvChangePct: number | null
     trialsExpiringSoon: Array<{
       id: string
       name: string
@@ -1041,17 +1043,17 @@ export interface PlatformPosDashboard {
     /** Active paid subscriptions (not grandfathered, not test accounts). */
     paying: { total: number; byPlan: { STARTER: number; PRO: number; BUSINESS: number } }
     lastMonth: number
-    changePct: number
+    changePct: number | null
   }
   revenue: {
     gmv: number
     gmvCurrentMonth: number
     gmvPreviousMonth: number
-    gmvChangePct: number
+    gmvChangePct: number | null
     collectedGmv: number
     collectedGmvCurrentMonth: number
     collectedGmvPreviousMonth: number
-    collectedGmvChangePct: number
+    collectedGmvChangePct: number | null
   }
   orders: {
     byStatus: Record<string, { count: number; total: number }>
@@ -1064,7 +1066,6 @@ export interface PlatformPosDashboard {
     printerAdoptionRate: number
     tableAdoption: number
     tableAdoptionRate: number
-    avgFulfillmentMinutes: number
   }
   recentSignups: Array<{
     id: string

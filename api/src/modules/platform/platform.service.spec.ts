@@ -217,7 +217,7 @@ describe('PlatformService — daily orders', () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
-    // 23:30 UTC on the 28th is already 00:30 on the 29th in Lagos.
+    // 00:30 on the 29th in Lagos, which is still the 28th's business day until 5am.
     jest.useFakeTimers().setSystemTime(new Date('2026-11-28T23:30:00.000Z'));
   });
 
@@ -227,16 +227,16 @@ describe('PlatformService — daily orders', () => {
     else process.env.DEMO_ORG_IDS = originalDemoOrgIds;
   });
 
-  it('ends on the Lagos date and queries from Lagos midnight 30 days back', async () => {
+  it('ends on the current business day and queries from 5am Lagos 30 days back', async () => {
     prisma.organization.findMany.mockResolvedValue([{ id: 'org-1', name: 'Acme' }]);
     prisma.$queryRaw.mockResolvedValue([]);
 
     const result = await service.getDailyOrders('14');
 
     expect(result.days).toHaveLength(14);
-    expect(result.days[0]).toBe('2026-11-16');
-    expect(result.days[13]).toBe('2026-11-29');
-    expect(prisma.$queryRaw.mock.calls[0]).toContainEqual(new Date('2026-10-30T23:00:00.000Z'));
+    expect(result.days[0]).toBe('2026-11-15');
+    expect(result.days[13]).toBe('2026-11-28');
+    expect(prisma.$queryRaw.mock.calls[0]).toContainEqual(new Date('2026-10-30T04:00:00.000Z'));
   });
 
   it('zero-fills quiet days, keeps recently active orgs, drops dormant ones and totals each day', async () => {
@@ -246,8 +246,8 @@ describe('PlatformService — daily orders', () => {
       { id: 'dormant', name: 'Dormant' },
     ]);
     prisma.$queryRaw.mockResolvedValue([
-      { organizationId: 'busy', day: '2026-11-28', orderCount: 5 },
-      { organizationId: 'busy', day: '2026-11-29', orderCount: 2 },
+      { organizationId: 'busy', day: '2026-11-27', orderCount: 5 },
+      { organizationId: 'busy', day: '2026-11-28', orderCount: 2 },
       // Inside the 30-day lookback but before the 8 days shown.
       { organizationId: 'stopped', day: '2026-11-05', orderCount: 9 },
     ]);

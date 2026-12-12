@@ -48,26 +48,20 @@ export class PlatformController {
   @ApiOperation({ summary: 'Get platform admin dashboard data' })
   @ApiResponse({ status: 200, description: 'Platform dashboard data' })
   @ApiResponse({ status: 403, description: 'Not a platform admin' })
-  async getDashboard(
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
-  ) {
-    return this.platformService.getDashboard(startDate, endDate);
+  async getDashboard(@Query('period') period?: string) {
+    return this.platformService.getDashboard(period);
   }
 
   @Get('pos-dashboard')
   @ApiOperation({ summary: 'Get platform admin dashboard data for POS-enabled organizations' })
   @ApiResponse({ status: 200, description: 'Platform POS dashboard data' })
   @ApiResponse({ status: 403, description: 'Not a platform admin' })
-  async getPosDashboard(
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
-  ) {
-    return this.platformService.getPosDashboard(startDate, endDate);
+  async getPosDashboard(@Query('period') period?: string) {
+    return this.platformService.getPosDashboard(period);
   }
 
   @Get('daily-orders')
-  @ApiOperation({ summary: 'New orders per POS organization per day (Africa/Lagos)' })
+  @ApiOperation({ summary: 'New orders per POS organization per business day (5am to 5am Lagos)' })
   @ApiResponse({ status: 200, description: 'Daily order counts, oldest day first; the last day is today' })
   @ApiResponse({ status: 403, description: 'Not a platform admin' })
   async getDailyOrders(@Query('days') days?: string) {

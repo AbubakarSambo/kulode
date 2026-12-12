@@ -4,6 +4,8 @@ import { assertNotBecomingInvoicingOnly } from '../../common/org-modules';
 import { canHoldPin } from '../../common/pin';
 import { demoOrgIds, liveOrgWhere, PLATFORM_DATA_START } from '../../common/platform-data';
 import { PlanTier, SubscriptionStatus, OrgModule, UserRole, PosMode } from '@prisma/client';
+import { businessMonths, businessWeekStart, parsePeriod, periodWindows } from './period.rules';
+import { businessDayKey, businessDayStart, DAY_MS } from './war-room.rules';
 
 @Injectable()
 export class PlatformService {
@@ -16,35 +18,16 @@ export class PlatformService {
     return Number((((current - previous) / previous) * 100).toFixed(1));
   }
 
-  async getDashboard(startDateStr?: string, endDateStr?: string) {
+  async getDashboard(periodParam?: string) {
     const now = new Date();
-
-    // Default current period: current calendar month
-    let currentPeriodStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    let currentPeriodEnd = new Date(now);
-
-    // Default prior period: previous calendar month
-    let priorPeriodStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    let priorPeriodEnd = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
-
-    if (startDateStr && endDateStr) {
-      currentPeriodStart = new Date(startDateStr);
-      currentPeriodEnd = new Date(endDateStr);
-
-      const durationMs = currentPeriodEnd.getTime() - currentPeriodStart.getTime();
-      priorPeriodEnd = new Date(currentPeriodStart.getTime() - 1);
-      priorPeriodStart = new Date(currentPeriodStart.getTime() - durationMs);
-    }
-
-    if (currentPeriodStart < PLATFORM_DATA_START) currentPeriodStart = PLATFORM_DATA_START;
-    if (priorPeriodStart < PLATFORM_DATA_START) priorPeriodStart = PLATFORM_DATA_START;
+    const { current, prior } = periodWindows(parsePeriod(periodParam), now);
+    const inCurrent = { gte: current.start, lte: current.end };
+    // With nothing earlier to compare with, match no rows; the change is then reported as null.
+    const inPrior = prior ? { gte: prior.start, lte: prior.end } : { in: [] as Date[] };
+    const changeFromPrior = (value: number, previous: number) =>
+      prior ? this.calculateMoMChange(value, previous) : null;
     const sinceStart = { gte: PLATFORM_DATA_START };
-
-    const startOfWeek = new Date(now);
-    startOfWeek.setDate(now.getDate() - now.getDay());
-    startOfWeek.setHours(0, 0, 0, 0);
-
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const startOfWeek = businessWeekStart(now);
 
     // Health metric boundaries
     const nextWeek = new Date(now);
@@ -105,7 +88,7 @@ export class PlatformService {
 
       // New orgs this month
       this.prisma.organization.count({
-        where: { ...nonTestOrgWhere, createdAt: { gte: currentPeriodStart, lte: currentPeriodEnd } },
+        where: { ...nonTestOrgWhere, createdAt: inCurrent },
       }),
 
       // Active orgs (have at least one invoice)
@@ -234,7 +217,7 @@ export class PlatformService {
 
       // Last month organizations
       this.prisma.organization.count({
-        where: { ...nonTestOrgWhere, createdAt: { gte: priorPeriodStart, lte: priorPeriodEnd } },
+        where: { ...nonTestOrgWhere, createdAt: inPrior },
       }),
 
       // Current month GMV
@@ -243,7 +226,7 @@ export class PlatformService {
         where: {
           status: { notIn: ['DRAFT', 'CANCELLED'] },
           deletedAt: null,
-          createdAt: { gte: currentPeriodStart, lte: currentPeriodEnd },
+          createdAt: inCurrent,
           ...nonTestOrgRelationWhere,
         },
       }),
@@ -254,7 +237,7 @@ export class PlatformService {
         where: {
           status: { notIn: ['DRAFT', 'CANCELLED'] },
           deletedAt: null,
-          createdAt: { gte: priorPeriodStart, lte: priorPeriodEnd },
+          createdAt: inPrior,
           ...nonTestOrgRelationWhere,
         },
       }),
@@ -262,25 +245,25 @@ export class PlatformService {
       // Current month platform fees
       this.prisma.payment.aggregate({
         _sum: { platformFees: true },
-        where: { createdAt: { gte: currentPeriodStart, lte: currentPeriodEnd }, ...nonTestOrgRelationWhere },
+        where: { createdAt: inCurrent, ...nonTestOrgRelationWhere },
       }),
 
       // Last month platform fees
       this.prisma.payment.aggregate({
         _sum: { platformFees: true },
-        where: { createdAt: { gte: priorPeriodStart, lte: priorPeriodEnd }, ...nonTestOrgRelationWhere },
+        where: { createdAt: inPrior, ...nonTestOrgRelationWhere },
       }),
 
       // Current month subscription payments (MRR proxy)
       this.prisma.subscriptionPayment.aggregate({
         _sum: { amount: true },
-        where: { createdAt: { gte: currentPeriodStart, lte: currentPeriodEnd }, ...nonTestOrgRelationWhere },
+        where: { createdAt: inCurrent, ...nonTestOrgRelationWhere },
       }),
 
       // Last month subscription payments
       this.prisma.subscriptionPayment.aggregate({
         _sum: { amount: true },
-        where: { createdAt: { gte: priorPeriodStart, lte: priorPeriodEnd }, ...nonTestOrgRelationWhere },
+        where: { createdAt: inPrior, ...nonTestOrgRelationWhere },
       }),
 
       // ── Health metrics ──
@@ -338,7 +321,7 @@ export class PlatformService {
         where: {
           status: 'PAID',
           deletedAt: null,
-          createdAt: { gte: currentPeriodStart, lte: currentPeriodEnd },
+          createdAt: inCurrent,
           ...nonTestOrgRelationWhere,
         },
       }),
@@ -349,7 +332,7 @@ export class PlatformService {
         where: {
           status: 'PAID',
           deletedAt: null,
-          createdAt: { gte: priorPeriodStart, lte: priorPeriodEnd },
+          createdAt: inPrior,
           ...nonTestOrgRelationWhere,
         },
       }),
@@ -448,19 +431,19 @@ export class PlatformService {
       {} as Record<string, { count: number; total: number }>,
     );
 
-    const orgsMoMChange = this.calculateMoMChange(newOrgsThisMonth, lastMonthOrgs);
+    const orgsMoMChange = changeFromPrior(newOrgsThisMonth, lastMonthOrgs);
 
     const curMonthGmv = Number(currentMonthGmvResult._sum.total) || 0;
     const prevMonthGmv = Number(lastMonthGmvResult._sum.total) || 0;
-    const gmvMoMChange = this.calculateMoMChange(curMonthGmv, prevMonthGmv);
+    const gmvMoMChange = changeFromPrior(curMonthGmv, prevMonthGmv);
 
     const curMonthFees = Number(currentMonthFeesResult._sum.platformFees) || 0;
     const prevMonthFees = Number(lastMonthFeesResult._sum.platformFees) || 0;
-    const feesMoMChange = this.calculateMoMChange(curMonthFees, prevMonthFees);
+    const feesMoMChange = changeFromPrior(curMonthFees, prevMonthFees);
 
     const curMonthSubs = Number(currentMonthSubRevenueResult._sum.amount) || 0;
     const prevMonthSubs = Number(lastMonthSubRevenueResult._sum.amount) || 0;
-    const subsMoMChange = this.calculateMoMChange(curMonthSubs, prevMonthSubs);
+    const subsMoMChange = changeFromPrior(curMonthSubs, prevMonthSubs);
 
     // Health metric computations
     // Excludes grandfathered orgs — they're exempt from billing, so shouldn't count as "paying"
@@ -476,18 +459,10 @@ export class PlatformService {
     const collectedGmv = Number(paidGmvResult._sum.total) || 0;
     const curMonthCollectedGmv = Number(currentMonthPaidGmvResult._sum.total) || 0;
     const prevMonthCollectedGmv = Number(lastMonthPaidGmvResult._sum.total) || 0;
-    const collectedGmvChangePct = this.calculateMoMChange(curMonthCollectedGmv, prevMonthCollectedGmv);
+    const collectedGmvChangePct = changeFromPrior(curMonthCollectedGmv, prevMonthCollectedGmv);
 
     // Calculate last 6 months trends
-    const trendMonths: Array<{ start: Date; end: Date; label: string }> = [];
-    for (let i = 5; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const start = new Date(d.getFullYear(), d.getMonth(), 1, 0, 0, 0, 0);
-      const end = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59, 999);
-      const label = d.toLocaleString('en-US', { month: 'short' });
-      if (end < PLATFORM_DATA_START) continue;
-      trendMonths.push({ start: start < PLATFORM_DATA_START ? PLATFORM_DATA_START : start, end, label });
-    }
+    const trendMonths = businessMonths(now, 6);
 
     const trendDataPromises = trendMonths.map(async (m) => {
       const [mrrAgg, gmvAgg, payingCount, trialingCount] = await Promise.all([
@@ -618,33 +593,19 @@ export class PlatformService {
    * (trialing, churn, MRR) — those are platform-wide and already covered by getDashboard();
    * duplicating them per-module would double-count the same subscription.
    */
-  async getPosDashboard(startDateStr?: string, endDateStr?: string) {
+  async getPosDashboard(periodParam?: string) {
     const now = new Date();
 
     // Every POS platform-admin figure is scoped to start no earlier than this — mainly to keep
-    // pre-launch/seed/test activity out of the headline numbers. Applied both to the previously
-    // unbounded all-time aggregates below and as a floor on any requested/default period.
+    // pre-launch/seed/test activity out of the headline numbers.
     const STATS_CUTOFF = PLATFORM_DATA_START;
 
-    let currentPeriodStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    let currentPeriodEnd = new Date(now);
-    let priorPeriodStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    let priorPeriodEnd = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
-
-    if (startDateStr && endDateStr) {
-      currentPeriodStart = new Date(startDateStr);
-      currentPeriodEnd = new Date(endDateStr);
-      const durationMs = currentPeriodEnd.getTime() - currentPeriodStart.getTime();
-      priorPeriodEnd = new Date(currentPeriodStart.getTime() - 1);
-      priorPeriodStart = new Date(currentPeriodStart.getTime() - durationMs);
-    }
-
-    if (currentPeriodStart < STATS_CUTOFF) currentPeriodStart = STATS_CUTOFF;
-    if (priorPeriodStart < STATS_CUTOFF) priorPeriodStart = STATS_CUTOFF;
-
-    const startOfWeek = new Date(now);
-    startOfWeek.setDate(now.getDate() - now.getDay());
-    startOfWeek.setHours(0, 0, 0, 0);
+    const { current, prior } = periodWindows(parsePeriod(periodParam), now);
+    const inCurrent = { gte: current.start, lte: current.end };
+    const inPrior = prior ? { gte: prior.start, lte: prior.end } : { in: [] as Date[] };
+    const changeFromPrior = (value: number, previous: number) =>
+      prior ? this.calculateMoMChange(value, previous) : null;
+    const startOfWeek = businessWeekStart(now);
     const thirtyDaysAgo = new Date(now);
     thirtyDaysAgo.setDate(now.getDate() - 30);
 
@@ -672,7 +633,6 @@ export class PlatformService {
       tableAdoptionCount,
       recentSignups,
       topOrganizations,
-      avgFulfillmentResult,
       payingByPlanRows,
     ] = await Promise.all([
       this.prisma.organization.count({ where: posOrgWhere }),
@@ -682,11 +642,11 @@ export class PlatformService {
       }),
 
       this.prisma.organization.count({
-        where: { ...posOrgWhere, createdAt: { gte: currentPeriodStart, lte: currentPeriodEnd } },
+        where: { ...posOrgWhere, createdAt: inCurrent },
       }),
 
       this.prisma.organization.count({
-        where: { ...posOrgWhere, createdAt: { gte: priorPeriodStart, lte: priorPeriodEnd } },
+        where: { ...posOrgWhere, createdAt: inPrior },
       }),
 
       // Active POS orgs — placed at least one order, ever (mirrors invoicing's "has ≥1 invoice")
@@ -706,7 +666,7 @@ export class PlatformService {
         where: {
           ...nonCancelledOrderWhere,
           organization: posOrgWhere,
-          createdAt: { gte: currentPeriodStart, lte: currentPeriodEnd },
+          createdAt: inCurrent,
         },
       }),
 
@@ -715,7 +675,7 @@ export class PlatformService {
         where: {
           ...nonCancelledOrderWhere,
           organization: posOrgWhere,
-          createdAt: { gte: priorPeriodStart, lte: priorPeriodEnd },
+          createdAt: inPrior,
         },
       }),
 
@@ -730,7 +690,7 @@ export class PlatformService {
         where: {
           status: 'CLOSED_PAID',
           organization: posOrgWhere,
-          createdAt: { gte: currentPeriodStart, lte: currentPeriodEnd },
+          createdAt: inCurrent,
         },
       }),
 
@@ -739,7 +699,7 @@ export class PlatformService {
         where: {
           status: 'CLOSED_PAID',
           organization: posOrgWhere,
-          createdAt: { gte: priorPeriodStart, lte: priorPeriodEnd },
+          createdAt: inPrior,
         },
       }),
 
@@ -832,21 +792,6 @@ export class PlatformService {
         LIMIT 10
       `,
 
-      // Average time from order placed to order closed+paid this month, in minutes — a proxy
-      // for how smoothly an org's floor/kitchen is actually running.
-      this.prisma.$queryRaw<Array<{ avgMinutes: number | null }>>`
-        SELECT AVG(EXTRACT(EPOCH FROM (ord.closed_at - ord.created_at)) / 60)::float8 AS "avgMinutes"
-        FROM orders ord
-        JOIN organizations o ON o.id = ord.organization_id
-        WHERE ord.status = 'CLOSED_PAID'
-          AND ord.closed_at IS NOT NULL
-          AND o.enabled_modules IN ('POS', 'BOTH')
-          AND o.is_test_account = false
-          AND NOT (o.id = ANY(${demoOrgIds()}::text[]))
-          AND ord.created_at >= ${currentPeriodStart}
-          AND ord.created_at <= ${currentPeriodEnd}
-      `,
-
       // Customers actually on a paid plan: an ACTIVE paid subscription that hasn't run out, excluding
       // grandfathered orgs (given access, not paying) and the team's own test accounts (in posOrgWhere).
       this.prisma.organization.groupBy({
@@ -862,15 +807,15 @@ export class PlatformService {
       }),
     ]);
 
-    const orgsMoMChange = this.calculateMoMChange(newPosOrgsThisMonth, lastMonthPosOrgs);
+    const orgsMoMChange = changeFromPrior(newPosOrgsThisMonth, lastMonthPosOrgs);
 
     const curMonthGmv = Number(currentMonthGmvResult._sum.total) || 0;
     const prevMonthGmv = Number(lastMonthGmvResult._sum.total) || 0;
-    const gmvMoMChange = this.calculateMoMChange(curMonthGmv, prevMonthGmv);
+    const gmvMoMChange = changeFromPrior(curMonthGmv, prevMonthGmv);
 
     const curMonthCollectedGmv = Number(currentMonthCollectedGmvResult._sum.total) || 0;
     const prevMonthCollectedGmv = Number(lastMonthCollectedGmvResult._sum.total) || 0;
-    const collectedGmvChangePct = this.calculateMoMChange(curMonthCollectedGmv, prevMonthCollectedGmv);
+    const collectedGmvChangePct = changeFromPrior(curMonthCollectedGmv, prevMonthCollectedGmv);
 
     const monthlyActiveTenantsRate =
       totalPosOrgs > 0 ? Number(((monthlyActiveTenantsCount / totalPosOrgs) * 100).toFixed(1)) : 0;
@@ -895,18 +840,7 @@ export class PlatformService {
       {} as Record<string, number>,
     );
 
-    const trendMonths: Array<{ start: Date; end: Date; label: string }> = [];
-    for (let i = 5; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const start = new Date(d.getFullYear(), d.getMonth(), 1, 0, 0, 0, 0);
-      const end = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59, 999);
-      if (end < PLATFORM_DATA_START) continue;
-      trendMonths.push({
-        start: start < PLATFORM_DATA_START ? PLATFORM_DATA_START : start,
-        end,
-        label: d.toLocaleString('en-US', { month: 'short' }),
-      });
-    }
+    const trendMonths = businessMonths(now, 6);
 
     const trends = await Promise.all(
       trendMonths.map(async (m) => {
@@ -971,7 +905,6 @@ export class PlatformService {
         printerAdoptionRate,
         tableAdoption: tableAdoptionCount,
         tableAdoptionRate,
-        avgFulfillmentMinutes: Number(avgFulfillmentResult[0]?.avgMinutes) || 0,
       },
       recentSignups: recentSignups.map((org) => ({
         id: org.id,
@@ -1001,8 +934,8 @@ export class PlatformService {
   }
 
   /**
-   * New orders per POS organization per calendar day (Africa/Lagos), for watching usage move day to
-   * day. The last entry in `days` is today, so its counts are still filling up. Cancelled and merged
+   * New orders per POS organization per business day (5am to 5am Lagos), for watching usage move day
+   * to day. The last entry in `days` is today, so its counts are still filling up. Cancelled and merged
    * orders don't count, and neither do test accounts or the self-seeding demo orgs (DEMO_ORG_IDS).
    * Orgs with an order in the last 30 days are listed even if every day shown is zero, so one that
    * stops using the POS stays visible instead of dropping off.
@@ -1010,16 +943,10 @@ export class PlatformService {
   async getDailyOrders(daysParam?: string) {
     const days = Math.min(Math.max(Math.floor(Number(daysParam)) || 14, 8), 90);
     const lookbackDays = Math.max(days, 30);
-    const dayMs = 24 * 60 * 60 * 1000;
-
-    // Lagos is UTC+1 all year (no daylight saving), so a fixed offset is safe.
-    const lagosOffsetMs = 60 * 60 * 1000;
-    const todayStartMs = Math.floor((Date.now() + lagosOffsetMs) / dayMs) * dayMs - lagosOffsetMs;
-    const dayKey = (daysAgo: number) =>
-      new Date(todayStartMs + lagosOffsetMs - daysAgo * dayMs).toISOString().slice(0, 10);
-    const dayKeys = Array.from({ length: days }, (_, i) => dayKey(days - 1 - i));
+    const now = new Date();
+    const dayKeys = Array.from({ length: days }, (_, i) => businessDayKey(now, days - 1 - i));
     const since = new Date(
-      Math.max(todayStartMs - (lookbackDays - 1) * dayMs, PLATFORM_DATA_START.getTime()),
+      Math.max(businessDayStart(now).getTime() - (lookbackDays - 1) * DAY_MS, PLATFORM_DATA_START.getTime()),
     );
 
     const orgs = await this.prisma.organization.findMany({
@@ -1035,7 +962,8 @@ export class PlatformService {
     const rows = orgIds.length
       ? await this.prisma.$queryRaw<Array<{ organizationId: string; day: string; orderCount: number }>>`
           SELECT organization_id AS "organizationId",
-                 to_char((created_at AT TIME ZONE 'UTC') AT TIME ZONE 'Africa/Lagos', 'YYYY-MM-DD') AS day,
+                 -- created_at is UTC; 04:00 UTC is 5am in Lagos, when a business day starts.
+                 to_char(created_at - INTERVAL '4 hours', 'YYYY-MM-DD') AS day,
                  COUNT(*)::int AS "orderCount"
           FROM orders
           WHERE organization_id = ANY(${orgIds}::text[])

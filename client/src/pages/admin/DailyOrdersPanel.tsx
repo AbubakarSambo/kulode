@@ -6,7 +6,7 @@ import { platformApi } from '@/api/platform'
 
 const RANGES = [14, 30]
 
-/** `day` is already a Lagos calendar date, so format it as UTC to stop the browser shifting it. */
+/** `day` is already a Lagos business date, so format it as UTC to stop the browser shifting it. */
 const formatDay = (day: string, options: Intl.DateTimeFormatOptions) =>
   new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { ...options, timeZone: 'UTC' })
 
@@ -60,7 +60,7 @@ export function DailyOrdersPanel() {
         <div>
           <h3 className="text-sm font-bold text-[#121c28]">New Orders per Day</h3>
           <p className="text-[11px] text-[#434655]">
-            Lagos calendar days. Excludes cancelled and merged orders, test accounts and demo restaurants.
+            Business days, 5am to 5am Lagos. Excludes cancelled and merged orders, test accounts and demo restaurants.
           </p>
         </div>
         <div className="flex gap-1">
