@@ -43,7 +43,7 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
   switches.
 - Articles: `printing.md`, `orders-and-bills.md`, `access-plans-and-roles.md`, `shifts.md`,
   `users-and-pins.md`, `menu-and-categories.md`,
-  `tables-order-types-payment-types.md`.
+  `tables-order-types-payment-types.md`, `kitchen-boards.md`.
 - Extraction script `scripts/kb/generate-kb.mjs` (`--check` to verify) and PR check
   `.github/workflows/kb.yml`, producing roles and permissions, screens and access, status glossary and
   error glossary.
@@ -68,7 +68,7 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
 ## Next
 
 1. Articles still to write (same format as the existing ones, with internal notes):
-   kitchen boards; Moniepoint and
+   Moniepoint and
    unreconciled transfers; customers, wallet and credit; loyalty; online ordering; reports, dashboard and
    the business day; inventory; retail checkout and held sales; leaderboard and phone collection;
    invoicing; billing; organization settings; offline mode.
@@ -87,6 +87,6 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
   progress, and nothing here ships until the owner says so.
 - After changing code, articles or explanations: `node scripts/kb/generate-kb.mjs` (needs `npm ci` in `api/`
   for the TypeScript compiler), then commit the generated files.
-- Verify every claim against the code, not comments: comments have already been wrong twice (printer
-  routing, subscription status).
+- Verify every claim against the code, not comments or earlier articles: they have been wrong several
+  times (printer routing, subscription status, when recipe stock is deducted).
 - Timestamps are UTC; restaurants think in Lagos time and a business day runs roughly 5am to 5am.

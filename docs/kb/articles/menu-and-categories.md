@@ -58,7 +58,14 @@ history. If a **recipe** is set, it also shows plate cost, gross profit and marg
 ### Recipes
 
 **Edit Recipe** links the item to stock items from Inventory (Pro), with how much of each is used per
-portion. When an order with the item is fully paid, that stock is deducted, and the plate cost is worked out from the stock prices.
+portion. The plate cost is worked out from the stock prices.
+
+**Recipe stock is deducted when the item is marked Served** on the kitchen board or the order, not when
+the bill is paid. If the kitchen never marks items Served, recipe stock never goes down. Stock stops at
+zero rather than blocking service.
+
+(A menu item linked directly to one stock item, without a recipe, is deducted when the bill is fully
+paid instead.)
 Quantities are in the stock item's own unit; there's no conversion between units.
 
 ## Importing a menu from a spreadsheet
@@ -102,6 +109,9 @@ Missing name or price, a price that isn't a number, or a name that's already on 
   `isActive: true`; `createCategory` checks the unique name including inactive rows.
 - Board split: `client/src/pages/kitchen/StationTicketsPage.tsx` `itemStation` (any category with kind
   `DRINK`).
+- Stock: recipe items deduct in `OrdersService.updateItemStatus` on the first move to `SERVED`
+  (`InventoryService.deductRecipeForOrderItem`); directly linked items and retail sales deduct at final
+  payment (`deductForOrder`).
 - CSV import runs in the browser, one API call per row: `client/src/pages/pos/MenuManagementPage.tsx`.
 - Inactive categories keep their `MenuCategoryPrinter` rows, and routing in `printing.service.ts` doesn't
   look at `isActive`.

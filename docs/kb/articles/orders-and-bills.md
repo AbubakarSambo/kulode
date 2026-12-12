@@ -54,8 +54,9 @@ discount or a delivery fee can't be merged back until that's cleared.
 3. Take the payment. The order shows "Already Paid" and how much remains, and stays waiting for the next
    payment. Repeat until it's covered.
 
-A payment within ₦1 of the remaining balance closes the order (the small remainder is written off). Stock
-is deducted and the table freed only when the final payment is taken. Bill Split isn't offered for Paystack
+A payment within ₦1 of the remaining balance closes the order (the small remainder is written off). The
+table is freed only when the final payment is taken (stock for items without a recipe is deducted then too;
+recipe stock goes when items are marked Served). Bill Split isn't offered for Paystack
 payments.
 
 ## Moving items to another order
