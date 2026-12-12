@@ -46,7 +46,7 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
   `tables-order-types-payment-types.md`, `kitchen-boards.md`,
   `moniepoint-and-transfers.md`, `customers-wallet-credit.md`,
   `loyalty.md`, `online-ordering.md`,
-  `reports-dashboard-business-day.md`.
+  `reports-dashboard-business-day.md`, `inventory.md`.
 - Extraction script `scripts/kb/generate-kb.mjs` (`--check` to verify) and PR check
   `.github/workflows/kb.yml`, producing roles and permissions, screens and access, status glossary and
   error glossary.
@@ -74,7 +74,7 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
 ## Next
 
 1. Articles still to write (same format as the existing ones, with internal notes):
-   inventory; retail checkout and held sales; leaderboard and phone collection;
+   retail checkout and held sales; leaderboard and phone collection;
    invoicing; billing; organization settings; offline mode; customer and owner year in review; AI chat.
 2. Fill explanations for the statuses and errors customers actually hit (orders, payments, shifts,
    subscription, printing first).
