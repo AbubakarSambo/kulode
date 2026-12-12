@@ -93,18 +93,25 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
 3. Screens checked 2026-12-12 on local copies of the three demo businesses: 16 articles matched, with
    wording fixes. Still to click through: invoicing, AI chat, offline (internet off), year in review, the
    kitchen board workflow. App issues found (not article problems): the close-shift form and Recent Shifts
-   show raw method names (MONIEPOINT_POS, BANK_TRANSFER); the help text under Boss's WhatsApp Number(s)
-   doesn't say the shift report goes there too.
+   showed raw method names (fixed in 1.11.4); the help text under Boss's WhatsApp Number(s) doesn't say the
+   shift report goes there too (not fixed).
 4. Question-style articles from the WhatsApp log, pointing into the feature articles.
-5. Draft-mode agent (knowledge base only), used by the owner on real questions.
+5. Draft-mode agent (knowledge base only), used by the owner on real questions. Built: `scripts/support/`
+   (`npm install` there once, then `node draft.mjs "question"`, or pipe the question in; `--stats` for the
+   right/edited/wrong counts per topic). It sends all of `docs/kb/articles` and `docs/kb/generated` (about
+   68k tokens; DeepSeek caches them automatically after the first draft) to DeepSeek V4 Pro, with the
+   `DEEPSEEK_API_KEY` the app's AI chat uses, and asks for a reply, the articles used, what to check
+   in the account, and whether to hand off. Drafts and verdicts are kept outside the repo, in
+   `~/.tarione-support/drafts.jsonl`, because they hold customer questions. Next: run real questions through
+   it and use the verdicts to decide what to fix and which channel comes first.
 6. Read-only lookups, with tenant-scoping tests.
 7. First customer channel, then the second.
 
 ## Working notes for whoever continues
 
-- Branch `feat/support-kb-extraction`, off `staging`. On the owner's machine it is checked out as a separate
-  worktree at `../tarione-kb` so it doesn't disturb other work. Not pushed and no PR yet: this is work in
-  progress, and nothing here ships until the owner says so.
+- The knowledge base was merged to `main` on 2026-12-12 (PRs #429, #430). On the owner's machine, support
+  work happens in a separate worktree at `../tarione-kb` so it doesn't disturb other work; branch off
+  `origin/staging` for each change, as with app changes.
 - After changing code, articles or explanations: `node scripts/kb/generate-kb.mjs` (needs `npm ci` in `api/`
   for the TypeScript compiler), then commit the generated files.
 - Verify every claim against the code, not comments or earlier articles: they have been wrong several
