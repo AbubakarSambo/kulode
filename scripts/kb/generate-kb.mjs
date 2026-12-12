@@ -199,6 +199,19 @@ function readDecorator(sf, decorator) {
 const stringValue = (node) =>
   node && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) ? node.text : null;
 
+// The elements of `const NAME = [...]` declared at the top level of the file, or null.
+function localArray(sf, name) {
+  for (const st of sf.statements) {
+    if (!ts.isVariableStatement(st)) continue;
+    for (const decl of st.declarationList.declarations) {
+      if (ts.isIdentifier(decl.name) && decl.name.text === name && decl.initializer && ts.isArrayLiteralExpression(decl.initializer)) {
+        return [...decl.initializer.elements];
+      }
+    }
+  }
+  return null;
+}
+
 function collectAccess(sf, decorators, permissions) {
   const access = {};
   for (const d of decorators.map((x) => readDecorator(sf, x))) {
@@ -212,10 +225,16 @@ function collectAccess(sf, decorators, permissions) {
     } else if (d.name === 'Roles') {
       const list = [];
       let unresolved = false;
-      for (const a of d.args) {
+      const addRole = (a) => {
         if (ts.isPropertyAccessExpression(a)) list.push(a.name.text);
         else if (stringValue(a)) list.push(stringValue(a));
         else unresolved = true;
+      };
+      for (const a of d.args) {
+        // `...SOME_ROLES`, where SOME_ROLES is an array literal declared in the same file.
+        const local = ts.isSpreadElement(a) && ts.isIdentifier(a.expression) ? localArray(sf, a.expression.text) : null;
+        if (local) local.forEach(addRole);
+        else addRole(a);
       }
       access.roles = unresolved
         ? { review: `@Roles(${d.args.map((a) => a.getText(sf)).join(', ')}) could not be resolved` }

@@ -256,12 +256,12 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 
 | Method | Path | Who | Other gates |
 |---|---|---|---|
-| GET | `/invoice-collections/policy` | NEEDS REVIEW: @Roles(...REMINDER_ROLES) could not be resolved |  |
-| PUT | `/invoice-collections/policy` | NEEDS REVIEW: @Roles(...POLICY_EDIT_ROLES) could not be resolved |  |
-| GET | `/invoice-collections/reminders/pending` | NEEDS REVIEW: @Roles(...REMINDER_ROLES) could not be resolved |  |
-| GET | `/invoice-collections/attention` | NEEDS REVIEW: @Roles(...REMINDER_ROLES) could not be resolved |  |
-| POST | `/invoice-collections/reminders/:id/approve` | NEEDS REVIEW: @Roles(...REMINDER_ROLES) could not be resolved |  |
-| POST | `/invoice-collections/reminders/:id/skip` | NEEDS REVIEW: @Roles(...REMINDER_ROLES) could not be resolved |  |
+| GET | `/invoice-collections/policy` | SA, Adm, Acc, Stf |  |
+| PUT | `/invoice-collections/policy` | SA, Adm |  |
+| GET | `/invoice-collections/reminders/pending` | SA, Adm, Acc, Stf |  |
+| GET | `/invoice-collections/attention` | SA, Adm, Acc, Stf |  |
+| POST | `/invoice-collections/reminders/:id/approve` | SA, Adm, Acc, Stf |  |
+| POST | `/invoice-collections/reminders/:id/skip` | SA, Adm, Acc, Stf |  |
 
 ### `api/src/modules/invoices/invoices.controller.ts`
 
