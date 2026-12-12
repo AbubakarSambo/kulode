@@ -49,7 +49,7 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
 
 ## Open questions for the owner
 
-1. Permission inconsistencies found (no code changed yet):
+1. Permission inconsistencies found. **Parked as low priority by the owner (2026-12-12)**; no code changed:
    - any signed-in role can edit or deactivate customers, and create/edit/delete invoicing clients and
      invoices (no role check on those routes)
    - cashiers and waiters can't open the Kitchen/Drinks boards, but any role can change an item's status
@@ -60,23 +60,23 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
    - nine permissions have no description
 2. Should `docs/kb/generated/` be committed to GitHub, given the repo is public and it maps every endpoint
    and who can call it? (Moot while the branch stays local.)
-3. When is the question log (Google Doc) ready, and what is its link?
+3. The question log is a Google Doc. Its link is kept out of this public repo; it is in Claude's memory for
+   this project (`tarione-support-question-log`), or ask the owner.
 
 ## Next
 
-1. Owner rules on the open questions above.
-2. Articles still to write (same format as the existing ones, with internal notes):
+1. Articles still to write (same format as the existing ones, with internal notes):
    shifts; users and PINs; menu and categories; tables and order types; kitchen boards; Moniepoint and
    unreconciled transfers; customers, wallet and credit; loyalty; online ordering; reports, dashboard and
    the business day; inventory; retail checkout and held sales; leaderboard and phone collection;
    invoicing; billing; organization settings; offline mode.
-3. Fill explanations for the statuses and errors customers actually hit (orders, payments, shifts,
+2. Fill explanations for the statuses and errors customers actually hit (orders, payments, shifts,
    subscription, printing first).
-4. Click through the important flows on the demo orgs to check the articles against the real screens.
-5. Question-style articles from the WhatsApp log, pointing into the feature articles.
-6. Draft-mode agent (knowledge base only), used by the owner on real questions.
-7. Read-only lookups, with tenant-scoping tests.
-8. First customer channel, then the second.
+3. Click through the important flows on the demo orgs to check the articles against the real screens.
+4. Question-style articles from the WhatsApp log, pointing into the feature articles.
+5. Draft-mode agent (knowledge base only), used by the owner on real questions.
+6. Read-only lookups, with tenant-scoping tests.
+7. First customer channel, then the second.
 
 ## Working notes for whoever continues
 
