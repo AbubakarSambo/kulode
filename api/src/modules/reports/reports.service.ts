@@ -1,6 +1,28 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { applyShiftHours, DEFAULT_SHIFT_HOURS, ShiftHours } from '../../common';
+import {
+  addDaysToDate,
+  applyShiftHours,
+  businessDateFor,
+  periodDates,
+  SHIFT_HOURS_SELECT,
+  ShiftHours,
+  shiftHoursOf,
+} from '../../common';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** 'YYYY-MM-DD' moved by whole months, the day clamped to the target month's length. */
+function addMonths(date: string, months: number): string {
+  const [y, m, d] = date.split('-').map(Number);
+  const lastDay = new Date(Date.UTC(y, m - 1 + months + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + months, Math.min(d, lastDay))).toISOString().slice(0, 10);
+}
+
+/** Days in an inclusive 'YYYY-MM-DD' range. */
+function daysInRange(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS) + 1;
+}
 import { ReportFilterDto, ReportPeriod } from './dto';
 
 @Injectable()
@@ -10,99 +32,43 @@ export class ReportsService {
   private async getOrgShiftHours(organizationId: string): Promise<ShiftHours> {
     const org = await this.prisma.organization.findUnique({
       where: { id: organizationId },
-      select: { shiftStartTime: true, shiftEndTime: true },
+      select: SHIFT_HOURS_SELECT,
     });
-    return org ?? DEFAULT_SHIFT_HOURS;
+    return shiftHoursOf(org);
   }
 
-  private async getDateRange(organizationId: string, filter: ReportFilterDto): Promise<{ startDate: Date; endDate: Date }> {
-    const now = new Date();
-    let startDate: Date;
-    let endDate: Date = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
-
-    switch (filter.period) {
-      case ReportPeriod.TODAY:
-        startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-        break;
-      case ReportPeriod.YESTERDAY: {
-        const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-        startDate = yesterday;
-        endDate = new Date(yesterday.getFullYear(), yesterday.getMonth(), yesterday.getDate(), 23, 59, 59);
-        break;
-      }
-      case ReportPeriod.LAST_WEEK: {
-        // Sunday-start weeks, matching the convention used elsewhere in this app.
-        const startOfThisWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
-        startDate = new Date(startOfThisWeek.getFullYear(), startOfThisWeek.getMonth(), startOfThisWeek.getDate() - 7);
-        endDate = new Date(startOfThisWeek.getFullYear(), startOfThisWeek.getMonth(), startOfThisWeek.getDate() - 1, 23, 59, 59);
-        break;
-      }
-      case ReportPeriod.THIS_MONTH:
-        startDate = new Date(now.getFullYear(), now.getMonth(), 1);
-        break;
-      case ReportPeriod.LAST_MONTH:
-        startDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-        endDate = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59);
-        break;
-      case ReportPeriod.THIS_QUARTER:
-        const currentQuarter = Math.floor(now.getMonth() / 3);
-        startDate = new Date(now.getFullYear(), currentQuarter * 3, 1);
-        break;
-      case ReportPeriod.LAST_QUARTER:
-        const lastQuarter = Math.floor(now.getMonth() / 3) - 1;
-        const year = lastQuarter < 0 ? now.getFullYear() - 1 : now.getFullYear();
-        const quarter = lastQuarter < 0 ? 3 : lastQuarter;
-        startDate = new Date(year, quarter * 3, 1);
-        endDate = new Date(year, (quarter + 1) * 3, 0, 23, 59, 59);
-        break;
-      case ReportPeriod.THIS_YEAR:
-        startDate = new Date(now.getFullYear(), 0, 1);
-        break;
-      case ReportPeriod.LAST_YEAR:
-        startDate = new Date(now.getFullYear() - 1, 0, 1);
-        endDate = new Date(now.getFullYear() - 1, 11, 31, 23, 59, 59);
-        break;
-      case ReportPeriod.CUSTOM: {
-        // Normalize to local calendar-day bounds — filter.startDate/endDate come from a
-        // date-only picker, so they parse to midnight. Using them as-is would make a
-        // "today to today" range a near-zero-width [midnight, midnight] window instead of
-        // covering the whole day.
-        const customStart = filter.startDate ?? new Date(now.getFullYear(), now.getMonth(), 1);
-        const customEnd = filter.endDate ?? now;
-        startDate = new Date(customStart.getFullYear(), customStart.getMonth(), customStart.getDate());
-        endDate = new Date(customEnd.getFullYear(), customEnd.getMonth(), customEnd.getDate(), 23, 59, 59);
-        break;
-      }
-      default:
-        startDate = new Date(now.getFullYear(), now.getMonth(), 1);
-    }
-
+  /**
+   * The report window: `from`/`to` are the organization's calendar dates, `startDate`/`endDate`
+   * the instants they cover on its shift hours, in its own timezone.
+   */
+  private async getDateRange(
+    organizationId: string,
+    filter: ReportFilterDto,
+  ): Promise<{ startDate: Date; endDate: Date; from: string; to: string; shift: ShiftHours }> {
     const shift = await this.getOrgShiftHours(organizationId);
-    return applyShiftHours(startDate, endDate, shift);
+    const today = businessDateFor(new Date(), shift);
+    const { from, to } = periodDates(filter.period, today, {
+      startDate: filter.startDate,
+      endDate: filter.endDate,
+      customStart: 'month',
+    });
+    return { ...applyShiftHours(from, to, shift), from, to, shift };
   }
 
-  private getPreviousDateRange(startDate: Date, endDate: Date, period: ReportPeriod | string): { startDate: Date; endDate: Date } {
-    const diffTime = Math.abs(endDate.getTime() - startDate.getTime());
-    
-    const prevStartDate = new Date(startDate);
-    const prevEndDate = new Date(endDate);
-
-    if (period === ReportPeriod.THIS_MONTH || period === ReportPeriod.LAST_MONTH) {
-      prevStartDate.setMonth(prevStartDate.getMonth() - 1);
-      prevEndDate.setMonth(prevEndDate.getMonth() - 1);
-    } else if (period === ReportPeriod.THIS_QUARTER || period === ReportPeriod.LAST_QUARTER) {
-      prevStartDate.setMonth(prevStartDate.getMonth() - 3);
-      prevEndDate.setMonth(prevEndDate.getMonth() - 3);
-    } else if (period === ReportPeriod.THIS_YEAR || period === ReportPeriod.LAST_YEAR) {
-      prevStartDate.setFullYear(prevStartDate.getFullYear() - 1);
-      prevEndDate.setFullYear(prevEndDate.getFullYear() - 1);
-    } else {
-      // For CUSTOM, shift back by the exact millisecond difference
-      prevStartDate.setTime(prevStartDate.getTime() - diffTime);
-      prevEndDate.setTime(prevEndDate.getTime() - diffTime);
-    }
-
-    return { startDate: prevStartDate, endDate: prevEndDate };
+  /** The period a summary is compared with: the same span a month, quarter or year earlier, or just before it. */
+  private getPreviousDateRange(from: string, to: string, period: ReportPeriod | string, shift: ShiftHours): { startDate: Date; endDate: Date } {
+    const monthsBack =
+      period === ReportPeriod.THIS_MONTH || period === ReportPeriod.LAST_MONTH
+        ? 1
+        : period === ReportPeriod.THIS_QUARTER || period === ReportPeriod.LAST_QUARTER
+          ? 3
+          : period === ReportPeriod.THIS_YEAR || period === ReportPeriod.LAST_YEAR
+            ? 12
+            : 0;
+    if (monthsBack > 0) return applyShiftHours(addMonths(from, -monthsBack), addMonths(to, -monthsBack), shift);
+    // Anything else: the equally long run of days just before it.
+    const days = daysInRange(from, to);
+    return applyShiftHours(addDaysToDate(from, -days), addDaysToDate(to, -days), shift);
   }
 
   private calculatePercentageChange(current: number, previous: number): number {
@@ -113,10 +79,10 @@ export class ReportsService {
   }
 
   async getSummary(organizationId: string, filter: ReportFilterDto) {
-    const { startDate, endDate } = await this.getDateRange(organizationId, filter);
+    const { startDate, endDate, from, to, shift } = await this.getDateRange(organizationId, filter);
 
     // Get previous period range for PoP calculations
-    const prevRange = this.getPreviousDateRange(startDate, endDate, filter.period || 'THIS_MONTH');
+    const prevRange = this.getPreviousDateRange(from, to, filter.period || 'THIS_MONTH', shift);
 
     // Get total income (payments received)
     const payments = await this.prisma.payment.aggregate({
@@ -210,8 +176,8 @@ export class ReportsService {
     // Compute average monthly burn rate for active period
     const diffMonths = Math.max(
       1,
-      (endDate.getFullYear() - startDate.getFullYear()) * 12 +
-        (endDate.getMonth() - startDate.getMonth()) +
+      (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 +
+        (Number(to.slice(5, 7)) - Number(from.slice(5, 7))) +
         1
     );
     const monthlyBurn = totalExpenses / diffMonths;
@@ -570,7 +536,7 @@ export class ReportsService {
   }
 
   async getCashflow(organizationId: string, filter: ReportFilterDto) {
-    const { startDate, endDate } = await this.getDateRange(organizationId, filter);
+    const { startDate, endDate, from, to } = await this.getDateRange(organizationId, filter);
 
     // Monthly income
     const monthlyIncome = await this.prisma.$queryRaw<{ month: string; total: number }[]>`
@@ -603,17 +569,10 @@ export class ReportsService {
     const incomeMap = new Map(monthlyIncome.map((i) => [i.month, Number(i.total)]));
     const expenseMap = new Map(monthlyExpenses.map((e) => [e.month, Number(e.total)]));
     
-    // Generate all months between startDate and endDate to pad the timeline
+    // Generate all months of the period (its calendar dates, not the UTC instants) to pad the timeline
     const allMonths = new Set<string>();
-    const current = new Date(startDate);
-    current.setDate(1); // Set to 1st of month to avoid edge cases
-    const end = new Date(endDate);
-    
-    while (current <= end) {
-      const year = current.getFullYear();
-      const monthStr = String(current.getMonth() + 1).padStart(2, '0');
-      allMonths.add(`${year}-${monthStr}`);
-      current.setMonth(current.getMonth() + 1);
+    for (let month = from.slice(0, 7); month <= to.slice(0, 7); month = addMonths(`${month}-01`, 1).slice(0, 7)) {
+      allMonths.add(month);
     }
     
     // Ensure any unexpected months returned by SQL are also included

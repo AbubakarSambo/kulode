@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.11.3': {
+    version: '1.11.3',
+    date: '2026-12-12',
+    title: 'Reports Now Follow Your Own Clock',
+    type: 'patch',
+    features: [
+      {
+        title: 'Sales Land on the Right Day and Hour',
+        description: 'Your dashboard, sales reports, item sales and leaderboard were counting the business day one hour behind Nigerian time. A sale just after your day starts could show up on the day before, and the busiest-hours chart and the breakfast, lunch and dinner split were an hour early. Every report now uses your own time, so each sale counts on the right day and in the right hour.',
+        tag: 'Stability',
+      },
+    ],
+  },
   '1.11.2': {
     version: '1.11.2',
     date: '2026-12-12',
