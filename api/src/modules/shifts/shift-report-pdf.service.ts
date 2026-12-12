@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import * as PDFDocument from 'pdfkit';
+import { paymentMethodLabel } from '../../common/payment-method-kind';
 
 interface ShiftReportData {
   id: string;
@@ -122,7 +123,7 @@ export class ShiftReportPdfService {
         totalCounted += row.countedAmount;
 
         if (index > 0) doc.moveDown(0.3);
-        doc.font('Helvetica-Bold').fontSize(8).text(row.paymentMethod, 12, doc.y, { width });
+        doc.font('Helvetica-Bold').fontSize(8).text(paymentMethodLabel(row.paymentMethod), 12, doc.y, { width });
         doc.font('Helvetica').fontSize(7).fillColor('#555');
         this.row(doc, width, 'Expected', this.formatCurrency(row.expectedAmount, currency));
         doc.fontSize(8).fillColor('#000');

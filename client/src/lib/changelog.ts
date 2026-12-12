@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.11.4': {
+    version: '1.11.4',
+    date: '2026-12-12',
+    title: 'Clearer Payment Names When You Close a Shift',
+    type: 'patch',
+    features: [
+      {
+        title: 'Shift Payment Methods Are Easy to Read',
+        description: 'When you closed a shift, payments recorded automatically from Moniepoint showed up as codes like "MONIEPOINT_POS" and "BANK_TRANSFER". The close shift form, Recent Shifts and the downloaded shift report now show plain names like "Moniepoint Pos" and "Bank Transfer".',
+        tag: 'UI Polish',
+      },
+    ],
+  },
   '1.11.3': {
     version: '1.11.3',
     date: '2026-12-12',
