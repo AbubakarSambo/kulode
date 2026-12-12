@@ -28,7 +28,7 @@ Status: live. Restaurant mode (retail sales are in `retail-checkout.md`). Verifi
 | Action | Who |
 |---|---|
 | Take orders, add items, notes, customer, waiter, order type | Waiter and up |
-| Split to a new bill, move items to another order, mark ready for payment | Waiter and up |
+| Split to a new bill, merge a split bill back, move items to another order, mark ready for payment | Waiter and up |
 | **Merge Another Order In** | Cashier and up |
 | Void an order, apply a discount | Cashier and up; a **Cashier needs a Supervisor's or Manager's PIN** |
 | Close & Pay (take payment) | Cashier and up |
@@ -51,8 +51,10 @@ There are two different things people call "splitting":
 2. Press **Split to New Bill**. The items go to a new bill **on the same table**.
 3. The table now shows more than one bill, with a combined total, and each bill is paid separately.
 
-To change your mind, open one bill and use **Merge Bills Back Together**. A bill with a payment, a
-discount or a delivery fee can't be merged back until that's cleared.
+To change your mind, open one bill and tap **Merge Bill 2 back in** (the number is the other bill's), then
+**Merge into this bill** in the **Merge Bills Back Together** window. Everything on the other bill moves onto
+the one you're viewing and the emptied bill is closed. A bill with a payment, a discount or a delivery fee
+can't be merged back until that's cleared.
 
 **2. Splitting the payment** (one bill, paid in parts)
 
