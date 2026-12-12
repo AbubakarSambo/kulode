@@ -44,7 +44,8 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
 - Articles: `printing.md`, `orders-and-bills.md`, `access-plans-and-roles.md`, `shifts.md`,
   `users-and-pins.md`, `menu-and-categories.md`,
   `tables-order-types-payment-types.md`, `kitchen-boards.md`,
-  `moniepoint-and-transfers.md`, `customers-wallet-credit.md`.
+  `moniepoint-and-transfers.md`, `customers-wallet-credit.md`,
+  `loyalty.md`.
 - Extraction script `scripts/kb/generate-kb.mjs` (`--check` to verify) and PR check
   `.github/workflows/kb.yml`, producing roles and permissions, screens and access, status glossary and
   error glossary.
@@ -69,9 +70,9 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
 ## Next
 
 1. Articles still to write (same format as the existing ones, with internal notes):
-   loyalty; online ordering; reports, dashboard and
+   online ordering; reports, dashboard and
    the business day; inventory; retail checkout and held sales; leaderboard and phone collection;
-   invoicing; billing; organization settings; offline mode.
+   invoicing; billing; organization settings; offline mode; customer and owner year in review; AI chat.
 2. Fill explanations for the statuses and errors customers actually hit (orders, payments, shifts,
    subscription, printing first).
 3. Click through the important flows on the demo orgs to check the articles against the real screens.
