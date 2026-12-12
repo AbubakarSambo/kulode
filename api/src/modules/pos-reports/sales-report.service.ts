@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { OrderStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { applyShiftHours, dateAtTime, DEFAULT_SHIFT_HOURS } from '../../common';
+import { applyShiftHours, dateAtTime, minuteOfDayInZone, SHIFT_HOURS_SELECT, shiftHoursOf } from '../../common';
 import { buildCustomerDebt, buildSalesReport, CatalogItem, daypartsForShift, DEPARTMENT_NAMES, DepartmentKey, ReportLine } from './sales-report.builder';
 
 const num = (v: Prisma.Decimal | number | null | undefined) => (v == null ? 0 : Number(v));
@@ -70,14 +70,15 @@ export class SalesReportService {
     const to = query.to ?? query.from;
     const org = await this.prisma.organization.findUnique({
       where: { id: organizationId },
-      select: { name: true, posMode: true, shiftStartTime: true, shiftEndTime: true },
+      select: { name: true, posMode: true, ...SHIFT_HOURS_SELECT },
     });
-    const shift = org ?? DEFAULT_SHIFT_HOURS;
+    const shift = shiftHoursOf(org);
+    // from/to are the restaurant's calendar dates; times of day are on its own clock.
     const window = (from: string, until: string) => {
-      const base = applyShiftHours(new Date(from), new Date(until), shift);
+      const base = applyShiftHours(from, until, shift);
       return {
-        startDate: query.fromTime ? dateAtTime(new Date(from), query.fromTime) : base.startDate,
-        endDate: query.toTime ? dateAtTime(new Date(until), query.toTime, true) : base.endDate,
+        startDate: query.fromTime ? dateAtTime(from, query.fromTime, shift.timezone) : base.startDate,
+        endDate: query.toTime ? dateAtTime(until, query.toTime, shift.timezone, true) : base.endDate,
       };
     };
     const period = window(query.from, to);
@@ -183,7 +184,7 @@ export class SalesReportService {
 
     const body = buildSalesReport({
       orders: orders.map((o) => ({
-        placedAt: o.createdAt,
+        placedMinute: minuteOfDayInZone(o.createdAt, shift.timezone),
         orderType: o.source,
         staffId: o.waiterId ?? o.createdById,
         discountAmount: num(o.discountAmount),

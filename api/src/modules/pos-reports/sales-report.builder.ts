@@ -103,8 +103,11 @@ export interface ReportLine {
 }
 
 export interface ReportOrder {
-  /** When the order was opened — dayparts use this, since tabs are often paid long after ordering. */
-  placedAt: Date;
+  /**
+   * When the order was opened, as minutes past midnight on the restaurant's own clock — dayparts use
+   * this, since tabs are often paid long after ordering. The caller converts from UTC.
+   */
+  placedMinute: number;
   orderType: string;
   staffId: string | null;
   discountAmount: number;
@@ -262,8 +265,7 @@ export function buildSalesReport({
       taxTotals[key].taxableSales += netOrderSales;
     }
 
-    const minute = order.placedAt.getHours() * 60 + order.placedAt.getMinutes();
-    const dp = dayparts.findIndex((d) => inDaypart(minute, d));
+    const dp = dayparts.findIndex((d) => inDaypart(order.placedMinute, d));
     if (dp >= 0) {
       daypartTotals[dp].orders += 1;
       daypartTotals[dp].sales += orderSales;
