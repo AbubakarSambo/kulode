@@ -49,7 +49,8 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
   `reports-dashboard-business-day.md`, `inventory.md`,
   `retail-checkout.md`, `leaderboard-and-phone-collection.md`,
   `invoicing.md`, `billing.md`, `organization-settings.md`,
-  `offline-mode.md`, `year-in-review.md`.
+  `offline-mode.md`, `year-in-review.md`,
+  `ai-chat.md`.
 - Extraction script `scripts/kb/generate-kb.mjs` (`--check` to verify) and PR check
   `.github/workflows/kb.yml`, producing roles and permissions, screens and access, status glossary and
   error glossary.
@@ -78,8 +79,8 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
 
 ## Next
 
-1. Articles still to write (same format as the existing ones, with internal notes):
-   AI chat.
+1. Feature articles: all written (Dec 2026). Smaller topics not yet covered on their own: expenses, vendors
+   and tax (invoicing side), Google Sheets sync (paused), the platform owner's tools (not customer-facing).
 2. Fill explanations for the statuses and errors customers actually hit (orders, payments, shifts,
    subscription, printing first).
 3. Click through the important flows on the demo orgs to check the articles against the real screens.
