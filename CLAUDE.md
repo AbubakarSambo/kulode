@@ -24,6 +24,21 @@ and tenant data is scoped with `organizationId` (not `tenantId`). Follow the rul
 - A change to the Prisma schema needs a migration folder (timestamp name, like the existing ones). Production
   runs `prisma migrate deploy` on start.
 
+## Support knowledge base
+
+`docs/kb/` is what the support agent answers customers from, so keep it true in the same PR as the code.
+
+- If you change something a customer sees (wording, rules, timings, limits, who can do what), update the
+  article that describes it in `docs/kb/articles/`. Each article lists the code it covers in its `sources`
+  at the top; `node scripts/kb/article-impact.mjs` lists the articles your branch touches.
+- Run `node scripts/kb/generate-kb.mjs` after changing routes, permissions, enums, error messages or any
+  constant in `docs/kb/facts.json`, and commit what it writes. If it says a fact changed, update the
+  articles it names, then the `value` in `facts.json`.
+- New feature: add an article (same layout as the others, with `sources` and an "Internal notes (not for
+  customers)" section) and add its exact numbers to `facts.json`.
+- Write articles from the code, never from comments, old docs or other articles. No customer names or
+  numbers (this repo is public).
+
 ## Data and secrets
 
 - This repo is public. Never commit keys, passwords, connection strings, customer names or phone numbers,
