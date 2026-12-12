@@ -1,0 +1,154 @@
+---
+sources:
+  - api/src/modules/orders/orders.service.ts
+  - api/src/modules/orders/orders.controller.ts
+  - api/src/modules/orders/order-charges.ts
+  - client/src/pages/pos/OrderTakingPage.tsx
+  - client/src/pages/pos/OrderDetailPage.tsx
+  - client/src/pages/pos/OrdersListPage.tsx
+---
+
+# Orders and bills: split, merge, move, void, discount, pay
+
+Status: live. Restaurant mode (retail sales are in `retail-checkout.md`). Verified against code; screens checked on the demo businesses
+(12 Dec 2026).
+
+## The life of an order
+
+| Status | Meaning |
+|---|---|
+| Open / In kitchen / Ready | Being served. Items can be added. |
+| Closed, unpaid | "Mark Ready for Payment" was pressed, or part of the bill has been paid. It waits for the cashier and can still be paid or voided. |
+| Closed, paid | Fully paid. Can't be voided or changed. |
+| Cancelled | Voided or undone. |
+| Merged | Folded into another order. Not counted as a void in reports. |
+
+## Who can do what
+
+| Action | Who |
+|---|---|
+| Take orders, add items, notes, customer, waiter, order type | Waiter and up |
+| Split to a new bill, move items to another order, mark ready for payment | Waiter and up |
+| **Merge Another Order In** | Cashier and up |
+| Void an order, apply a discount | Cashier and up; a **Cashier needs a Supervisor's or Manager's PIN** |
+| Close & Pay (take payment) | Cashier and up |
+| Reassign a wallet payment to the right customer | Supervisor and up, or Accountant |
+
+Waiters see **Mark Ready for Payment** where a cashier sees **Close & Pay**.
+
+If the business has switched on **waiters keep to their own tables**, a waiter can only change their own
+orders. Another waiter's table shows as locked ("This is (name)'s table. Ask (name) or a supervisor to make
+changes."). Cashiers and up can work any table.
+
+## Splitting a bill
+
+There are two different things people call "splitting":
+
+**1. Splitting the items into separate bills** (each guest pays for what they had)
+
+1. Open the order. Tick the items to split off. For an item with quantity more than 1, you can move part
+   of it.
+2. Press **Split to New Bill**. The items go to a new bill **on the same table**.
+3. The table now shows more than one bill, with a combined total, and each bill is paid separately.
+
+To change your mind, open one bill and use **Merge Bills Back Together**. A bill with a payment, a
+discount or a delivery fee can't be merged back until that's cleared.
+
+**2. Splitting the payment** (one bill, paid in parts)
+
+1. Press **Close & Pay**.
+2. Under **Bill Split**, choose:
+   - **Full Amount**: pay everything now.
+   - **Split Evenly**: choose the number of ways; the screen shows the amount for one share.
+   - **Custom Amount**: type any amount up to what's left.
+3. Take the payment. The order shows "Already Paid" and how much remains, and stays waiting for the next
+   payment. Repeat until it's covered.
+
+A payment within ₦1 of the remaining balance closes the order (the small remainder is written off). The
+table is freed only when the final payment is taken (stock for items without a recipe is deducted then too;
+recipe stock goes when items are marked Served). Bill Split isn't offered for Paystack
+payments.
+
+## Moving items to another order
+
+1. Tick the items, then **Move to Another Order**.
+2. Choose **New Order** (optionally on another table) or **Existing Order** (another open order).
+3. If you move every item off an order, that order is cancelled.
+
+Use this for a guest who moves tables, or items keyed on the wrong table. To split a table's bill, use
+**Split to New Bill** instead.
+
+## Merging bills
+
+**Merge Another Order In** (Cashier and up): pick another open, unpaid order; its items move onto this
+bill and the other order is closed as merged. Tables aren't changed.
+
+Merging and moving are blocked when either order:
+
+- has a payment recorded
+- has a discount (clear it first)
+- has a delivery fee (remove it, then add it to the other order)
+
+## Removing items and voiding
+
+- **Undo an item**: the person who added an item can reduce or remove it **within 20 seconds** with no PIN
+  (the business can change or switch off this window). A cancellation docket still prints.
+- After that window, reducing or removing an item needs the same approval as a void. Increasing quantity
+  or editing notes never needs approval.
+- An item **can't be edited once the kitchen has started on it**.
+- **Undo Order**: the waiter who placed a whole order can take it back within the same window, if nothing
+  is paid, the kitchen hasn't started any item, and every item is theirs. Not counted as a void.
+- **Void Order** (Cashier and up, Cashier with a PIN): any order that isn't fully paid. A cancellation
+  docket prints. Loyalty rewards used on it go back to the member. A voided paid online order is flagged
+  for refund.
+- A **fully paid order can't be voided**.
+
+## Discounts
+
+**Apply Discount** (Cashier and up; Cashier with a PIN):
+
+- a percentage (up to 100%)
+- a fixed amount (up to the subtotal)
+- a final total ("charge them exactly X"); it must be lower than the bill and can't be lower than the
+  delivery fee
+
+A new discount replaces any earlier one, including a loyalty member discount. Once a discount is on, items
+can't be added, edited or moved until the discount is cleared. A discount can't be changed after a payment
+is recorded.
+
+## Taking payment
+
+**Close & Pay** offers the business's payment types (set under Payment Types), plus wallet when a customer
+is attached, and Paystack where set up. Wallet payments need a customer on the order; if the business turned
+on credit-sale approval, a wallet payment that puts the customer into debt needs a supervisor's PIN.
+
+If the order has nothing to pay, or is already paid, closing it just records it as served.
+
+## Bills and receipts
+
+**Print Bill** (before payment) and **Print Receipt** (after) are on the order. See `printing.md` for where
+they print. **Email Receipt** sends the receipt to the customer's email.
+
+## Errors staff may see, and what they mean
+
+| Message | Meaning and fix |
+|---|---|
+| "A supervisor or manager needs to approve this with their PIN" | A cashier tried to void or discount. Get a supervisor or manager to type their PIN. |
+| "That PIN doesn't belong to a supervisor or manager" | Wrong PIN, or the person isn't Supervisor and up. Approval PINs are set on the Users page. |
+| "Too many wrong PINs — try again in a few minutes" | Locked after repeated wrong PINs. Wait. |
+| "This order can no longer be undone here. Ask a supervisor to void it." | The undo window passed, or the kitchen started, or someone else added items. Void instead. |
+| "This order has a discount applied — clear it before …" | Remove the discount, make the change, re-apply. |
+| "This order already has a payment recorded — cannot …" | Part-paid orders can't be edited, merged or moved. |
+| "Cannot edit an item once the kitchen has started on it" | The kitchen marked it "On It". |
+| "(Table) already has an open order. Pick a free table." | Moving an order to a table that's in use. Merge instead, or pick another table. |
+| "\"(item)\" is currently unavailable" | The menu item is marked unavailable. Change it under Menu. |
+| "Amount exceeds the remaining balance of …" | The payment is more than what's left. |
+
+## Internal notes (not for customers)
+
+- `api/src/modules/orders/orders.service.ts`: `moveItems`, `mergeOrder`, `cancelOrder`, `undoOrder`,
+  `updateItem`, `applyDiscount`, `closeOrder`; statuses `OPEN_STATUSES`, `VOIDABLE_STATUSES`,
+  `PAYABLE_STATUSES` at the top.
+- Approval: `resolveApprover`. PIN lockout is in memory and resets on deploy.
+- Client: `client/src/pages/pos/OrderDetailPage.tsx`. Same-table split shipped in #402, merge-back in #410.
+- Not checked yet: what happens to a part payment when a part-paid order is voided.
