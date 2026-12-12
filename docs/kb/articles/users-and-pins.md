@@ -1,3 +1,14 @@
+---
+sources:
+  - api/src/modules/users/**
+  - api/src/modules/auth/auth.service.ts
+  - api/src/common/pin.ts
+  - client/src/pages/settings/UsersPage.tsx
+  - client/src/pages/auth/PinLogin.tsx
+  - client/src/lib/deviceOrgContext.ts
+  - client/src/components/pos/ApproverPinField.tsx
+---
+
 # Users, roles and PINs
 
 Status: live. Verified against code; not yet clicked through in the app. For what each role can do, see

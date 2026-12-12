@@ -1,3 +1,9 @@
+---
+sources:
+  - api/src/modules/held-sales/**
+  - client/src/pages/pos/RetailCheckoutPage.tsx
+---
+
 # Retail checkout and held sales (shops)
 
 Status: live, for businesses in **retail mode** (supermarkets, pharmacies). Restaurants use the order screen

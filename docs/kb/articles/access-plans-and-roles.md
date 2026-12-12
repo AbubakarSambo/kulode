@@ -1,3 +1,14 @@
+---
+sources:
+  - api/src/common/permissions.ts
+  - api/src/common/plan-limits.ts
+  - api/src/common/guards/**
+  - api/src/common/decorators/**
+  - client/src/lib/permissions.ts
+  - client/src/App.tsx
+  - client/src/components/layout/**
+---
+
 # Why can't I see or do X? Modules, mode, plan, subscription and roles
 
 Status: live. Verified against code; not yet clicked through in the app.

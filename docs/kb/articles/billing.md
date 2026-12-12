@@ -1,3 +1,11 @@
+---
+sources:
+  - api/src/modules/subscription/**
+  - api/src/common/plan-limits.ts
+  - client/src/pages/settings/BillingPage.tsx
+  - client/src/pages/settings/DirectDebitChargeForm.tsx
+---
+
 # Paying for Tarione: trial, subscription and renewals
 
 Status: live. Plans, prices and what read-only means are in `access-plans-and-roles.md`. This page covers

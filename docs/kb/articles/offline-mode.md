@@ -1,3 +1,11 @@
+---
+sources:
+  - client/src/lib/offlineOrderQueue.ts
+  - client/src/hooks/useOfflineQueue.ts
+  - client/src/components/pos/OfflineQueueBanner.tsx
+  - client/src/api/orders.ts
+---
+
 # Offline mode (selling when the internet drops)
 
 Status: live, POS businesses. Verified against code; not yet tested with the internet off.

@@ -1,3 +1,10 @@
+---
+sources:
+  - client/src/pages/kitchen/**
+  - api/src/modules/orders/orders.service.ts
+  - api/src/modules/orders/orders.controller.ts
+---
+
 # Kitchen and Drinks boards
 
 Status: live, restaurant mode only. Verified against code; not yet clicked through in the app.

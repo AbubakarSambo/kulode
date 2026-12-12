@@ -4,14 +4,18 @@ name: Support knowledge base
 # the schema and the client routes by scripts/kb/generate-kb.mjs. This fails a PR whose code change
 # would alter those files without them being regenerated, so the support agent never answers from
 # an out-of-date picture of the product.
+#
+# It also fails when a number the hand-written articles quote (docs/kb/facts.json) changes in the
+# code, or an article's sources list points at a file that no longer exists. And it warns (never
+# fails) when a PR changes code an article describes without touching that article.
 
 on:
   pull_request:
     paths:
       - 'api/src/**'
       - 'api/prisma/schema.prisma'
-      - 'client/src/App.tsx'
-      - 'client/src/components/layout/**'
+      - 'client/src/**'
+      - 'print-agent/**'
       - 'docs/kb/**'
       - 'scripts/kb/**'
       - '.github/workflows/kb.yml'
@@ -22,6 +26,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the article warning compares this branch with the base branch
 
       - uses: actions/setup-node@v4
         with:
@@ -36,3 +42,7 @@ jobs:
 
       - name: Check the generated knowledge base is up to date
         run: node scripts/kb/generate-kb.mjs --check
+
+      - name: List support articles this change may have made out of date
+        if: github.event_name == 'pull_request'
+        run: node scripts/kb/article-impact.mjs --base origin/${{ github.base_ref }}

@@ -1,3 +1,13 @@
+---
+sources:
+  - api/src/modules/tables/**
+  - api/src/modules/order-types/**
+  - api/src/modules/payment-types/**
+  - client/src/pages/pos/TablesFloorPage.tsx
+  - client/src/pages/pos/OrderTypesPage.tsx
+  - client/src/pages/pos/PaymentTypesPage.tsx
+---
+
 # Tables, order types and payment types
 
 Status: live. Tables and order types are restaurant mode only; payment types are for every POS business.

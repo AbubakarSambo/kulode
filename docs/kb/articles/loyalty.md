@@ -1,3 +1,13 @@
+---
+sources:
+  - api/src/modules/loyalty/**
+  - client/src/pages/settings/LoyaltyPage.tsx
+  - client/src/pages/settings/BulkConsentCard.tsx
+  - client/src/pages/pos/LoyaltyReportPage.tsx
+  - client/src/components/pos/MemberPanel.tsx
+  - client/src/components/pos/MessageConsentRow.tsx
+---
+
 # Loyalty programme
 
 Status: live, **restaurant mode only** ("Loyalty is only available for restaurant organizations").

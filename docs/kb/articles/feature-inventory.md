@@ -1,3 +1,10 @@
+---
+sources:
+  - api/src/config/configuration.ts
+  - client/src/App.tsx
+  - client/src/components/layout/**
+---
+
 # Tarione feature inventory (draft for review)
 
 Source: the code at `main` (9e24ba1), read on 2026-12-12. Taken from routes, menus, permissions, the

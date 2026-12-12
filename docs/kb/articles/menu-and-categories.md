@@ -1,3 +1,12 @@
+---
+sources:
+  - api/src/modules/menu/**
+  - client/src/pages/pos/MenuManagementPage.tsx
+  - client/src/pages/pos/MenuCategoriesPage.tsx
+  - client/src/pages/pos/MenuItemDetailPage.tsx
+  - client/src/pages/settings/CategoriesPage.tsx
+---
+
 # Menu and categories
 
 Status: live, restaurant mode only (retail shops sell products from Inventory; see `inventory.md`).

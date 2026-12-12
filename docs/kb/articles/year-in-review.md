@@ -1,3 +1,12 @@
+---
+sources:
+  - api/src/modules/wrapped/**
+  - api/src/modules/year-review/**
+  - client/src/pages/wrapped/**
+  - client/src/pages/year-review/**
+  - client/src/pages/settings/WrappedSettingsPage.tsx
+---
+
 # Year in review (for the owner and for regulars)
 
 Status: live, **restaurants only** ("Year in review is for restaurants"). WhatsApp sending for regulars is

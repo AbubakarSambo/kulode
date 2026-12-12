@@ -1,3 +1,14 @@
+---
+sources:
+  - api/src/modules/online-ordering/**
+  - api/src/modules/delivery-areas/**
+  - client/src/pages/settings/OnlineOrderingPage.tsx
+  - client/src/pages/settings/DeliveryAreasPage.tsx
+  - client/src/pages/pos/OnlineOrdersPage.tsx
+  - client/src/components/pos/OnlineOrdersStrip.tsx
+  - client/src/components/pos/DeliveryTiles.tsx
+---
+
 # Online ordering and delivery areas
 
 Status: built and on production, **off for every restaurant until switched on**. Restaurant mode only.

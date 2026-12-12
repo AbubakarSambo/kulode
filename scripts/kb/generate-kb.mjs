@@ -24,6 +24,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { loadArticles, sourceProblems } from './articles.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const ts = createRequire(path.join(ROOT, 'api/package.json'))('typescript');
@@ -661,6 +662,107 @@ function renderErrors(errorInfo, store) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Facts: the exact numbers the articles quote (timings, limits, prices, defaults), read from the
+// code. docs/kb/facts.json records each value as the articles were written; when the code no
+// longer agrees, --check fails and names the articles to update.
+
+const FACTS_FILE = path.join(ROOT, 'docs/kb/facts.json');
+
+// JSON can't hold Infinity, so it is recorded as the string "Infinity".
+const factJson = (v) => JSON.stringify(v, (_k, x) => (x === Infinity ? 'Infinity' : x));
+
+function evaluateInitializer(sf, init) {
+  const js = ts.transpileModule(`module.exports = (${init.getText(sf)});`, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  const sandbox = { module: { exports: undefined } };
+  vm.runInNewContext(js, sandbox);
+  return sandbox.module.exports;
+}
+
+function readCodeFact(entry) {
+  const file = path.join(ROOT, entry.file);
+  if (!fs.existsSync(file)) throw new Error(`${entry.file} does not exist`);
+
+  if (entry.file.endsWith('.prisma')) {
+    const [model, field] = entry.name.split('.');
+    const block = read(file).match(new RegExp(`\\nmodel ${model} \\{([\\s\\S]*?)\\n\\}`));
+    if (!block) throw new Error(`model ${model} not found`);
+    const line = block[1].split('\n').find((l) => new RegExp(`^\\s+${field}\\s`).test(l));
+    if (!line) throw new Error(`field ${model}.${field} not found`);
+    const def = line.match(/@default\(([^)]*)\)/);
+    if (!def) throw new Error(`${model}.${field} has no @default`);
+    return JSON.parse(def[1]);
+  }
+
+  const sf = parse(file);
+  const [owner, member] = entry.name.includes('.') ? entry.name.split('.') : [null, entry.name];
+  let init = null;
+  visit(sf, (node) => {
+    if (init) return;
+    if (!owner && ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === member
+        && ts.isVariableStatement(node.parent.parent) && node.parent.parent.parent === sf) init = node.initializer;
+    if (owner && ts.isPropertyDeclaration(node) && node.name.getText(sf) === member
+        && ts.isClassDeclaration(node.parent) && node.parent.name?.text === owner) init = node.initializer;
+  });
+  if (!init) throw new Error(`${entry.name} not found in ${entry.file}`);
+  try {
+    return evaluateInitializer(sf, init);
+  } catch {
+    throw new Error(`${entry.name} in ${entry.file} is not a plain value (it uses other names); pick the constant it is built from`);
+  }
+}
+
+function loadFacts(articleFiles) {
+  const entries = JSON.parse(read(FACTS_FILE));
+  const problems = [];
+  const facts = entries.map((entry) => {
+    let code;
+    try {
+      code = readCodeFact(entry);
+    } catch (e) {
+      problems.push(`${entry.name}: ${e.message}`);
+      return { ...entry, code: undefined };
+    }
+    if (factJson(code) !== factJson(entry.value)) {
+      problems.push(
+        `${entry.name} is now ${factJson(code)} in ${entry.file}, but the articles were written for ${factJson(entry.value)}.\n` +
+          `      Update ${entry.articles.join(', ')}, then set "value" in docs/kb/facts.json to the new value.`,
+      );
+    }
+    for (const a of entry.articles) {
+      if (!articleFiles.includes(`docs/kb/articles/${a}`)) problems.push(`${entry.name}: article ${a} does not exist`);
+    }
+    return { ...entry, code };
+  });
+  return { facts, problems };
+}
+
+function describeValue(name, value) {
+  const shown = typeof value === 'object' && value !== null ? `\`${factJson(value)}\`` : String(value);
+  if (typeof value === 'number' && /_MS$/.test(name)) {
+    const s = value / 1000;
+    return `${shown} (${s % 60 === 0 && s >= 60 ? `${s / 60} min` : `${s} s`})`;
+  }
+  if (typeof value === 'number' && /_KOBO$/.test(name)) return `${shown} (₦${value / 100})`;
+  return shown;
+}
+
+function renderFacts(facts) {
+  let md = HEADER('Facts: exact numbers from the code');
+  md +=
+    'Timings, limits, prices and defaults the articles quote, read from the code each time this file is ' +
+    'built. When an article and this table disagree, this table is right. The list of facts is ' +
+    '`docs/kb/facts.json`.\n\n';
+  md += '| Fact | Value | Where | Articles |\n|---|---|---|---|\n';
+  for (const f of facts) {
+    const value = f.code === undefined ? 'NEEDS REVIEW: could not read' : describeValue(f.name, f.code);
+    md += `| ${cell(f.fact)} | ${cell(value)} | \`${f.file}\` \`${f.name}\` | ${f.articles.map((a) => `\`${a}\``).join(', ')} |\n`;
+  }
+  return md;
+}
+
+// ---------------------------------------------------------------------------------------------
 
 function main() {
   const check = process.argv.includes('--check');
@@ -673,12 +775,24 @@ function main() {
   const permissions = loadPermissions(roles);
   const endpoints = loadEndpoints(permissions);
 
+  const articleFiles = loadArticles(ROOT).map((a) => a.file);
+  const { facts, problems: factProblems } = loadFacts(articleFiles);
+
   const outputs = {
     'roles-and-permissions.md': renderRoles(roles, permissions, endpoints),
     'screens-and-access.md': renderScreens(loadScreens(permissions), loadNavLabels()),
     'status-glossary.md': renderStatuses(enums, loadExplanations('statuses')),
     'error-glossary.md': renderErrors(loadErrors(), loadExplanations('errors')),
+    'facts.md': renderFacts(facts),
   };
+
+  // These fail whether or not --check is passed: regenerating can't fix them, a person has to.
+  const articleProblems = [...sourceProblems(ROOT), ...factProblems];
+  if (articleProblems.length) {
+    console.error(
+      'The support articles need attention:\n' + articleProblems.map((p) => `  - ${p}`).join('\n') + '\n',
+    );
+  }
 
   const stale = [];
   for (const [name, content] of Object.entries(outputs)) {
@@ -701,6 +815,7 @@ function main() {
     );
     process.exit(1);
   }
+  if (articleProblems.length) process.exit(1);
   if (check) console.log('Generated knowledge base is up to date.');
   else if (!Object.keys(outputs).some((n) => fs.existsSync(path.join(OUT_DIR, n)))) console.log('nothing written');
 }

@@ -1,3 +1,10 @@
+---
+sources:
+  - api/src/modules/ai/**
+  - client/src/pages/ai-chat/**
+  - client/src/pages/pos/PosAiChatPage.tsx
+---
+
 # AI Chat (ask questions about your business)
 
 Status: live, **Pro plan**. Verified against code; not yet clicked through in the app.

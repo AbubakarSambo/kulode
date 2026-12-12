@@ -1,3 +1,12 @@
+---
+sources:
+  - api/src/modules/organizations/**
+  - api/src/modules/paystack/**
+  - client/src/pages/settings/OrganizationPage.tsx
+  - client/src/pages/settings/PaystackPage.tsx
+  - client/src/pages/settings/DirectorsPage.tsx
+---
+
 # Organization settings
 
 Status: live. Settings → **Organization** (and the Paystack and Directors pages). Verified against code; not

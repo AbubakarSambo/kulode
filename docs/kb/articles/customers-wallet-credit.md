@@ -1,3 +1,13 @@
+---
+sources:
+  - api/src/modules/customers/**
+  - api/src/modules/wallet/**
+  - api/src/common/phone.ts
+  - client/src/pages/pos/CustomersListPage.tsx
+  - client/src/pages/pos/CustomerDetailPage.tsx
+  - client/src/components/pos/CreditHistory.tsx
+---
+
 # Customers, wallet and credit
 
 Status: live, every POS business. Verified against code; not yet clicked through in the app. Money topic:

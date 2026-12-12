@@ -1,3 +1,15 @@
+---
+sources:
+  - api/src/common/shift-hours.ts
+  - api/src/modules/orders/pos-dashboard.service.ts
+  - api/src/modules/pos-reports/**
+  - client/src/pages/pos/PosDashboardPage.tsx
+  - client/src/pages/pos/PosReportsPage.tsx
+  - client/src/pages/pos/SalesReportView.tsx
+  - client/src/pages/pos/ItemSalesReportView.tsx
+  - client/src/components/pos/TodayTakingsStrip.tsx
+---
+
 # Reports, dashboard and the business day
 
 Status: live, POS businesses. (Invoicing reports are in `invoicing.md`.) Verified against code; not yet

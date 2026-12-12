@@ -1,3 +1,13 @@
+---
+sources:
+  - api/src/modules/orders/orders.service.ts
+  - api/src/modules/orders/orders.controller.ts
+  - api/src/modules/orders/order-charges.ts
+  - client/src/pages/pos/OrderTakingPage.tsx
+  - client/src/pages/pos/OrderDetailPage.tsx
+  - client/src/pages/pos/OrdersListPage.tsx
+---
+
 # Orders and bills: split, merge, move, void, discount, pay
 
 Status: live. Restaurant mode (retail sales are in `retail-checkout.md`). Verified against code; not yet

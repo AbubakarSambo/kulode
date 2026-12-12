@@ -55,6 +55,11 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
   `.github/workflows/kb.yml`, producing roles and permissions, screens and access, status glossary and
   error glossary.
 - Explanations started: 25 of 181 status values, 10 of 427 errors.
+- Keeping articles current: every article lists its `sources`; `generated/facts.md` from `facts.json` (32
+  facts, all matching the code); the check fails on a changed fact or a dead source pattern;
+  `scripts/kb/article-impact.mjs` warns on a PR about articles whose sources changed; a rule in
+  `CLAUDE.md`. Numbers with no constant behind them (kitchen board refresh 5 s, list limit 100) aren't
+  covered.
 
 ## Open questions for the owner
 

@@ -1,3 +1,11 @@
+---
+sources:
+  - api/src/modules/moniepoint/**
+  - client/src/pages/settings/MoniepointPage.tsx
+  - client/src/pages/pos/UnreconciledTransfersPage.tsx
+  - client/src/pages/pos/PosPaymentsPage.tsx
+---
+
 # Moniepoint POS and unreconciled payments
 
 Status: live. Verified against code and `docs/moniepoint-onboarding.md`; not yet clicked through in the

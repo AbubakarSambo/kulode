@@ -1,3 +1,10 @@
+---
+sources:
+  - api/src/modules/printers/**
+  - client/src/pages/settings/PrintersPage.tsx
+  - print-agent/agent.js
+---
+
 # Printing: kitchen dockets, bills and the print agent
 
 Status: live. Restaurant mode. Verified against code; not yet clicked through in the app.

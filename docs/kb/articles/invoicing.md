@@ -1,3 +1,17 @@
+---
+sources:
+  - api/src/modules/invoices/**
+  - api/src/modules/invoice-collections/**
+  - api/src/modules/clients/**
+  - api/src/modules/payments/**
+  - client/src/pages/invoices/**
+  - client/src/pages/invoice/**
+  - client/src/pages/clients/**
+  - client/src/pages/payments/**
+  - client/src/pages/settings/CollectionsPage.tsx
+  - client/src/pages/settings/ServiceItemsPage.tsx
+---
+
 # Invoicing: clients, invoices, payments and reminders
 
 Status: live, for businesses with the **Invoicing** module. Automatic WhatsApp reminders are switched on in

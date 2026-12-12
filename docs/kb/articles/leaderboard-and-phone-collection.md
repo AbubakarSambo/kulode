@@ -1,3 +1,17 @@
+---
+sources:
+  - api/src/modules/leaderboard/**
+  - api/src/modules/collection/**
+  - api/src/modules/customers/phone-capture.service.ts
+  - client/src/pages/pos/LeaderboardPage.tsx
+  - client/src/components/pos/PhoneNumbersTab.tsx
+  - client/src/components/pos/CollectionSettingsModal.tsx
+  - client/src/components/pos/PeriodOutcomeModal.tsx
+  - client/src/components/pos/PhoneCreditsModal.tsx
+  - client/src/components/pos/QuickAddCustomerModal.tsx
+  - client/src/components/pos/CustomerPhoneCapture.tsx
+---
+
 # Leaderboard and phone-number collection
 
 Status: live, POS businesses. Verified against code; not yet clicked through in the app.

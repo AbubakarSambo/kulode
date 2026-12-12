@@ -1,3 +1,9 @@
+---
+sources:
+  - api/src/modules/shifts/**
+  - client/src/pages/pos/ShiftPage.tsx
+---
+
 # Shifts: opening and closing the till
 
 Status: live, restaurant and retail. Verified against code; not yet clicked through in the app.

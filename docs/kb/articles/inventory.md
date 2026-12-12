@@ -1,3 +1,9 @@
+---
+sources:
+  - api/src/modules/inventory/**
+  - client/src/pages/inventory/**
+---
+
 # Inventory (Catalog for shops)
 
 Status: live. Called **Inventory** for restaurants and **Catalog** for retail businesses. The menu link shows
