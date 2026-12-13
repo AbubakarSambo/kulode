@@ -17,6 +17,7 @@ import { ordersApi, menuCategoriesApi, menuItemsApi, customersApi, walletApi, us
 import { ApproverPinField, APPROVER_PIN } from '@/components/pos/ApproverPinField'
 import { getQueuedActionsForLocalOrder, discardFailedAction, LOCAL_ORDER_PREFIX } from '@/lib/offlineOrderQueue'
 import { formatCurrency, formatPaymentMethod, normalizePhoneForWhatsApp, cn } from '@/lib/utils'
+import { moveLines } from '@/lib/moveLines'
 import { printOrderBill } from '@/lib/sendBill'
 import { previewDiscountToTotal } from '@/lib/discountToTotal'
 import { useAuthStore } from '@/stores/auth'
@@ -705,18 +706,20 @@ function SyncedOrderView({ id }: { id: string }) {
     .filter((t) => (heldToOwnTables ? t.id === order?.tableId : t.status === 'AVAILABLE' || t.id === order?.tableId))
     .map((t) => ({ id: t.id, label: t.name }))
 
+  const linesToMove = moveLines(order?.items ?? [], selectedItemIds, moveQuantities)
+
   // A split is "move to a new order": with no table given the API keeps it on this order's own
   // table, so the second bill sits next to the first instead of tying up a spare table.
   const moveItems = useMutation({
     mutationFn: (target: { mode: 'new' | 'existing'; tableId?: string; destinationOrderId?: string }) =>
       ordersApi.moveItems(id, {
-        items: Array.from(selectedItemIds).map((itemId) => ({ itemId, quantity: moveQuantities[itemId] })),
+        items: linesToMove,
         destinationOrderId: target.mode === 'existing' ? target.destinationOrderId : undefined,
         tableId: target.mode === 'new' && target.tableId ? target.tableId : undefined,
       }),
     onSuccess: (destination, target) => {
       const sameTable = target.mode === 'new' && (!target.tableId || target.tableId === order?.tableId)
-      posthog.capture('pos_items_moved', { to: target.mode, same_table: sameTable, line_count: selectedItemIds.size })
+      posthog.capture('pos_items_moved', { to: target.mode, same_table: sameTable, line_count: linesToMove.length })
       toast.success(sameTable ? 'Bill split — opened the new bill' : 'Items moved')
       setMoveModalOpen(false)
       setSelectedItemIds(new Set())
@@ -1375,9 +1378,9 @@ function SyncedOrderView({ id }: { id: string }) {
           )}
         </div>
 
-        {isOpenStatus && selectedItemIds.size > 0 && (
+        {isOpenStatus && linesToMove.length > 0 && (
           <div className="sticky top-0 z-10 mb-3 flex items-center justify-between rounded-xl border border-border bg-muted px-4 py-2.5 shadow-[0px_12px_32px_rgba(0,55,176,0.08)]">
-            <span className="text-sm font-medium text-foreground">{selectedItemIds.size} item{selectedItemIds.size === 1 ? '' : 's'} selected</span>
+            <span className="text-sm font-medium text-foreground">{linesToMove.length} item{linesToMove.length === 1 ? '' : 's'} selected</span>
             <div className="flex gap-2">
               <Button
                 variant="outline"
@@ -1429,7 +1432,7 @@ function SyncedOrderView({ id }: { id: string }) {
                     )}
                     <div>
                       <div className="font-semibold text-foreground">
-                        {isOpenStatus && item.status === 'PENDING' ? '' : `${item.quantity}x `}
+                        {isOpenStatus && item.status === 'PENDING' && !selectedItemIds.has(item.id) ? '' : `${item.quantity}x `}
                         {item.menuItem?.name ?? item.itemName}
                         {item.loyaltyRewardId && (
                           <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">Loyalty reward</span>
@@ -1453,7 +1456,8 @@ function SyncedOrderView({ id }: { id: string }) {
                           )}
                         </div>
                       )}
-                      {isOpenStatus && item.status === 'PENDING' && (
+                      {/* Hidden while the line is ticked: its − changes the order, and was taken for the "Move" − below. */}
+                      {isOpenStatus && item.status === 'PENDING' && !selectedItemIds.has(item.id) && (
                         <div className="mt-1.5 flex items-center gap-3">
                           <button
                             type="button"
@@ -1492,14 +1496,17 @@ function SyncedOrderView({ id }: { id: string }) {
                           <button
                             type="button"
                             onClick={() =>
-                              setMoveQuantities((prev) => ({ ...prev, [item.id]: Math.max(1, (prev[item.id] ?? 1) - 1) }))
+                              setMoveQuantities((prev) => ({
+                                ...prev,
+                                [item.id]: Math.max(1, Math.min(prev[item.id] ?? Number(item.quantity), Number(item.quantity)) - 1),
+                              }))
                             }
                             className="flex h-6 w-6 items-center justify-center rounded-full bg-muted text-xs font-bold text-foreground"
                           >
                             −
                           </button>
                           <span className="w-5 text-center text-xs font-semibold text-foreground">
-                            {moveQuantities[item.id] ?? Number(item.quantity)}
+                            {Math.min(moveQuantities[item.id] ?? Number(item.quantity), Number(item.quantity))}
                           </span>
                           <button
                             type="button"
@@ -2473,11 +2480,8 @@ function SyncedOrderView({ id }: { id: string }) {
       <Modal isOpen={moveModalOpen} onClose={() => setMoveModalOpen(false)} title="Move to Another Order">
         <div className="space-y-4">
           <p className="text-sm text-muted-foreground">
-            Moving {selectedItemIds.size} item{selectedItemIds.size === 1 ? '' : 's'} off this order
-            {Array.from(selectedItemIds).some((itemId) => {
-              const full = Number(order.items.find((it) => it.id === itemId)?.quantity ?? 0)
-              return (moveQuantities[itemId] ?? full) < full
-            })
+            Moving {linesToMove.length} item{linesToMove.length === 1 ? '' : 's'} off this order
+            {linesToMove.some((line) => line.quantity < Number(order.items.find((it) => it.id === line.itemId)?.quantity))
               ? ' (a partial quantity splits into the destination — the rest stays here)'
               : ''}
             . The rest of this order is untouched — if you move everything, this order is cancelled. To split this
