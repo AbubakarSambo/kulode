@@ -46,10 +46,24 @@ There are two different things people call "splitting":
 
 **1. Splitting the items into separate bills** (each guest pays for what they had)
 
-1. Open the order. Tick the items to split off. For an item with quantity more than 1, you can move part
-   of it.
-2. Press **Split to New Bill**. The items go to a new bill **on the same table**.
-3. The table now shows more than one bill, with a combined total, and each bill is paid separately.
+1. Open the order and tick the items to split off.
+2. If a ticked item has more than 1, a **Move** row appears under it, for example **Move − 2 + of 2**. Tap
+   **−** until it shows how many go to the new bill. Left alone, all of them move.
+3. Press **Split to New Bill**. The new bill opens. Each bill is paid separately.
+
+Example: two waters, one on each bill. Tick the water, tap **−** so it reads **Move 1 of 2**, then **Split to
+New Bill**.
+
+While an item is ticked, only the **Move** buttons show under it. The − and + that change how many were
+**ordered** come back when you untick it.
+
+**Dine In on a table:** the new bill is on the same table. **Bills on (table)** at the top of the order lists
+each unsettled bill with its total; tap one to switch. The table also shows how many bills it has and their
+combined total.
+
+**Takeaway, or any order with no table:** the split works the same way, but there is no list of bills at the
+top and no merge-back button. The first order is still open under **Orders**; open it from there to take its
+payment. To put the two back together, use **Move to Another Order** (below).
 
 To change your mind, open one bill and tap **Merge Bill 2 back in** (the number is the other bill's), then
 **Merge into this bill** in the **Merge Bills Back Together** window. Everything on the other bill moves onto
@@ -140,6 +154,7 @@ they print. **Email Receipt** sends the receipt to the customer's email.
 | "Too many wrong PINs — try again in a few minutes" | Locked after repeated wrong PINs. Wait. |
 | "This order can no longer be undone here. Ask a supervisor to void it." | The undo window passed, or the kitchen started, or someone else added items. Void instead. |
 | "This order has a discount applied — clear it before …" | Remove the discount, make the change, re-apply. |
+| "Cannot move 2 of \"(item)\" — only 1 available" | The number on the order changed after the item was ticked. Refresh the app; on older versions, untick the item and tick it again. |
 | "This order already has a payment recorded — cannot …" | Part-paid orders can't be edited, merged or moved. |
 | "Cannot edit an item once the kitchen has started on it" | The kitchen marked it "On It". |
 | "(Table) already has an open order. Pick a free table." | Moving an order to a table that's in use. Merge instead, or pick another table. |
@@ -152,5 +167,6 @@ they print. **Email Receipt** sends the receipt to the customer's email.
   `updateItem`, `applyDiscount`, `closeOrder`; statuses `OPEN_STATUSES`, `VOIDABLE_STATUSES`,
   `PAYABLE_STATUSES` at the top.
 - Approval: `resolveApprover`. PIN lockout is in memory and resets on deploy.
-- Client: `client/src/pages/pos/OrderDetailPage.tsx`. Same-table split shipped in #402, merge-back in #410.
+- Client: `client/src/pages/pos/OrderDetailPage.tsx`. Same-table split shipped in #402, merge-back in #410,
+  hiding the order − / + while ticked in #437 (1.11.5). The bill list needs a `tableId`.
 - Not checked yet: what happens to a part payment when a part-paid order is voided.

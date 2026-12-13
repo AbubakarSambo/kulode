@@ -18,7 +18,8 @@ What the Tarione support agent (and anyone answering customers) knows about the 
 - `articles/`: written pages in customer language: what a feature does, how to use it, what goes wrong and
   how to fix it. Each starts with a `sources` list (the code it describes) and ends with internal notes
   pointing at the code. The check fails if a source pattern stops matching any file; on a PR,
-  `scripts/kb/article-impact.mjs` warns about articles whose sources changed but which didn't. Nothing here is for customers' eyes
+  `scripts/kb/article-impact.mjs` fails when an article's sources changed but it didn't, unless the PR
+  description has a line `KB: no change needed - <why>`. Nothing here is for customers' eyes
   only in the sense of being secret: this repo is public, so never put customer names, numbers or support
   chats here.
 
