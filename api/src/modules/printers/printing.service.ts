@@ -292,12 +292,22 @@ export class PrintingService {
 
     if (jobs.length === 0) return [];
 
-    await this.prisma.printJob.updateMany({
-      where: { id: { in: jobs.map((j) => j.id) } },
-      data: { status: 'DISPATCHED' },
-    });
+    // Claim each job only if it is still PENDING, and hand back only the ones this call claimed.
+    // Two agents running for the same org (installed twice, or on two PCs) poll every 2 seconds;
+    // with a plain read-then-mark, both could read the same PENDING jobs before either marked
+    // them, and every such docket printed twice. Postgres makes the second conditional update
+    // wait for the first and then match nothing, so exactly one poll gets each job.
+    const claimed = await Promise.all(
+      jobs.map(async (job) => {
+        const result = await this.prisma.printJob.updateMany({
+          where: { id: job.id, status: 'PENDING' },
+          data: { status: 'DISPATCHED' },
+        });
+        return result.count === 1 ? job : null;
+      }),
+    );
 
-    return jobs.map((job) => ({
+    return claimed.filter((job): job is (typeof jobs)[number] => job !== null).map((job) => ({
       id: job.id,
       printer: {
         id: job.printer.id,
