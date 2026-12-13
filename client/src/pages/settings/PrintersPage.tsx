@@ -8,7 +8,9 @@ import { Plus, Edit, Trash2, Printer as PrinterIcon, Copy, RefreshCw, Download, 
 import { Header } from '@/components/layout'
 import { Button, Input, Label, Select, Card, CardContent, Badge } from '@/components/ui'
 import { Modal } from '@/components/shared/Modal'
-import { printersApi, menuCategoriesApi } from '@/api'
+import { printersApi, menuCategoriesApi, menuItemsApi } from '@/api'
+import { UnprintedItemsNotice } from '@/components/pos/UnprintedItemsNotice'
+import { unprintedMenuItems } from '@/lib/printRouting'
 import type { Printer, DiscoveredDevice } from '@/api'
 
 // ipAddress is intentionally optional, even for NETWORK printers — finding a printer's LAN IP
@@ -338,6 +340,12 @@ export function PrintersPage() {
     queryFn: () => menuCategoriesApi.list(),
   })
 
+  const { data: menuItems } = useQuery({
+    queryKey: ['menu-items'],
+    queryFn: () => menuItemsApi.list(),
+  })
+  const unprinted = printers && menuItems ? unprintedMenuItems(printers, menuItems) : []
+
   const {
     register,
     handleSubmit,
@@ -501,6 +509,7 @@ export function PrintersPage() {
       <div className="flex-1 overflow-auto p-4 sm:p-6">
         <PrintAgentSection />
         <FoundPrintersSection onAdd={openCreateFromDevice} />
+        <UnprintedItemsNotice items={unprinted} />
         {isLoading ? (
           <div className="flex items-center justify-center py-12">
             <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
