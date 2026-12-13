@@ -6,23 +6,22 @@ name: Support knowledge base
 # an out-of-date picture of the product.
 #
 # It also fails when a number the hand-written articles quote (docs/kb/facts.json) changes in the
-# code, or an article's sources list points at a file that no longer exists. And it warns (never
-# fails) when a PR changes code an article describes without touching that article.
+# code, when an article's sources list points at a file that no longer exists, and when a PR changes
+# code an article describes without touching that article (unless the PR description says why not:
+# see scripts/kb/article-impact.mjs).
+#
+# This is a required check on staging, so it runs on every PR: with a paths filter, a PR that
+# matched nothing would wait for it forever.
 
 on:
   pull_request:
-    paths:
-      - 'api/src/**'
-      - 'api/prisma/schema.prisma'
-      - 'client/src/**'
-      - 'print-agent/**'
-      - 'docs/kb/**'
-      - 'scripts/kb/**'
-      - '.github/workflows/kb.yml'
+    # "edited" so that adding the "KB: no change needed" line re-runs the check.
+    types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
 
 jobs:
   check:
+    name: Support docs check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -43,6 +42,9 @@ jobs:
       - name: Check the generated knowledge base is up to date
         run: node scripts/kb/generate-kb.mjs --check
 
-      - name: List support articles this change may have made out of date
-        if: github.event_name == 'pull_request'
+      # Not on the staging -> main promotion: each change in it already passed on its way into staging.
+      - name: Check support articles were updated with the code
+        if: github.event_name == 'pull_request' && !(github.base_ref == 'main' && github.head_ref == 'staging')
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
         run: node scripts/kb/article-impact.mjs --base origin/${{ github.base_ref }}

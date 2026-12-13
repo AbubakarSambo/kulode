@@ -17,6 +17,11 @@ and tenant data is scoped with `organizationId` (not `tenantId`). Follow the rul
 
 ## Before you push
 
+- Help docs: a change to what a customer sees (screens, wording, rules, timings, who can do what) updates
+  the article in `docs/kb/articles/` in the same PR, without being asked. Run
+  `node scripts/kb/article-impact.mjs` and go through every article it lists. Only when customers see no
+  difference, put `KB: no change needed - <why>` in the PR description instead. A new feature that no
+  article covers needs one written; the script can't tell you that.
 - API: run `npm run build` in `api/`. Jest does not catch everything the build does (a missing import passed
   all tests and broke the production build). If you get odd Prisma type errors, run `npx prisma generate`.
 - Client: run `npm run build` and `npx vitest run <the folders you touched>` in `client/`. The build rewrites
