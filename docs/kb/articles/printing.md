@@ -2,6 +2,8 @@
 sources:
   - api/src/modules/printers/**
   - client/src/pages/settings/PrintersPage.tsx
+  - client/src/components/pos/UnprintedItemsNotice.tsx
+  - client/src/lib/printRouting.ts
   - print-agent/agent.js
 ---
 
@@ -60,6 +62,13 @@ Routing is set **on each printer**, not on each category.
 
 One order can produce several dockets: each printer gets only its own items.
 
+An item none of whose categories is selected on any docket printer **prints nowhere**, and nothing
+appears at the till. This usually happens when a new category is created and nobody adds it to a
+printer. When it happens, the **Menu** screen (for anyone who can manage the menu) and **Settings →
+Printers** show a red box: "N menu items don't print anywhere". It lists the categories to add and, under
+**Show items**, the items themselves. It doesn't show when a printer prints every order (broadcast), or when
+the business has no docket printer at all. Items that are switched off (unavailable) are not counted.
+
 ### When dockets print
 
 - When an order is placed: all its items.
@@ -84,6 +93,15 @@ When a staff member prints a bill or receipt:
   from this device instead", and the device's print dialog opens.
 
 ## Troubleshooting
+
+**An item didn't print anywhere (kitchen says it never got it)**
+
+1. Look for the red "menu items don't print anywhere" box on Menu or Settings → Printers. If the item is
+   listed, its category isn't on any printer.
+2. Fix: Settings → Printers → **Manage routing** on the right printer (usually KITCHEN), tick the category
+   shown in the box, Save Routing. Orders placed from then on print; ones already placed don't reprint, so
+   tell staff to check the kitchen has them.
+3. If the item is not listed, check the print agent is online and the printer works (Test print).
 
 **An item printed at the wrong printer, or at two printers**
 
