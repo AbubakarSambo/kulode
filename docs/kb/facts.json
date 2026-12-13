@@ -4,6 +4,9 @@
   { "fact": "Online order: minutes before an unaccepted paid order alerts the owner", "file": "api/src/modules/online-ordering/online-order-desk.service.ts", "name": "ACCEPT_ALERT_MINUTES", "value": 5, "articles": ["online-ordering.md"] },
 
   { "fact": "Moniepoint: how far (in kobo) a payment may be from the balance and still match", "file": "api/src/modules/moniepoint/moniepoint.service.ts", "name": "AMOUNT_MATCH_TOLERANCE_KOBO", "value": 5000, "articles": ["moniepoint-and-transfers.md"] },
+  { "fact": "Moniepoint: a payment this many naira short of the bill still closes it (shortfall written off)", "file": "api/src/modules/moniepoint/moniepoint.service.ts", "name": "MONIEPOINT_WRITEOFF_TOLERANCE", "value": 50, "articles": ["moniepoint-and-transfers.md", "orders-and-bills.md"] },
+  { "fact": "Moniepoint: how far back (ms) Close & Pay looks for a waiting payment", "file": "api/src/modules/moniepoint/moniepoint.service.ts", "name": "SUGGESTION_WINDOW_MS", "value": 43200000, "articles": ["moniepoint-and-transfers.md", "orders-and-bills.md"] },
+  { "fact": "Payments at the till: shortfall (naira) written off when closing", "file": "api/src/common/payment-tolerance.ts", "name": "PAYMENT_WRITEOFF_TOLERANCE", "value": 1, "articles": ["orders-and-bills.md"] },
   { "fact": "Adding the customer after an automatic card/transfer close: window (ms)", "file": "api/src/modules/orders/orders.service.ts", "name": "AUTO_CLOSE_ATTACH_WINDOW_MS", "value": 300000, "articles": ["moniepoint-and-transfers.md", "organization-settings.md"] },
 
   { "fact": "Held sale: hours before it expires", "file": "api/src/modules/held-sales/held-sales.service.ts", "name": "HELD_SALE_TTL_HOURS", "value": 16, "articles": ["retail-checkout.md"] },

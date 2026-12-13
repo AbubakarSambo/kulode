@@ -55,6 +55,15 @@ const PAYABLE_STATUSES: OrderStatus[] = [
 // reconciliation.
 const AMOUNT_MATCH_TOLERANCE_KOBO = 5000; // ₦50
 
+// A Moniepoint payment this close below the balance still settles the order, the shortfall written
+// off. Same width as the match band: once a payment has been matched to an order (by the webhook,
+// or by a person applying it from the queue), the order should close, not sit there owing ₦2.50
+// for someone to top up by hand under another payment type. Cash/card at the till keep ₦1.
+const MONIEPOINT_WRITEOFF_TOLERANCE = 50; // ₦50
+
+// How far back Close & Pay looks for an unmatched Moniepoint payment to offer for an order.
+const SUGGESTION_WINDOW_MS = 12 * 60 * 60 * 1000;
+
 // How long before its real expiry we treat a cached OAuth token as stale, so we never fire a
 // request with a token that expires mid-flight.
 const TOKEN_REFRESH_BUFFER_MS = 60_000;
@@ -571,11 +580,14 @@ export class MoniepointService {
     const outstandingBefore = Number(order.total) - Number(order.amountPaid);
     const varianceKobo = Math.round(outstandingBefore * 100) - Math.round(amount * 100);
     const rawAmountPaid = Math.round((Number(order.amountPaid) + amount) * 100) / 100;
-    // A bank transfer this close to the full balance is treated as paid in full — the till rarely
-    // moves exact kobo, and the restaurant doesn't chase a sub-₦1 remainder. See resolvePayment's
-    // own comment; `amount` (what was actually received) still gets recorded as-is on the Payment
+    // A Moniepoint payment within MONIEPOINT_WRITEOFF_TOLERANCE of the full balance is treated as
+    // paid in full. `amount` (what was actually received) still gets recorded as-is on the Payment
     // row below, only the Order's amountPaid/status reflect the write-off.
-    const { amountPaid: newAmountPaid, isComplete: isFinalPayment, writeOff } = resolvePayment(rawAmountPaid, Number(order.total));
+    const { amountPaid: newAmountPaid, isComplete: isFinalPayment, writeOff } = resolvePayment(
+      rawAmountPaid,
+      Number(order.total),
+      MONIEPOINT_WRITEOFF_TOLERANCE,
+    );
     let orderClosed = false;
     await this.prisma.$transaction(async (tx) => {
       const result = await tx.order.updateMany({
@@ -638,6 +650,42 @@ export class MoniepointService {
     });
   }
 
+  // Pending Moniepoint payments that could be this order's, for Close & Pay to offer before staff
+  // record the payment by hand under another type. Within ±₦50 of `amount` (what's about to be
+  // paid; the order's outstanding balance when not given) and from the last 12 hours, closest
+  // amount first. Ambiguous payments are included: a person looking at the order can tell.
+  async suggestUnreconciledTransfersForOrder(organizationId: string, orderId: string, amount?: number) {
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, organizationId },
+      select: { total: true, amountPaid: true, status: true },
+    });
+    if (!order) {
+      throw new NotFoundException('Order not found');
+    }
+    if (!PAYABLE_STATUSES.includes(order.status)) return [];
+    const outstanding = Number(order.total) - Number(order.amountPaid);
+    const target = amount ?? outstanding;
+    if (!(target > 0)) return [];
+
+    const tolerance = AMOUNT_MATCH_TOLERANCE_KOBO / 100;
+    const rows = await this.prisma.moniepointUnreconciledTransfer.findMany({
+      where: {
+        organizationId,
+        status: 'PENDING_REVIEW',
+        createdAt: { gte: new Date(Date.now() - SUGGESTION_WINDOW_MS) },
+        amount: { gte: target - tolerance, lte: target + tolerance },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+    });
+    return rows
+      // Never offer more than the order still owes (beyond the match band) — applying it would
+      // overpay the order.
+      .filter((r) => Number(r.amount) <= outstanding + tolerance)
+      .sort((a, b) => Math.abs(Number(a.amount) - target) - Math.abs(Number(b.amount) - target))
+      .slice(0, 5);
+  }
+
   async assignUnreconciledTransfer(organizationId: string, id: string, orderId: string, userId: string) {
     const transfer = await this.prisma.moniepointUnreconciledTransfer.findFirst({ where: { id, organizationId } });
     if (!transfer) {
@@ -652,13 +700,29 @@ export class MoniepointService {
       throw new NotFoundException('Order not found');
     }
 
-    const paymentMethod = transfer.source === 'CARD' ? 'MONIEPOINT_POS' : 'MONIEPOINT_TRANSFER';
-    await this.closeOrderForAutoMatch(organizationId, order, Number(transfer.amount), transfer.transactionReference ?? undefined, paymentMethod, userId);
-
-    return this.prisma.moniepointUnreconciledTransfer.update({
-      where: { id },
+    // Claim the transfer before recording anything, so two people applying the same payment (to the
+    // same or to different orders) can't both succeed: Close & Pay offers it on every order that
+    // owes that amount. If the payment then fails to record, hand the claim back.
+    const claimed = await this.prisma.moniepointUnreconciledTransfer.updateMany({
+      where: { id, organizationId, status: 'PENDING_REVIEW' },
       data: { status: 'RESOLVED', resolutionType: 'ORDER', resolvedOrderId: orderId, resolvedById: userId, resolvedAt: new Date() },
     });
+    if (claimed.count === 0) {
+      throw new BadRequestException('This payment has just been applied by someone else');
+    }
+
+    const paymentMethod = transfer.source === 'CARD' ? 'MONIEPOINT_POS' : 'MONIEPOINT_TRANSFER';
+    try {
+      await this.closeOrderForAutoMatch(organizationId, order, Number(transfer.amount), transfer.transactionReference ?? undefined, paymentMethod, userId);
+    } catch (err) {
+      await this.prisma.moniepointUnreconciledTransfer.update({
+        where: { id },
+        data: { status: 'PENDING_REVIEW', resolutionType: null, resolvedOrderId: null, resolvedById: null, resolvedAt: null },
+      });
+      throw err;
+    }
+
+    return this.prisma.moniepointUnreconciledTransfer.findUniqueOrThrow({ where: { id } });
   }
 
   // For a transfer that isn't for any order — the customer was topping up their wallet balance

@@ -23,6 +23,7 @@ import {
   AssignUnreconciledTransferDto,
   IgnoreUnreconciledTransferDto,
   ResolveToWalletUnreconciledTransferDto,
+  SuggestUnreconciledTransfersQueryDto,
 } from './dto';
 import { CurrentUser, CurrentUserData, Public, Roles, Role, Can } from '../../common';
 
@@ -83,6 +84,17 @@ export class MoniepointController {
     @Query('status') status?: 'PENDING_REVIEW' | 'RESOLVED' | 'IGNORED',
   ) {
     return this.moniepointService.listUnreconciledTransfers(organizationId, status);
+  }
+
+  @Get('moniepoint-unreconciled-transfers/suggestions')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Unmatched Moniepoint payments from the last 12 hours that could be for this order (Close & Pay)' })
+  @Can('UNRECONCILED_TRANSFERS')
+  async suggestUnreconciledTransfers(
+    @CurrentUser('organizationId') organizationId: string,
+    @Query() query: SuggestUnreconciledTransfersQueryDto,
+  ) {
+    return this.moniepointService.suggestUnreconciledTransfersForOrder(organizationId, query.orderId, query.amount);
   }
 
   @Post('moniepoint-unreconciled-transfers/:id/assign')

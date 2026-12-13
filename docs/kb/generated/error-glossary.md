@@ -6,7 +6,7 @@ Every error message the API sends back, grouped by area. Most are shown to the u
 
 Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 conflict.
 
-427 messages; 10 have a meaning and fix.
+428 messages; 10 have a meaning and fix.
 
 ## ai
 
@@ -279,6 +279,7 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | Organization not found | 404 |  |  | `modules/moniepoint/moniepoint.service.ts` |
 | That business is not linked to this API key. Pick one of the businesses listed for it. | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
 | This API key is valid but has no Moniepoint businesses linked to it. | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
+| This payment has just been applied by someone else | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
 | This transfer is already {transfer.status.toLowerCase()} | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
 | Unreconciled transfer not found | 404 |  |  | `modules/moniepoint/moniepoint.service.ts` |
 | {business.businessName} is already connected to another Tarione organization. | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |

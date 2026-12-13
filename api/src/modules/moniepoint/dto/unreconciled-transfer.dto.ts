@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsNotEmpty, IsOptional, IsString, IsUUID } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsNotEmpty, IsNumber, IsOptional, IsPositive, IsString, IsUUID } from 'class-validator';
 
 export class AssignUnreconciledTransferDto {
   @ApiProperty({ description: 'The order this transfer should be applied to' })
@@ -25,4 +26,18 @@ export class ResolveToWalletUnreconciledTransferDto {
   @IsOptional()
   @IsString()
   notes?: string;
+}
+
+export class SuggestUnreconciledTransfersQueryDto {
+  @ApiProperty({ description: 'The order about to be paid at Close & Pay' })
+  @IsNotEmpty()
+  @IsUUID()
+  orderId: string;
+
+  @ApiPropertyOptional({ description: "The amount about to be paid; defaults to the order's outstanding balance" })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @IsPositive()
+  amount?: number;
 }
