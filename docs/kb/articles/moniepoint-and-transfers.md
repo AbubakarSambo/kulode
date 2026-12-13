@@ -55,6 +55,14 @@ owes:
   **Unreconciled Transfers** with the reason ("No matching order", or "Ambiguous — multiple matching
   orders" and which ones).
 
+**Already closed by hand.** Sometimes a cashier closes the order by hand (under the business's own payment
+type, such as a "Moniepoint transfer" type) as soon as the guest shows the transfer, and Moniepoint's
+confirmation arrives a few minutes later. When no open order owes the amount, Tarione looks for a payment
+recorded by hand for the same amount (within ₦1) in the last **15 minutes**. If there is **exactly one**,
+the Moniepoint payment is linked to it: nothing is added to the order, the hand payment keeps its type and
+amount, and the Moniepoint payment does not appear in Unreconciled Transfers. If there are none, or more than
+one, it goes to Unreconciled Transfers as before.
+
 Matching is **by amount only**. If two tables owe the same amount, Tarione won't guess. If only one order
 happens to owe that amount but the payment was really for something else, it can be matched to the wrong
 order.
@@ -62,8 +70,8 @@ order.
 ### Tips for fewer unmatched payments
 
 - Have the guest pay the **exact** bill amount. Tips or rounding up by more than ₦50 won't match.
-- Wait for the payment to show before closing an order by hand: if it lands a minute after the order was
-  closed, it goes to Unreconciled Transfers as "No matching order".
+- If you close an order by hand before the payment shows, record the exact amount the guest sent. Tarione
+  can then link Moniepoint's confirmation to it when it arrives (within 15 minutes).
 - For split bills, use **Split to New Bill** so each guest's bill owes exactly what they pay.
 - Avoid having several open bills for the same amount at the same moment, where possible.
 
@@ -144,6 +152,15 @@ Each Moniepoint business can be connected to only one Tarione business. **Escala
   `SUGGESTION_WINDOW_MS` (12 h) within ₦50 of the amount, capped at the outstanding balance + ₦50, closest
   first, at most 5. Applying claims the row first (`updateMany` on status) so the same payment can't be
   applied twice; the claim is handed back if recording the payment fails.
+- Late webhook after a hand close: `linkToHandRecordedPayment`, only when no open order matched. Candidates:
+  non-auto payments on an order, `moniepointReference` null, method not MONIEPOINT_*/PAYSTACK/WALLET/
+  NO_CHARGE, amount within ₦1, created in the last `LATE_WEBHOOK_LINK_WINDOW_MS` (15 min). Exactly one →
+  claims it by setting its `moniepointReference` (atomic) and writes a RESOLVED/ORDER queue row with
+  `resolvedById` null and a note. Any type counts, including Cash: a cash payment for the exact amount in
+  the same 15 minutes could be linked by mistake (nothing changes on the money, only the link).
+  Why 15 min: one restaurant, 22 Nov – 13 Dec 2026, 373 hand-recorded Moniepoint payments: 20 webhooks came
+  within 10 min of the hand close (14 within 5), none at 10–30 min, later same-amount payments at chance
+  rate (same search three days earlier).
 - Why this exists (Dec 2026 look at one busy restaurant's data): about 1 in 9 Moniepoint payments were
   being recorded by hand under a custom "Moniepoint transfer" type. Reasons: ambiguous matches staff closed
   by hand instead of applying, the webhook arriving a minute after staff closed the order, and small

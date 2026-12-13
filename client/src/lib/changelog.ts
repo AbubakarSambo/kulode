@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.12.1': {
+    version: '1.12.1',
+    date: '2026-12-13',
+    title: 'Fewer Unmatched Moniepoint Payments',
+    type: 'patch',
+    features: [
+      {
+        title: 'Late Moniepoint Confirmations Find Their Order',
+        description: 'If a cashier closes an order by hand and the Moniepoint payment arrives a few minutes later, Tarione now links the payment to that order instead of listing it in Unreconciled Transfers. Nothing is added to the bill, so the money is never counted twice.',
+        tag: 'Stability',
+      },
+    ],
+  },
   '1.12.0': {
     version: '1.12.0',
     date: '2026-12-13',
