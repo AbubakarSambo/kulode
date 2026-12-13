@@ -106,6 +106,11 @@ A category with that name was deleted earlier. Use a different name.
 **An item printed at the wrong printer**
 Printer routing is set per printer, not here. See `printing.md`.
 
+**A red box says "N menu items don't print anywhere"**
+Those items' categories aren't selected on any kitchen or bar printer, so orders for them print nowhere.
+It usually follows creating a new category. Fix it in Settings → Printers → **Manage routing** (the box
+has a **Fix in Printers** link). See `printing.md`.
+
 **Can't change a price**
 Editing needs Manager and up. Cashiers can only add new items.
 
