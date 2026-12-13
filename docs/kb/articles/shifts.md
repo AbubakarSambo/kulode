@@ -65,7 +65,9 @@ The screen shows "Shift closed — variance (amount)".
 For the time the shift was open:
 
 - **Expected cash** = the starting float + cash payments + cash wallet top-ups.
-- **Each other method** = the payments taken with it, plus wallet top-ups paid with it.
+- **Each other method** = the payments taken with it, plus wallet top-ups paid with it, plus tips that came
+  in on it (the close form says how much is tips; see `tips.md`).
+- Cash paid out of the till to a waiter for tips is taken off **Expected cash**.
 
 **Variance** = counted − expected. Positive means more money than expected (the badge in Recent Shifts is
 amber when it's ₦1 or more either way).

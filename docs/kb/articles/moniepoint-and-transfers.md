@@ -57,7 +57,8 @@ order.
 
 ### Tips for fewer unmatched payments
 
-- Have the guest pay the **exact** bill amount. Tips or rounding up by more than ₦50 won't match.
+- Have the guest pay the **exact** bill amount. Rounding up by more than ₦50 won't match. Where tipping is on, save
+  the tip on the order first so bill plus tip matches (see `tips.md`).
 - For split bills, use **Split to New Bill** so each guest's bill owes exactly what they pay.
 - Avoid having several open bills for the same amount at the same moment, where possible.
 
@@ -67,7 +68,8 @@ Each payment shows amount, time, why it didn't match, and for transfers the send
 narration where Moniepoint sent them. Choose:
 
 - **Apply to Order**: record it on the order it was for. Works like a normal payment: a part payment
-  leaves the rest owing.
+  leaves the rest owing. Where tipping is on and the guest sent more than the bill, you can record the
+  extra as a tip.
 - **Wallet Top-up**: put it on a customer's wallet (a deposit, or paying off credit).
 - **Other / Ignore**: it doesn't belong to any order in Tarione (for example a supplier refund). A note
   can be added.

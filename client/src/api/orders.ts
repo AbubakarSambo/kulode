@@ -38,6 +38,9 @@ export interface CloseOrderData {
   customerEmail?: string
   reference?: string
   notes?: string
+  // A card/transfer tip held for the order's waiter — never part of the bill or `amount`.
+  tipAmount?: number
+  tipConfirmed?: boolean
 }
 
 export interface OrderFilter {
@@ -305,6 +308,11 @@ export const ordersApi = {
     return response.data.data
   },
 
+  /** Notes a tip the guest will add when they pay on the terminal/transfer; 0 clears it. */
+  setPendingTip: async (id: string, data: { amount: number; tipConfirmed?: boolean }): Promise<Order> => {
+    const response = await apiClient.put<ApiResponse<Order>>(`/orders/${id}/pending-tip`, data)
+    return response.data.data
+  },
   /** Throws unless the PIN belongs to a supervisor or manager. */
   verifyApprover: async (approverPin: string): Promise<void> => {
     await apiClient.post('/orders/verify-approver', { approverPin })

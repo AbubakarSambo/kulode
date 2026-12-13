@@ -4,7 +4,7 @@
 
 Every fixed set of values in `api/prisma/schema.prisma` (statuses, types, modes). "Meaning" is the plain-language explanation from `docs/kb/explanations/statuses.json`, keyed `Enum.VALUE`; "Code note" is the developer comment in the schema.
 
-25 of 181 values have a plain-language meaning.
+25 of 188 values have a plain-language meaning.
 
 ## UserRole
 
@@ -423,4 +423,28 @@ How a transfer was actually accounted for — distinct from `status` (PENDING_RE
 | `SENT` |  |  |
 | `FAILED` |  |  |
 | `SKIPPED` |  |  |
+
+## TipStatus
+
+| Value | Meaning | Code note |
+|---|---|---|
+| `ACTIVE` |  |  |
+| `VOIDED` |  |  |
+
+## TipLedgerEntryType
+
+| Value | Meaning | Code note |
+|---|---|---|
+| `EARNED` |  |  |
+| `VOIDED` |  |  |
+| `PAYOUT` |  |  |
+
+## TipPayoutSource
+
+Where a payout's cash came from — a till payout lowers the drawer's expected cash at shift close.
+
+| Value | Meaning | Code note |
+|---|---|---|
+| `CASH_DRAWER` |  |  |
+| `BANK` |  |  |
 

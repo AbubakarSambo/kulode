@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Patch,
+  Put,
   Delete,
   Body,
   Param,
@@ -43,6 +44,7 @@ import {
   CancelOrderDto,
   PrintBillPreviewDto,
   EmailReceiptDto,
+  SetPendingTipDto,
 } from './dto';
 import { CurrentUser, CurrentUserData, Can } from '../../common';
 import { SetOrderDeliveryDto } from './dto/set-order-delivery.dto';
@@ -287,6 +289,16 @@ export class OrdersController {
     @CurrentUser() user: CurrentUserData,
   ) {
     return this.ordersService.applyDiscount(user.organizationId, id, user, dto);
+  }
+
+  @Put(':id/pending-tip')
+  @Can('PAYMENT_TAKE')
+  setPendingTip(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: SetPendingTipDto,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    return this.ordersService.setPendingTip(user.organizationId, id, dto);
   }
 
   // Lets the retail checkout check the PIN before it creates the sale, so a mistyped one doesn't

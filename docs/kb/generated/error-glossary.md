@@ -6,7 +6,7 @@ Every error message the API sends back, grouped by area. Most are shown to the u
 
 Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 conflict.
 
-427 messages; 10 have a meaning and fix.
+440 messages; 10 have a meaning and fix.
 
 ## ai
 
@@ -269,6 +269,7 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 
 | Message | Status | Code | Meaning and fix | Source |
 |---|---|---|---|---|
+| Cannot add a tip to a {order.status.toLowerCase()} order | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
 | Failed to communicate with Moniepoint | 500 |  |  | `modules/moniepoint/moniepoint.service.ts` |
 | Invalid JSON payload | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
 | MONIEPOINT_WEBHOOK_BASE_URL is not configured for this environment | 500 |  |  | `modules/moniepoint/moniepoint.service.ts` |
@@ -280,6 +281,9 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | That business is not linked to this API key. Pick one of the businesses listed for it. | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
 | This API key is valid but has no Moniepoint businesses linked to it. | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
 | This transfer is already {transfer.status.toLowerCase()} | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
+| This transfer is not more than the amount due, so there is no tip to record | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
+| This would be an unusually large tip — confirm it with the guest first | 400 | `TIP_CONFIRMATION_REQUIRED` |  | `modules/moniepoint/moniepoint.service.ts` |
+| Tipping is not turned on for this organization | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
 | Unreconciled transfer not found | 404 |  |  | `modules/moniepoint/moniepoint.service.ts` |
 | {business.businessName} is already connected to another Tarione organization. | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
 
@@ -331,6 +335,7 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | Approval required | 403 |  |  | `modules/orders/orders.service.ts` |
 | Attach a loyalty member to the order first | 400 | `NOT_A_MEMBER` |  | `modules/orders/orders.service.ts` |
 | Attach the loyalty member to the order first | 400 | `REWARD_NO_CUSTOMER` |  | `modules/orders/orders.service.ts` |
+| Cannot add a tip to a {order.status.toLowerCase()} order | 400 |  |  | `modules/orders/orders.service.ts` |
 | Cannot add items to a {order.status.toLowerCase()} order | 400 |  |  | `modules/orders/orders.service.ts` |
 | Cannot cancel a {order.status.toLowerCase()} order | 400 |  |  | `modules/orders/orders.service.ts` |
 | Cannot change customer on a cancelled or merged order | 400 |  |  | `modules/orders/orders.service.ts` |
@@ -393,7 +398,9 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | That reward was just used | 409 | `REWARD_UNAVAILABLE` |  | `modules/orders/orders.service.ts` |
 | The final total cannot be lower than the delivery fee | 400 |  |  | `modules/orders/orders.service.ts` |
 | The final total must be lower than the bill before any discount | 400 |  |  | `modules/orders/orders.service.ts` |
+| There is nothing to pay on this order, so no tip can be added | 400 |  |  | `modules/orders/orders.service.ts` |
 | This customer is not a loyalty member | 400 | `NOT_A_MEMBER` |  | `modules/orders/orders.service.ts` |
+| This is an unusually large tip — confirm it with the guest first | 400 | `TIP_CONFIRMATION_REQUIRED` |  | `modules/orders/orders.service.ts` |
 | This is {owner}'s table. Ask {owner} or a supervisor to make changes. | 403 |  |  | `modules/orders/orders.service.ts` |
 | This item has already been served and can no longer change status | 400 |  |  | `modules/orders/orders.service.ts` |
 | This order already has a payment recorded — cannot change its delivery | 400 |  |  | `modules/orders/orders.service.ts` |
@@ -412,6 +419,8 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | This order is no longer available to merge into | 400 |  |  | `modules/orders/orders.service.ts` |
 | This order just changed — try again | 400 |  |  | `modules/orders/orders.service.ts` |
 | This order was not paid from a wallet — nothing to reassign | 400 |  |  | `modules/orders/orders.service.ts` |
+| Tipping is not turned on for this organization | 400 |  |  | `modules/orders/orders.service.ts` |
+| Tips can only be added to card or transfer payments | 400 |  |  | `modules/orders/orders.service.ts` |
 | Too many wrong PINs — try again in a few minutes | 403 | `APPROVAL_LOCKED` | Too many wrong approval PINs from this cashier. Wait a few minutes and try again. | `modules/orders/orders.service.ts` |
 | Use the Paystack checkout endpoint to close an order with PAYSTACK | 400 |  |  | `modules/orders/orders.service.ts` |
 | User not found | 404 |  |  | `modules/orders/orders.service.ts` |
@@ -563,6 +572,15 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 |---|---|---|---|---|
 | Invalid date range | 400 |  |  | `modules/tax/tax.controller.ts` |
 | Invalid year | 400 |  |  | `modules/tax/tax.controller.ts` |
+
+## tips
+
+| Message | Status | Code | Meaning and fix | Source |
+|---|---|---|---|---|
+| Add at least one tip preset | 400 |  |  | `modules/tips/tips.service.ts` |
+| Invalid date range | 400 |  |  | `modules/tips/tips.service.ts` |
+| Payout exceeds the balance owed (₦{balance.toLocaleString()}) | 400 |  |  | `modules/tips/tips.service.ts` |
+| Unknown staff member | 400 |  |  | `modules/tips/tips.service.ts` |
 
 ## users
 

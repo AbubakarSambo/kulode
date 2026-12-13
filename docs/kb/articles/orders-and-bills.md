@@ -134,6 +134,8 @@ is recorded.
 
 ## Taking payment
 
+Where tipping is on, a card or transfer payment also offers **Add tip** (see `tips.md`).
+
 **Close & Pay** offers the business's payment types (set under Payment Types), plus wallet when a customer
 is attached, and Paystack where set up. Wallet payments need a customer on the order; if the business turned
 on credit-sale approval, a wallet payment that puts the customer into debt needs a supervisor's PIN.
@@ -141,6 +143,8 @@ on credit-sale approval, a wallet payment that puts the customer into debt needs
 If the order has nothing to pay, or is already paid, closing it just records it as served.
 
 ## Bills and receipts
+
+A tip shows as its own line below the total, with **TOTAL CHARGED** under it. See `tips.md`.
 
 **Print Bill** (before payment) and **Print Receipt** (after) are on the order. See `printing.md` for where
 they print. **Email Receipt** sends the receipt to the customer's email.

@@ -66,6 +66,7 @@ Gates stack: a screen is reachable only when every gate passes. Roles in a gate 
 | `/pos/drinks` | Drinks | `DrinksTicketsPage` | module POS; RESTAURANT mode; Pass, Run, Kit, Mgr, Sup, Adm, SA |
 | `/pos/reports` | POS Reports / Reports | `PosReportsPage` | module POS; `POS_REPORTS_VIEW` |
 | `/pos/leaderboard` | Leaderboard | `LeaderboardPage` | module POS; `LEADERBOARD_VIEW` |
+| `/pos/tips` | Tips | `TipsPage` | module POS; `TIPS_MANAGE` |
 | `/pos/loyalty` | Loyalty | `LoyaltyReportPage` | module POS; `LOYALTY_REPORT` |
 | `/pos/payments` | Payments | `PosPaymentsPage` | module POS; `POS_PAYMENTS_VIEW` |
 | `/pos/unreconciled-transfers` | Unreconciled Transfers | `UnreconciledTransfersPage` | module POS; `UNRECONCILED_TRANSFERS` |

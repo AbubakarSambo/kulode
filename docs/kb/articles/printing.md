@@ -10,6 +10,11 @@ sources:
 Status: live. Restaurant mode. Verified against code; screens checked on the demo businesses
 (12 Dec 2026).
 
+## Tips on bills and receipts
+
+A card or transfer tip prints as its own **Tip** line with **TOTAL CHARGED** below it, and **Paid** includes
+it (see `tips.md`).
+
 ## What it does
 
 Tarione prints two kinds of paper:

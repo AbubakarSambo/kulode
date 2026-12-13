@@ -39,6 +39,8 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 | `LEADERBOARD_VIEW` | Staff leaderboard (revenue / average check). Everyone on the floor can see the ranking; only MANAGER and up see other people's actual figures (an org can open that to all — see LeaderboardSettings.showAmountsToAll); only ADMIN configures it. | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |
 | `LEADERBOARD_AMOUNTS_ALL` | NEEDS REVIEW: no comment in the source | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
 | `LEADERBOARD_CONFIGURE` | NEEDS REVIEW: no comment in the source | ✓ | ✓ |  |  |  |  |  |  |  |  |  |  |
+| `TIPS_MANAGE` | Tips held for waiters: see the owed report and record payouts (a payout below supervisor level also needs a supervisor's PIN — see TipsService), and change the presets/on-off switch. | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  | ✓ | ✓ |
+| `TIPS_CONFIGURE` | NEEDS REVIEW: no comment in the source | ✓ | ✓ |  |  |  |  |  |  |  |  |  |  |
 | `PHONE_CAPTURE` | Phone-number collection. Anyone on the floor can save a number (and earns the credit); only a supervisor+ can key in paper/QR-form numbers on someone else's behalf ("Collected by"); a manager+ can revoke a credit; only an admin sets up collection periods and targets. | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |
 | `PHONE_QUICK_ADD` | NEEDS REVIEW: no comment in the source | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |
 | `PHONE_CREDIT_REVOKE` | NEEDS REVIEW: no comment in the source | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
@@ -398,6 +400,7 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 | POST | `/orders/:id/undo` | `ORDER_SELL` |  |
 | POST | `/orders/:id/cancel` | `ORDER_VOID_DISCOUNT` |  |
 | PATCH | `/orders/:id/discount` | `ORDER_VOID_DISCOUNT` |  |
+| PUT | `/orders/:id/pending-tip` | `PAYMENT_TAKE` |  |
 | POST | `/orders/verify-approver` | `PAYMENT_TAKE` |  |
 | POST | `/orders/:id/close` | `PAYMENT_TAKE` |  |
 | POST | `/orders/:id/reassign-payment` | `PAYMENT_REASSIGN` |  |
@@ -620,6 +623,16 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 | POST | `/tax/filing-pack/download/pdf-summary` | SA, Adm, Acc | plan PRO |
 | POST | `/tax/filing-pack/download/csv` | SA, Adm, Acc | plan PRO |
 | GET | `/tax/report-logs` | SA, Adm | plan PRO |
+
+### `api/src/modules/tips/tips.controller.ts`
+
+| Method | Path | Who | Other gates |
+|---|---|---|---|
+| GET | `/tips/settings` | Any signed-in user |  |
+| PATCH | `/tips/settings` | `TIPS_CONFIGURE` |  |
+| GET | `/tips/owed` | `TIPS_MANAGE` |  |
+| GET | `/tips/ledger` | `TIPS_MANAGE` |  |
+| POST | `/tips/payouts` | `TIPS_MANAGE` |  |
 
 ### `api/src/modules/users/users.controller.ts`
 
