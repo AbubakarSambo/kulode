@@ -6,6 +6,7 @@ sources:
   - client/src/pages/pos/CustomersListPage.tsx
   - client/src/pages/pos/CustomerDetailPage.tsx
   - client/src/components/pos/CreditHistory.tsx
+  - client/src/components/pos/MoveItemsToCustomerModal.tsx
 ---
 
 # Customers, wallet and credit
@@ -94,9 +95,29 @@ payment figures count the order once. (Before December 2026 a reassigned order s
 payment and was counted twice in wallet sales; those orders have been corrected. A shift that was already
 closed keeps the figures it was closed with.)
 
-To move **one item** of a paid order to another customer, there is no button: a manager uses wallet
-**Adjust** twice, adding the item's price back to the first customer and taking it from the second, with
-the same reason (naming the order and item) on both.
+## One item on the wrong customer's tab
+
+When only some of a paid order belongs to someone else ("that bottle was his, not mine"), a **Manager and
+up** opens the order and taps **Move items** (next to Reassign payment). They tick the items, choose how
+many if there is more than one (for example 1 of 2 bottles), pick the right customer and give a reason.
+The screen shows the amount before anything is moved.
+
+- The items go onto a new paid order for the right customer, with the same table, waiter, date and time
+  as the original. The original order keeps the rest.
+- The amount includes the items' share of VAT, entertainment tax and service charge, at the rates the order
+  was charged. Delivery stays on the original order. The two orders add up to exactly what was paid.
+- The first customer's wallet gets that amount back and the second customer's is charged it, in one step.
+  If the second customer doesn't have the balance or credit, nothing changes.
+- Sales stay on the day of the sale, so no day's, shift's or report's totals change. Nothing is printed and
+  stock doesn't change.
+- Both orders and both wallet entries carry the reason.
+
+It works only on an order that is **paid**, paid **entirely from one wallet**, has **no discount**, and was
+paid within the last **30 days**. Moving everything is what **Reassign payment** is for. Loyalty rewards
+on the order can't be moved. With loyalty on, the right customer gets loyalty spend for what was moved; the
+first customer's spend for the original order isn't reduced.
+
+There's no undo button: to put items back, move them again from the new order to the first customer.
 
 ## Deleting a customer
 
@@ -135,6 +156,13 @@ the drawer.
   2026 it created a second Payment row, so payment sums doubled the order; migration
   `20261216090000_merge_reassigned_wallet_payments` merged the 26 existing ones (3 businesses, ₦3.89M).
   Stored `ShiftPaymentBreakdown` rows of shifts closed before the fix were not rewritten.
+- Move items (`OrdersService.moveItemsToCustomer`, `POST /orders/:id/move-to-customer`, permission
+  `ORDER_MOVE_TO_CUSTOMER` = Manager and up; window `MOVE_TO_CUSTOMER_WINDOW_DAYS`). Charges split by
+  `splitPaidOrderCharges` in `order-charges.ts`. The new order and its payment copy the original's
+  `createdAt`/`closedAt`/payment date; the original Payment's amount shrinks. REFUND to the old customer
+  points at the original payment; the new ORDER_DEBIT at the new one. Idempotent on `clientRequestId`.
+  Loyalty: `creditOrderSpend` (force) on the new order; the old order's SPEND entry is left as it was
+  (ledger allows one per order and customer). Managers approve their own credit sales, so no PIN prompt.
 - Credit limit changes are logged in `CustomerCreditChange`. The schema comment on `Customer.creditLimit`
   says Admin only; the permission (`CUSTOMER_CREDIT`) is Manager and up.
 - Phone rules: `api/src/common/phone.ts`; duplicates `PHONE_EXISTS` in `phone-capture.service.ts`.

@@ -34,6 +34,7 @@ Status: live. Restaurant mode (retail sales are in `retail-checkout.md`). Verifi
 | Void an order, apply a discount | Cashier and up; a **Cashier needs a Supervisor's or Manager's PIN** |
 | Close & Pay (take payment) | Cashier and up |
 | Reassign a wallet payment to the right customer | Supervisor and up, or Accountant |
+| Move some items of a paid wallet order to another customer (within 30 days) | Manager and up |
 
 Waiters see **Mark Ready for Payment** where a cashier sees **Close & Pay**.
 

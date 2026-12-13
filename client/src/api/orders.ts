@@ -305,6 +305,19 @@ export const ordersApi = {
     return response.data.data
   },
 
+  /**
+   * Moves some items of a paid wallet order onto a new paid order for another customer: the
+   * first customer is refunded their value and the second charged it. Manager and up.
+   */
+  moveItemsToCustomer: async (
+    id: string,
+    data: { items: { itemId: string; quantity?: number }[]; toCustomerId: string; reason: string; approverPin?: string },
+  ): Promise<Order> => {
+    const clientRequestId = crypto.randomUUID()
+    const response = await apiClient.post<ApiResponse<Order>>(`/orders/${id}/move-to-customer`, { ...data, clientRequestId })
+    return response.data.data
+  },
+
   /** Throws unless the PIN belongs to a supervisor or manager. */
   verifyApprover: async (approverPin: string): Promise<void> => {
     await apiClient.post('/orders/verify-approver', { approverPin })

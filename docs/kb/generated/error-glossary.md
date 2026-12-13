@@ -6,7 +6,7 @@ Every error message the API sends back, grouped by area. Most are shown to the u
 
 Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 conflict.
 
-428 messages; 10 have a meaning and fix.
+439 messages; 10 have a meaning and fix.
 
 ## ai
 
@@ -321,6 +321,7 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 |---|---|---|---|---|
 | "{dto.paymentMethod}" is not a valid payment method for this organization | 400 |  |  | `modules/orders/orders.service.ts` |
 | "{inventoryItem.name}" is not set up for direct sale (no sell price) | 400 |  |  | `modules/orders/orders.service.ts` |
+| "{item.itemName}" is a loyalty reward and cannot be moved | 400 |  |  | `modules/orders/orders.service.ts` |
 | "{menuItem.name}" is currently unavailable | 400 |  |  | `modules/orders/orders.service.ts` |
 | A customer must be attached to the order to pay from their wallet | 400 |  |  | `modules/orders/orders.service.ts` |
 | A loyalty reward item is always quantity 1 | 400 |  |  | `modules/orders/orders.service.ts` |
@@ -352,6 +353,7 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | Cannot move items onto a {destination.status.toLowerCase()} order | 400 |  |  | `modules/orders/orders.service.ts` |
 | Cannot move items to the same order | 400 |  |  | `modules/orders/orders.service.ts` |
 | Cannot move {moveQty} of "{item.itemName}" — only {fullQty} available | 400 |  |  | `modules/orders/orders.service.ts` |
+| Cannot move {moveQty} of "{item.itemName}" — only {fullQty} on the order | 400 |  |  | `modules/orders/orders.service.ts` |
 | Cannot redeem a reward on a {order.status.toLowerCase()} order | 400 |  |  | `modules/orders/orders.service.ts` |
 | Catalog item {item.inventoryItemId} not found | 404 |  |  | `modules/orders/orders.service.ts` |
 | Customer not found | 404 |  |  | `modules/orders/orders.service.ts` |
@@ -362,11 +364,15 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | Duplicate item in move request | 400 |  |  | `modules/orders/orders.service.ts` |
 | Each order item must set exactly one of menuItemId or inventoryItemId | 400 |  |  | `modules/orders/orders.service.ts` |
 | Give a reason for changing the customer on a paid order | 400 | `REASON_REQUIRED` |  | `modules/orders/orders.service.ts` |
+| Items can only be moved off an order paid entirely from one wallet | 400 |  |  | `modules/orders/orders.service.ts` |
+| Items can only be moved within {MOVE_TO_CUSTOMER_WINDOW_DAYS} days of the order being paid | 400 |  |  | `modules/orders/orders.service.ts` |
 | Loyalty is not switched on | 400 | `LOYALTY_OFF` |  | `modules/orders/orders.service.ts` |
 | Menu item not found | 404 |  |  | `modules/orders/orders.service.ts` |
 | Menu item {item.menuItemId} not found | 404 |  |  | `modules/orders/orders.service.ts` |
 | None of the items on this order qualify for a member discount | 400 | `NO_ELIGIBLE_ITEMS` |  | `modules/orders/orders.service.ts` |
+| Nothing with a price was selected | 400 |  |  | `modules/orders/orders.service.ts` |
 | One or more items were not found on this order | 404 |  |  | `modules/orders/orders.service.ts` |
+| Only a paid order can have items moved to another customer | 400 |  |  | `modules/orders/orders.service.ts` |
 | Only {reward.rule.maxPerOrder} {reward.rule.name} can be used on one order | 400 | `REWARD_LIMIT` |  | `modules/orders/orders.service.ts` |
 | Order has no customer to reassign the payment from | 400 |  |  | `modules/orders/orders.service.ts` |
 | Order is already attributed to this customer | 400 |  |  | `modules/orders/orders.service.ts` |
@@ -394,6 +400,7 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | That reward was just used | 409 | `REWARD_UNAVAILABLE` |  | `modules/orders/orders.service.ts` |
 | The final total cannot be lower than the delivery fee | 400 |  |  | `modules/orders/orders.service.ts` |
 | The final total must be lower than the bill before any discount | 400 |  |  | `modules/orders/orders.service.ts` |
+| These items are already on this customer | 400 |  |  | `modules/orders/orders.service.ts` |
 | This customer is not a loyalty member | 400 | `NOT_A_MEMBER` |  | `modules/orders/orders.service.ts` |
 | This is {owner}'s table. Ask {owner} or a supervisor to make changes. | 403 |  |  | `modules/orders/orders.service.ts` |
 | This item has already been served and can no longer change status | 400 |  |  | `modules/orders/orders.service.ts` |
@@ -407,12 +414,16 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | This order has a discount applied — clear it before adding items | 400 |  | Remove the discount, add the items, then apply the discount again. | `modules/orders/orders.service.ts` |
 | This order has a discount applied — clear it before editing items | 400 |  |  | `modules/orders/orders.service.ts` |
 | This order has a discount applied — clear it before moving items off it | 400 |  |  | `modules/orders/orders.service.ts` |
+| This order has a discount — items cannot be moved off it | 400 |  |  | `modules/orders/orders.service.ts` |
 | This order has more than one wallet charge against the current customer — reassign it manually | 400 |  |  | `modules/orders/orders.service.ts` |
+| This order has no customer to move items from | 400 |  |  | `modules/orders/orders.service.ts` |
 | This order has no member discount | 400 |  |  | `modules/orders/orders.service.ts` |
 | This order is no longer available | 400 |  |  | `modules/orders/orders.service.ts` |
 | This order is no longer available to merge into | 400 |  |  | `modules/orders/orders.service.ts` |
 | This order just changed — try again | 400 |  |  | `modules/orders/orders.service.ts` |
+| This order was just changed — reload it and try again | 400 |  |  | `modules/orders/orders.service.ts` |
 | This order was not paid from a wallet — nothing to reassign | 400 |  |  | `modules/orders/orders.service.ts` |
+| To move the whole order to another customer, use Reassign Payment | 400 |  |  | `modules/orders/orders.service.ts` |
 | Too many wrong PINs — try again in a few minutes | 403 | `APPROVAL_LOCKED` | Too many wrong approval PINs from this cashier. Wait a few minutes and try again. | `modules/orders/orders.service.ts` |
 | Use the Paystack checkout endpoint to close an order with PAYSTACK | 400 |  |  | `modules/orders/orders.service.ts` |
 | User not found | 404 |  |  | `modules/orders/orders.service.ts` |
