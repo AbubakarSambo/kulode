@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.11.5': {
+    version: '1.11.5',
+    date: '2026-12-13',
+    title: 'Easier Bill Splitting',
+    type: 'patch',
+    features: [
+      {
+        title: 'Choose How Many to Move Without Mistakes',
+        description: 'When you tick an item to split a bill, you now see only the "Move" buttons, so you can no longer remove the item from the order by tapping the wrong minus. If the number on the order goes down while it is ticked, the split now uses the new number and no longer fails.',
+        tag: 'Stability',
+      },
+    ],
+  },
   '1.11.4': {
     version: '1.11.4',
     date: '2026-12-12',
