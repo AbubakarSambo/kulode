@@ -341,6 +341,7 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 | GET | `/organizations/moniepoint-status` | Any signed-in user |  |
 | DELETE | `/organizations/moniepoint` | SA, Adm | owner only |
 | GET | `/moniepoint-unreconciled-transfers` | `UNRECONCILED_TRANSFERS` |  |
+| GET | `/moniepoint-unreconciled-transfers/suggestions` | `UNRECONCILED_TRANSFERS` |  |
 | POST | `/moniepoint-unreconciled-transfers/:id/assign` | `UNRECONCILED_TRANSFERS` |  |
 | POST | `/moniepoint-unreconciled-transfers/:id/resolve-wallet` | `UNRECONCILED_TRANSFERS` |  |
 | POST | `/moniepoint-unreconciled-transfers/:id/ignore` | `UNRECONCILED_TRANSFERS` |  |

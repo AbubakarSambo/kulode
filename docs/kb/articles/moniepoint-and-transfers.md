@@ -4,6 +4,8 @@ sources:
   - client/src/pages/settings/MoniepointPage.tsx
   - client/src/pages/pos/UnreconciledTransfersPage.tsx
   - client/src/pages/pos/PosPaymentsPage.tsx
+  - client/src/pages/pos/OrderDetailPage.tsx
+  - api/src/common/payment-tolerance.ts
 ---
 
 # Moniepoint POS and unreconciled payments
@@ -46,7 +48,9 @@ owes:
 
 - **Exactly one** order owes the payment amount (within **₦50**): the payment is recorded on it as
   **MONIEPOINT_POS** (card) or **MONIEPOINT_TRANSFER**, marked as automatic. If it covers the bill, the
-  order closes and the table goes to Needs Cleaning, as with any payment.
+  order closes and the table goes to Needs Cleaning, as with any payment. A payment up to **₦50 short** of
+  the bill also closes it: the shortfall is written off and noted on the payment, so nobody has to add the
+  last few naira by hand. More than ₦50 short is a part payment and the rest stays owing.
 - **No** order owes that amount, or **more than one** does: nothing is closed. The payment goes to
   **Unreconciled Transfers** with the reason ("No matching order", or "Ambiguous — multiple matching
   orders" and which ones).
@@ -58,8 +62,19 @@ order.
 ### Tips for fewer unmatched payments
 
 - Have the guest pay the **exact** bill amount. Tips or rounding up by more than ₦50 won't match.
+- Wait for the payment to show before closing an order by hand: if it lands a minute after the order was
+  closed, it goes to Unreconciled Transfers as "No matching order".
 - For split bills, use **Split to New Bill** so each guest's bill owes exactly what they pay.
 - Avoid having several open bills for the same amount at the same moment, where possible.
+
+## Using a waiting payment at Close & Pay
+
+When a cashier opens **Close & Pay** on an order, Tarione shows any unmatched Moniepoint payment from the
+last **12 hours** within **₦50** of the amount being paid, with **Use this payment**. This is the quickest
+fix when two tables owed the same amount, or the order was still being changed when the money arrived. It
+does exactly what **Apply to Order** does below. Use it rather than recording the payment again by hand
+under another payment type: doing that leaves the Moniepoint payment sitting in Unreconciled Transfers and
+the money looks unmatched.
 
 ## Sorting out unmatched payments (Unreconciled Transfers)
 
@@ -72,7 +87,11 @@ narration where Moniepoint sent them. Choose:
 - **Other / Ignore**: it doesn't belong to any order in Tarione (for example a supplier refund). A note
   can be added.
 
-Each payment can only be resolved once.
+Each payment can only be resolved once. If two people apply the same payment at the same moment, only the
+first succeeds; the other sees "This payment has just been applied by someone else".
+
+**Apply to Order** follows the same ₦50 rule as automatic matching: a payment up to ₦50 short of what the
+order owes closes it.
 
 ## Adding the customer after an automatic close
 
@@ -83,7 +102,8 @@ PIN, and sees a reminder. Useful for loyalty.
 ## Troubleshooting
 
 **A card payment or transfer didn't close the order**
-1. Look in **Unreconciled Transfers**. If it's there, the reason says why; apply it to the order.
+1. Open **Close & Pay** on the order: a payment waiting from the last 12 hours shows there. Otherwise look
+   in **Unreconciled Transfers**. If it's there, the reason says why; apply it to the order.
 2. Did the guest pay a different amount from the bill (more than ₦50 off)?
 3. Was more than one open bill for the same amount?
 4. Not in Unreconciled Transfers either: Tarione never heard about it. **Escalate.** Support checks the
@@ -116,7 +136,19 @@ Each Moniepoint business can be connected to only one Tarione business. **Escala
 
 - `api/src/modules/moniepoint/moniepoint.service.ts`: `AMOUNT_MATCH_TOLERANCE_KOBO` = ₦50, candidates are
   orders in `PAYABLE_STATUSES` (open, in kitchen, ready, closed unpaid) by outstanding balance;
-  `closeOrderForAutoMatch` accumulates `amountPaid` and uses `resolvePayment` (sub-₦1 write-off).
+  `closeOrderForAutoMatch` accumulates `amountPaid` and uses `resolvePayment` with
+  `MONIEPOINT_WRITEOFF_TOLERANCE` (₦50; cash/card at the till keep `PAYMENT_WRITEOFF_TOLERANCE`, ₦1). Same
+  path for auto-matches and Apply to Order / Use this payment.
+- Close & Pay suggestions: `GET /moniepoint-unreconciled-transfers/suggestions?orderId=&amount=`
+  (`UNRECONCILED_TRANSFERS`), `suggestUnreconciledTransfersForOrder`: PENDING_REVIEW rows from the last
+  `SUGGESTION_WINDOW_MS` (12 h) within ₦50 of the amount, capped at the outstanding balance + ₦50, closest
+  first, at most 5. Applying claims the row first (`updateMany` on status) so the same payment can't be
+  applied twice; the claim is handed back if recording the payment fails.
+- Why this exists (Dec 2026 look at one busy restaurant's data): about 1 in 9 Moniepoint payments were
+  being recorded by hand under a custom "Moniepoint transfer" type. Reasons: ambiguous matches staff closed
+  by hand instead of applying, the webhook arriving a minute after staff closed the order, and small
+  shortfalls (₦2.50, ₦30) topped up by hand. Most of the rest had no webhook at all (see the POS TRANSFER
+  note below).
 - Webhook signature is checked and logged but **not enforced** (`TODO(security)` in the controller).
 - Full onboarding and webhook troubleshooting with curl: `docs/moniepoint-onboarding.md` (parts of its
   route-gating notes are older than the permission ladder: the pages are Cashier and up now).

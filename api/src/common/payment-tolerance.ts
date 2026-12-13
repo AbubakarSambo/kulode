@@ -20,11 +20,16 @@ export interface ResolvedPayment {
  * PAYMENT_WRITEOFF_TOLERANCE is written off: amountPaid is bumped up to match total exactly (so no
  * part of the app ever shows a stray sub-₦1 balance on an order that's otherwise closed), and the
  * forgiven amount is returned for an audit note. A larger shortfall is left untouched — still a
- * genuine partial payment.
+ * genuine partial payment. Callers can pass a wider `tolerance` (Moniepoint does, because it already
+ * matches a payment to an order within ₦50 and a matched payment should close the order).
  */
-export function resolvePayment(rawAmountPaid: number, total: number): ResolvedPayment {
+export function resolvePayment(
+  rawAmountPaid: number,
+  total: number,
+  tolerance: number = PAYMENT_WRITEOFF_TOLERANCE,
+): ResolvedPayment {
   const shortfall = Math.round((total - rawAmountPaid) * 100) / 100;
-  if (shortfall > 0 && shortfall <= PAYMENT_WRITEOFF_TOLERANCE) {
+  if (shortfall > 0 && shortfall <= tolerance) {
     return { amountPaid: total, isComplete: true, writeOff: shortfall };
   }
   // The usual sub-kobo float-math slop (not a real shortfall) still counts as complete.

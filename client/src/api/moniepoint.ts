@@ -82,6 +82,15 @@ export const moniepointApi = {
     })
     return response.data.data
   },
+  // Unmatched Moniepoint payments from the last 12 hours that could be this order's (within ₦50 of
+  // `amount`, or of the outstanding balance when not given). Close & Pay offers these first.
+  suggestUnreconciledTransfers: async (orderId: string, amount?: number): Promise<MoniepointUnreconciledTransfer[]> => {
+    const response = await apiClient.get<ApiResponse<MoniepointUnreconciledTransfer[]>>(
+      '/moniepoint-unreconciled-transfers/suggestions',
+      { params: { orderId, ...(amount ? { amount } : {}) } },
+    )
+    return response.data.data
+  },
   assignUnreconciledTransfer: async (id: string, orderId: string) => {
     const response = await apiClient.post<ApiResponse<MoniepointUnreconciledTransfer>>(
       `/moniepoint-unreconciled-transfers/${id}/assign`,
