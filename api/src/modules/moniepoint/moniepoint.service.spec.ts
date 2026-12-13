@@ -11,14 +11,16 @@ const USER = 'user-1';
 
 function createMockPrisma() {
   const prisma = {
-    order: { findFirst: jest.fn(), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
-    payment: { create: jest.fn() },
+    organization: { findFirst: jest.fn().mockResolvedValue({ id: ORG }) },
+    order: { findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    payment: { create: jest.fn(), findMany: jest.fn().mockResolvedValue([]), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     restaurantTable: { update: jest.fn() },
     moniepointUnreconciledTransfer: {
       findFirst: jest.fn(),
       findMany: jest.fn().mockResolvedValue([]),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       update: jest.fn(),
+      create: jest.fn(),
       findUniqueOrThrow: jest.fn().mockResolvedValue({ id: 't-1', status: 'RESOLVED' }),
     },
     $transaction: jest.fn(),
@@ -132,6 +134,73 @@ describe('MoniepointService', () => {
 
       expect(await service.suggestUnreconciledTransfersForOrder(ORG, ORDER)).toEqual([]);
       expect(prisma.moniepointUnreconciledTransfer.findMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('a webhook for an order already closed by hand', () => {
+    const webhook = (amountNaira: number) =>
+      JSON.stringify({
+        eventType: 'V1_POS_TRANSFER',
+        data: { transactionStatus: 'SUCCESSFUL', amount: amountNaira * 100, businessId: 1120783, transactionReference: 'AP_TRSF|1|abc', metaData: '{"customerName":"A GUEST"}' },
+      });
+    const handPayment = { id: 'pay-1', orderId: ORDER, paymentMethod: 'Monipoint Transfer', createdAt: new Date(), order: { source: 'Dine In', table: { name: 'C4' } } };
+
+    it('links to the one hand-recorded payment for that amount from the last 15 minutes, adding nothing', async () => {
+      const { service, prisma } = build();
+      prisma.payment.findMany.mockResolvedValue([handPayment]);
+
+      const result = await service.processIncomingWebhook(webhook(38657.5), '', '', '');
+
+      expect(result).toMatchObject({ reconciled: true, reason: 'Already recorded by hand' });
+      const where = prisma.payment.findMany.mock.calls[0][0].where;
+      expect(where).toMatchObject({ organizationId: ORG, isAutoRecorded: false, moniepointReference: null, amount: { gte: 38656.5, lte: 38658.5 } });
+      expect(where.paymentMethod.notIn).toEqual(expect.arrayContaining(['MONIEPOINT_TRANSFER', 'MONIEPOINT_POS', 'WALLET', 'PAYSTACK']));
+      const ageMs = Date.now() - where.createdAt.gte.getTime();
+      expect(ageMs).toBeGreaterThanOrEqual(15 * 60 * 1000 - 1000);
+      expect(ageMs).toBeLessThanOrEqual(15 * 60 * 1000 + 1000);
+
+      expect(prisma.payment.updateMany.mock.calls[0][0]).toEqual({ where: { id: 'pay-1', moniepointReference: null }, data: { moniepointReference: 'AP_TRSF|1|abc' } });
+      expect(prisma.moniepointUnreconciledTransfer.create.mock.calls[0][0].data).toMatchObject({
+        status: 'RESOLVED',
+        resolutionType: 'ORDER',
+        resolvedOrderId: ORDER,
+        senderMetadata: { customerName: 'A GUEST' },
+      });
+      expect(prisma.payment.create).not.toHaveBeenCalled();
+      expect(prisma.order.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('queues it as before when two hand-closed orders fit', async () => {
+      const { service, prisma } = build();
+      prisma.payment.findMany.mockResolvedValue([handPayment, { ...handPayment, id: 'pay-2' }]);
+
+      await service.processIncomingWebhook(webhook(10575), '', '', '');
+
+      expect(prisma.payment.updateMany).not.toHaveBeenCalled();
+      expect(prisma.moniepointUnreconciledTransfer.create.mock.calls[0][0].data).toMatchObject({ matchReason: 'No matching order' });
+      expect(prisma.moniepointUnreconciledTransfer.create.mock.calls[0][0].data.status).toBeUndefined();
+    });
+
+    it('queues it when the hand payment was linked by another delivery first', async () => {
+      const { service, prisma } = build();
+      prisma.payment.findMany.mockResolvedValue([handPayment]);
+      prisma.payment.updateMany.mockResolvedValue({ count: 0 });
+
+      const result = await service.processIncomingWebhook(webhook(10575), '', '', '');
+
+      expect(result).toMatchObject({ reconciled: false, reason: 'No matching order' });
+      expect(prisma.moniepointUnreconciledTransfer.create).toHaveBeenCalledTimes(1);
+      expect(prisma.moniepointUnreconciledTransfer.create.mock.calls[0][0].data.status).toBeUndefined();
+    });
+
+    it('does not look at hand payments when an open order owes the amount', async () => {
+      const { service, prisma } = build();
+      prisma.order.findMany.mockResolvedValue([{ id: ORDER, total: 10575, amountPaid: 0, tableId: null, source: 'Dine In', table: null }]);
+
+      await service.processIncomingWebhook(webhook(10575), '', '', '');
+
+      expect(prisma.payment.findMany).not.toHaveBeenCalled();
+      expect(prisma.payment.create.mock.calls[0][0].data).toMatchObject({ paymentMethod: 'MONIEPOINT_TRANSFER', isAutoRecorded: true });
     });
   });
 });

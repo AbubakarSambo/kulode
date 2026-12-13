@@ -64,6 +64,18 @@ const MONIEPOINT_WRITEOFF_TOLERANCE = 50; // ₦50
 // How far back Close & Pay looks for an unmatched Moniepoint payment to offer for an order.
 const SUGGESTION_WINDOW_MS = 12 * 60 * 60 * 1000;
 
+// A Moniepoint payment that matches no open order is linked to an order staff already closed by hand
+// for the same amount, if that hand payment was recorded at most this long before the webhook
+// arrived. From one busy restaurant's data (22 Nov – 13 Dec 2026): of 373 hand-recorded Moniepoint
+// payments, 20 had their webhook arrive within 10 minutes (14 within 5), none between 10 and 30
+// minutes, and the few later same-amount payments occurred at the rate chance would give (same
+// search three days earlier). 15 minutes covers the real ones with a margin; wider would start
+// pairing other guests' payments.
+const LATE_WEBHOOK_LINK_WINDOW_MS = 15 * 60 * 1000;
+
+// Payment methods that are never a person recording Moniepoint money by hand.
+const NOT_HAND_RECORDED_METHODS = ['MONIEPOINT_POS', 'MONIEPOINT_TRANSFER', 'PAYSTACK', 'WALLET', 'NO_CHARGE'];
+
 // How long before its real expiry we treat a cached OAuth token as stale, so we never fire a
 // request with a token that expires mid-flight.
 const TOKEN_REFRESH_BUFFER_MS = 60_000;
@@ -71,6 +83,15 @@ const TOKEN_REFRESH_BUFFER_MS = 60_000;
 interface MoniepointAuthResponse {
   accessToken: string;
   expiresIn: number;
+}
+
+function parseSenderMetadata(metaData: unknown): Prisma.InputJsonValue | undefined {
+  if (typeof metaData !== 'string') return undefined;
+  try {
+    return JSON.parse(metaData);
+  } catch {
+    return { raw: metaData };
+  }
 }
 
 @Injectable()
@@ -507,6 +528,14 @@ export class MoniepointService {
         (matches.length > 0 ? `: [${matches.map((o) => `${o.id} (₦${Number(o.total) - Number(o.amountPaid)})`).join(', ')}]` : ''),
     );
 
+    if (matches.length === 0) {
+      const linked = await this.linkToHandRecordedPayment(organization.id, amount, transactionReference, source, data?.metaData);
+      if (linked) {
+        this.analytics?.capture(organization.id, 'moniepoint_payment_linked_to_hand_close', { source, amount });
+        return { received: true, reconciled: true, reason: 'Already recorded by hand' };
+      }
+    }
+
     if (matches.length !== 1) {
       const matchReason =
         matches.length === 0
@@ -520,14 +549,7 @@ export class MoniepointService {
       // Parse the nested metaData string (customerName/customerAccountNumber/customerBank/narration
       // on real transfer deliveries — see TRANSFER_WEBHOOK_EVENT_TYPES comment) so a human reviewing
       // this later has sender identity to go on, not just an amount. Card events don't carry this.
-      let senderMetadata: Prisma.InputJsonValue | undefined;
-      if (typeof data?.metaData === 'string') {
-        try {
-          senderMetadata = JSON.parse(data.metaData);
-        } catch {
-          senderMetadata = { raw: data.metaData };
-        }
-      }
+      const senderMetadata = parseSenderMetadata(data?.metaData);
       await this.prisma.moniepointUnreconciledTransfer.create({
         data: {
           organizationId: organization.id,
@@ -554,6 +576,76 @@ export class MoniepointService {
 
     this.logger.log(`${label} of ₦${amount} auto-reconciled to order ${order.id} for org ${organization.id} (ref ${transactionReference ?? 'none'})`);
     return { received: true, reconciled: true };
+  }
+
+  /**
+   * The webhook for a payment staff already recorded by hand: the cashier closed the order (as
+   * "Moniepoint transfer", "Card (MP)" or whatever the business calls it) as soon as the guest showed
+   * the transfer, and Moniepoint's confirmation arrived a few minutes later, when no open order owed
+   * that amount any more. Without this it sits in Unreconciled Transfers as "No matching order" and
+   * the money looks unaccounted for.
+   *
+   * Links only when exactly one hand-recorded payment for this amount (within ₦1) was made in the
+   * last LATE_WEBHOOK_LINK_WINDOW_MS and isn't already linked to a Moniepoint payment. Nothing is
+   * added to the order: the hand payment keeps its method and amount and gains Moniepoint's
+   * reference; the transfer is recorded as resolved against that order. Returns false (and the
+   * caller queues it as before) when there is no single fit.
+   */
+  private async linkToHandRecordedPayment(
+    organizationId: string,
+    amount: number,
+    transactionReference: string | undefined,
+    source: 'TRANSFER' | 'CARD',
+    metaData: unknown,
+  ): Promise<boolean> {
+    const candidates = await this.prisma.payment.findMany({
+      where: {
+        organizationId,
+        orderId: { not: null },
+        isAutoRecorded: false,
+        moniepointReference: null,
+        paymentMethod: { notIn: NOT_HAND_RECORDED_METHODS },
+        amount: { gte: amount - 1, lte: amount + 1 },
+        createdAt: { gte: new Date(Date.now() - LATE_WEBHOOK_LINK_WINDOW_MS) },
+      },
+      include: { order: { select: { source: true, table: { select: { name: true } } } } },
+      take: 2,
+    });
+    if (candidates.length !== 1) {
+      if (candidates.length > 1) {
+        this.logger.warn(`Payment of ₦${amount} for org ${organizationId} fits more than one order closed by hand — left for review`);
+      }
+      return false;
+    }
+    const payment = candidates[0];
+    const where = payment.order?.table?.name ?? payment.order?.source ?? 'the order';
+    const at = payment.createdAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Lagos' });
+
+    return this.prisma.$transaction(async (tx) => {
+      // Claim the hand payment, so a second delivery or a second same-amount payment can't link to it.
+      const claimed = await tx.payment.updateMany({
+        where: { id: payment.id, moniepointReference: null },
+        data: { moniepointReference: transactionReference ?? `linked:${Date.now()}` },
+      });
+      if (claimed.count === 0) return false;
+      await tx.moniepointUnreconciledTransfer.create({
+        data: {
+          organizationId,
+          amount,
+          transactionReference,
+          senderMetadata: parseSenderMetadata(metaData),
+          source,
+          matchReason: 'No matching order (it was already closed by hand)',
+          status: 'RESOLVED',
+          resolutionType: 'ORDER',
+          resolvedOrderId: payment.orderId,
+          resolvedAt: new Date(),
+          resolutionNotes: `Already recorded by hand on ${where} as ${payment.paymentMethod} at ${at}; linked automatically, nothing added`,
+        },
+      });
+      this.logger.log(`Payment of ₦${amount} for org ${organizationId} linked to hand-recorded payment ${payment.id} (ref ${transactionReference ?? 'none'})`);
+      return true;
+    });
   }
 
   // Shared by the auto-match path above and the manual "assign" endpoint below — closes the order,
