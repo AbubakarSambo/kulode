@@ -46,6 +46,7 @@ These explain most "I can't find X" questions, so the bot needs them before anyt
   - Undo an item: the same waiter can remove an item within 20 seconds (configurable) without a PIN
   - Close order and take payment; email receipt; print bill
   - Reassign a payment that landed on the wrong order (Supervisor and up)
+  - Move some items of a paid wallet order to another customer's tab, within 30 days (Manager and up)
   - Member discount and loyalty reward redemption (when loyalty is on)
 - **Offline mode**: orders and closes made without internet queue up ("Waiting to sync", "Pending Sync")
   and send when the connection returns. Cash/offline close only.

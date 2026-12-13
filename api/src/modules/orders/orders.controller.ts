@@ -39,6 +39,7 @@ import {
   MoveOrderItemsDto,
   ApplyDiscountDto,
   ReassignOrderPaymentDto,
+  MoveItemsToCustomerDto,
   VerifyApproverDto,
   CancelOrderDto,
   PrintBillPreviewDto,
@@ -316,6 +317,16 @@ export class OrdersController {
     @CurrentUser() user: CurrentUserData,
   ) {
     return this.ordersService.reassignPayment(user.organizationId, id, user.id, dto, user.roles);
+  }
+
+  @Post(':id/move-to-customer')
+  @Can('ORDER_MOVE_TO_CUSTOMER')
+  moveItemsToCustomer(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: MoveItemsToCustomerDto,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    return this.ordersService.moveItemsToCustomer(user.organizationId, id, user.id, dto, user.roles);
   }
 
   @Post(':id/paystack-checkout')

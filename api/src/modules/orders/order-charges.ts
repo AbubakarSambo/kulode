@@ -57,3 +57,51 @@ export function discountForTargetTotal(
   }
   return best.discountCents / 100;
 }
+
+export interface OrderChargeAmounts {
+  subtotal: number;
+  vatAmount: number;
+  entertainmentTaxAmount: number;
+  serviceChargeAmount: number;
+  deliveryFee: number;
+}
+
+/**
+ * Splits a paid order's charges between the lines it keeps and the lines moved off it, at the
+ * rates the order was actually charged (not the business's current rates, which may have changed
+ * since). The lines it keeps get each charge in proportion to their subtotal, rounded to the kobo;
+ * the moved lines get the rest, so the two orders always add up to exactly the original. Delivery
+ * stays with the original order.
+ */
+export function splitPaidOrderCharges(order: OrderChargeAmounts, movedSubtotal: number) {
+  const kobo = (n: number) => Math.round(n * 100);
+  const keptSubtotalK = kobo(order.subtotal) - kobo(movedSubtotal);
+  const share = order.subtotal > 0 ? keptSubtotalK / kobo(order.subtotal) : 0;
+  const keep = (amount: number) => Math.round(kobo(amount) * share);
+  const kept = {
+    subtotal: keptSubtotalK,
+    vatAmount: keep(order.vatAmount),
+    entertainmentTaxAmount: keep(order.entertainmentTaxAmount),
+    serviceChargeAmount: keep(order.serviceChargeAmount),
+    deliveryFee: kobo(order.deliveryFee),
+  };
+  const moved = {
+    subtotal: kobo(movedSubtotal),
+    vatAmount: kobo(order.vatAmount) - kept.vatAmount,
+    entertainmentTaxAmount: kobo(order.entertainmentTaxAmount) - kept.entertainmentTaxAmount,
+    serviceChargeAmount: kobo(order.serviceChargeAmount) - kept.serviceChargeAmount,
+    deliveryFee: 0,
+  };
+  const naira = (c: typeof kept) => {
+    const taxAmount = c.vatAmount + c.entertainmentTaxAmount;
+    return {
+      subtotal: c.subtotal / 100,
+      vatAmount: c.vatAmount / 100,
+      entertainmentTaxAmount: c.entertainmentTaxAmount / 100,
+      serviceChargeAmount: c.serviceChargeAmount / 100,
+      taxAmount: taxAmount / 100,
+      total: (c.subtotal + taxAmount + c.serviceChargeAmount + c.deliveryFee) / 100,
+    };
+  };
+  return { kept: naira(kept), moved: naira(moved) };
+}

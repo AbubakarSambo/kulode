@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { posthog } from '@/lib/posthog'
 import { toast } from 'sonner'
-import { ArrowLeft, Download, Plus, X, UserPlus, Pencil, Search } from 'lucide-react'
+import { ArrowLeft, ArrowRightLeft, Download, Plus, X, UserPlus, Pencil, Search } from 'lucide-react'
 import { Header } from '@/components/layout'
 import { DeliveryRow } from '@/components/pos/DeliveryRow'
 import { DeliveryTiles } from '@/components/pos/DeliveryTiles'
@@ -13,6 +13,8 @@ import { Modal } from '@/components/shared/Modal'
 import { CustomerPhoneCapture } from '@/components/pos/CustomerPhoneCapture'
 import { useLoyaltyOn } from '@/hooks/useLoyaltyOn'
 import { MemberPanel } from '@/components/pos/MemberPanel'
+import { MoveItemsToCustomerModal } from '@/components/pos/MoveItemsToCustomerModal'
+import { withinMoveWindow } from '@/lib/moveToCustomer'
 import { moniepointApi } from '@/api/moniepoint'
 import { ordersApi, menuCategoriesApi, menuItemsApi, customersApi, walletApi, usersApi, tablesApi, orderTypesApi, paymentTypesApi, organizationsApi } from '@/api'
 import { ApproverPinField, APPROVER_PIN } from '@/components/pos/ApproverPinField'
@@ -474,6 +476,7 @@ function SyncedOrderView({ id }: { id: string }) {
   const [reductionApproverPin, setReductionApproverPin] = useState('')
   const [reductionReason, setReductionReason] = useState('')
   const [reassignModalOpen, setReassignModalOpen] = useState(false)
+  const [moveToCustomerOpen, setMoveToCustomerOpen] = useState(false)
   const [reassignCustomerId, setReassignCustomerId] = useState('')
   const [reassignReason, setReassignReason] = useState('')
 
@@ -556,7 +559,7 @@ function SyncedOrderView({ id }: { id: string }) {
   const { data: customersPage } = useQuery({
     queryKey: ['customers', { limit: 100, search: debouncedCustomerSearch || undefined }],
     queryFn: () => customersApi.list({ limit: 100, search: debouncedCustomerSearch || undefined }),
-    enabled: customerModalOpen || reassignModalOpen,
+    enabled: customerModalOpen || reassignModalOpen || moveToCustomerOpen,
   })
   const customerOptions = useMemo(
     () => (customersPage?.data ?? []).map((c) => ({ id: c.id, label: c.phone ? `${c.name} (${c.phone})` : c.name })),
@@ -1198,6 +1201,15 @@ function SyncedOrderView({ id }: { id: string }) {
   const hasWalletPayment = order.payments.some((p) => p.paymentMethod === 'WALLET')
   const canReassignPayment = can(currentUser, 'PAYMENT_REASSIGN')
   const reassignCustomerOptions = customerOptions.filter((c) => c.id !== order.customerId)
+  // "That drink was his": a manager moves some items of a paid wallet order to another customer.
+  const canMoveToCustomer =
+    can(currentUser, 'ORDER_MOVE_TO_CUSTOMER') &&
+    order.status === 'CLOSED_PAID' &&
+    !!order.customerId &&
+    order.payments.length === 1 &&
+    order.payments[0].paymentMethod === 'WALLET' &&
+    withinMoveWindow(order) &&
+    order.items.reduce((n, i) => n + Number(i.quantity), 0) > 1
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
@@ -1339,7 +1351,18 @@ function SyncedOrderView({ id }: { id: string }) {
             <span className="text-sm text-muted-foreground">No customer attached</span>
           )}
           {hasWalletPayment
-            ? canReassignPayment && (
+            ? (canReassignPayment || canMoveToCustomer) && (
+                <div className="flex items-center gap-3">
+                {canMoveToCustomer && (
+                  <button
+                    type="button"
+                    onClick={() => setMoveToCustomerOpen(true)}
+                    className="flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                  >
+                    <ArrowRightLeft className="h-3.5 w-3.5" /> Move items
+                  </button>
+                )}
+                {canReassignPayment && (
                 <button
                   type="button"
                   onClick={() => {
@@ -1351,6 +1374,8 @@ function SyncedOrderView({ id }: { id: string }) {
                 >
                   <Pencil className="h-3.5 w-3.5" /> Reassign payment
                 </button>
+                )}
+                </div>
               )
             : canEditCustomerOrWaiter && (
                 <button
@@ -2153,6 +2178,26 @@ function SyncedOrderView({ id }: { id: string }) {
           </Button>
         </div>
       </Modal>
+
+      {canMoveToCustomer && (
+        <MoveItemsToCustomerModal
+          order={order}
+          isOpen={moveToCustomerOpen}
+          onClose={() => setMoveToCustomerOpen(false)}
+          customerOptions={customerOptions}
+          onCustomerSearch={setCustomerSearch}
+          onMoved={(newOrder) => {
+            setMoveToCustomerOpen(false)
+            queryClient.invalidateQueries({ queryKey: ['order', id] })
+            queryClient.invalidateQueries({ queryKey: ['orders'] })
+            queryClient.invalidateQueries({ queryKey: ['customers'] })
+            for (const customerId of [order.customerId, newOrder.customerId]) {
+              queryClient.invalidateQueries({ queryKey: ['wallet-balance', customerId] })
+              queryClient.invalidateQueries({ queryKey: ['wallet-transactions', customerId] })
+            }
+          }}
+        />
+      )}
 
       <Modal isOpen={waiterModalOpen} onClose={() => setWaiterModalOpen(false)} title="Assign Waiter">
         <div className="space-y-4">

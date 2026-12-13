@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.13.0': {
+    version: '1.13.0',
+    date: '2026-12-13',
+    title: 'Move Items to the Right Customer',
+    type: 'minor',
+    features: [
+      {
+        title: 'Move Items Between Customer Tabs',
+        description: 'When a drink or dish on a paid tab belongs to someone else, a manager can move just those items to the right customer. The first customer gets the amount back, the right customer is charged, and the sale stays on the day it happened.',
+        tag: 'New Feature',
+      },
+    ],
+  },
   '1.12.3': {
     version: '1.12.3',
     date: '2026-12-13',

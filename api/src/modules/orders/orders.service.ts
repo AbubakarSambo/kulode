@@ -25,13 +25,17 @@ import {
   ApplyDiscountDto,
   ReassignOrderPaymentDto,
   PrintBillPreviewDto,
+  MoveItemsToCustomerDto,
 } from './dto';
 import { SetOrderDeliveryDto } from './dto/set-order-delivery.dto';
-import { computeOrderCharges, discountForTargetTotal } from './order-charges';
+import { computeOrderCharges, discountForTargetTotal, splitPaidOrderCharges } from './order-charges';
 import { creditOrderSpendSafe, reverseOrderSpend } from '../loyalty/loyalty.earn';
 import { loyaltyReceipt } from '../loyalty/loyalty.receipt';
 import { discountReasonWith, memberDiscountFor, stripMemberLabel } from '../loyalty/loyalty.discount';
 import { paginate, runIdempotent, resolvePayment, hasPermission, APPROVER_PIN_ROLES, businessDateFor, SHIFT_HOURS_SELECT, shiftHoursOf } from '../../common';
+
+// How far back a manager can move items from a paid wallet order to another customer.
+export const MOVE_TO_CUSTOMER_WINDOW_DAYS = 30;
 
 const OPEN_STATUSES: OrderStatus[] = [OrderStatus.OPEN, OrderStatus.IN_KITCHEN, OrderStatus.READY];
 // CLOSED_UNPAID means "a waiter marked this ready for payment, a cashier hasn't taken it yet" —
@@ -2082,6 +2086,233 @@ export class OrdersService {
       await creditOrderSpendSafe(this.prisma, this.logger, id, { force: true, actorId: userId, note: dto.reason });
     }
     return reassigned;
+  }
+
+  /**
+   * Moves some items of a paid wallet order onto a new paid order for another customer — "that
+   * drink was his, not mine" on a bar tab. In one transaction: the items (or part of a line's
+   * quantity) go to a new order with the same table, staff and dates; the original order's
+   * charges are split between the two at the rates it was actually charged; the original wallet
+   * payment shrinks and the new order gets a wallet payment for the moved value, both dated when
+   * the sale happened; the first customer is refunded that value and the second charged it.
+   * The business's sales never change, only who owes them.
+   *
+   * Only for an order paid entirely from one wallet, with no discount, within
+   * MOVE_TO_CUSTOMER_WINDOW_DAYS; moving every item is Reassign's job.
+   */
+  async moveItemsToCustomer(
+    organizationId: string,
+    id: string,
+    userId: string,
+    dto: MoveItemsToCustomerDto,
+    roles: string[] = [],
+  ) {
+    const requestedIds = dto.items.map((l) => l.itemId);
+    if (new Set(requestedIds).size !== requestedIds.length) {
+      throw new BadRequestException('Duplicate item in move request');
+    }
+
+    const source = await this.prisma.order.findFirst({
+      where: { id, organizationId },
+      include: { items: true, payments: true },
+    });
+    if (!source) throw new NotFoundException('Order not found');
+    if (source.status !== 'CLOSED_PAID') {
+      throw new BadRequestException('Only a paid order can have items moved to another customer');
+    }
+    if (!source.customerId) throw new BadRequestException('This order has no customer to move items from');
+    if (source.customerId === dto.toCustomerId) {
+      throw new BadRequestException('These items are already on this customer');
+    }
+    const paidAt = source.closedAt ?? source.createdAt;
+    if (paidAt.getTime() < Date.now() - MOVE_TO_CUSTOMER_WINDOW_DAYS * 24 * 60 * 60 * 1000) {
+      throw new BadRequestException(`Items can only be moved within ${MOVE_TO_CUSTOMER_WINDOW_DAYS} days of the order being paid`);
+    }
+    if (toNumber(source.discountAmount) > 0 || toNumber(source.memberDiscountAmount) > 0) {
+      throw new BadRequestException('This order has a discount — items cannot be moved off it');
+    }
+    const total = toNumber(source.total);
+    const [payment] = source.payments;
+    if (
+      source.payments.length !== 1 ||
+      payment.paymentMethod !== 'WALLET' ||
+      Math.abs(toNumber(payment.amount) - total) > 0.01 ||
+      Math.abs(toNumber(source.amountPaid) - total) > 0.01
+    ) {
+      throw new BadRequestException('Items can only be moved off an order paid entirely from one wallet');
+    }
+
+    const itemsById = new Map(source.items.map((i) => [i.id, i]));
+    const lines = dto.items.map((line) => {
+      const item = itemsById.get(line.itemId);
+      if (!item) throw new NotFoundException('One or more items were not found on this order');
+      if (item.loyaltyRewardId) throw new BadRequestException(`"${item.itemName}" is a loyalty reward and cannot be moved`);
+      const fullQty = toNumber(item.quantity);
+      const moveQty = line.quantity ?? fullQty;
+      if (moveQty > fullQty + 1e-9) {
+        throw new BadRequestException(`Cannot move ${moveQty} of "${item.itemName}" — only ${fullQty} on the order`);
+      }
+      const whole = moveQty >= fullQty - 1e-9;
+      const moveAmount = whole ? toNumber(item.amount) : Math.round(toNumber(item.unitPrice) * moveQty * 100) / 100;
+      return { item, moveQty, moveAmount, whole };
+    });
+    const movesEverything =
+      lines.every((l) => l.whole) && lines.length === source.items.filter((i) => toNumber(i.quantity) > 0).length;
+    if (movesEverything) {
+      throw new BadRequestException('To move the whole order to another customer, use Reassign Payment');
+    }
+    const movedSubtotal = Math.round(lines.reduce((sum, l) => sum + l.moveAmount, 0) * 100) / 100;
+    if (movedSubtotal <= 0) throw new BadRequestException('Nothing with a price was selected');
+
+    const { kept, moved } = splitPaidOrderCharges(
+      {
+        subtotal: toNumber(source.subtotal),
+        vatAmount: toNumber(source.vatAmount),
+        entertainmentTaxAmount: toNumber(source.entertainmentTaxAmount),
+        serviceChargeAmount: toNumber(source.serviceChargeAmount),
+        deliveryFee: toNumber(source.deliveryFee ?? 0),
+      },
+      movedSubtotal,
+    );
+    const amount = moved.total;
+
+    // Resolved before the transaction: comparing PINs is too slow to do while holding one open.
+    const approval = await this.creditApproval(organizationId, { id: userId, roles }, dto.toCustomerId, amount, dto.approverPin);
+
+    const result = await runIdempotent(this.prisma, organizationId, 'ORDER_MOVE_TO_CUSTOMER', dto.clientRequestId, async (tx) => {
+      const [fromCustomer, toCustomer] = await Promise.all([
+        tx.customer.findFirst({ where: { id: source.customerId!, organizationId }, select: { name: true } }),
+        tx.customer.findFirst({ where: { id: dto.toCustomerId, organizationId }, select: { id: true, name: true } }),
+      ]);
+      if (!toCustomer) throw new NotFoundException('Customer not found');
+
+      const debits = await tx.walletTransaction.findMany({
+        where: { orderId: id, customerId: source.customerId!, type: 'ORDER_DEBIT' },
+      });
+      if (debits.length !== 1) {
+        throw new BadRequestException('Items can only be moved off an order paid entirely from one wallet');
+      }
+
+      const what = lines.map((l) => `${l.moveQty} x ${l.item.itemName}`).join(', ');
+
+      // The original order keeps its date, table and staff; only its lines and totals shrink. The
+      // update only lands if nothing else changed the order since it was read above.
+      const shrunk = await tx.order.updateMany({
+        where: { id, organizationId, status: 'CLOSED_PAID', total: source.total, amountPaid: source.amountPaid },
+        data: {
+          subtotal: kept.subtotal,
+          vatAmount: kept.vatAmount,
+          entertainmentTaxAmount: kept.entertainmentTaxAmount,
+          serviceChargeAmount: kept.serviceChargeAmount,
+          taxAmount: kept.taxAmount,
+          total: kept.total,
+          amountPaid: kept.total,
+          itemsModifiedAt: new Date(),
+          notes: `${source.notes ? `${source.notes}\n` : ''}Moved ${what} to ${toCustomer.name}: ${dto.reason}`,
+        },
+      });
+      if (shrunk.count === 0) throw new BadRequestException('This order was just changed — reload it and try again');
+
+      const destination = await tx.order.create({
+        data: {
+          organizationId,
+          tableId: source.tableId,
+          customerId: toCustomer.id,
+          waiterId: source.waiterId,
+          createdById: source.createdById,
+          source: source.source,
+          status: 'CLOSED_PAID',
+          vatApplied: source.vatApplied,
+          entertainmentTaxApplied: source.entertainmentTaxApplied,
+          serviceChargeApplied: source.serviceChargeApplied,
+          subtotal: moved.subtotal,
+          vatAmount: moved.vatAmount,
+          entertainmentTaxAmount: moved.entertainmentTaxAmount,
+          serviceChargeAmount: moved.serviceChargeAmount,
+          taxAmount: moved.taxAmount,
+          total: moved.total,
+          amountPaid: moved.total,
+          closedAt: source.closedAt,
+          createdAt: source.createdAt,
+          notes: `Moved from ${fromCustomer?.name ?? 'another customer'}'s order ${source.id.slice(0, 8)}: ${dto.reason}`,
+        },
+      });
+
+      for (const line of lines) {
+        if (line.whole) {
+          await tx.orderItem.update({ where: { id: line.item.id }, data: { orderId: destination.id } });
+          continue;
+        }
+        await tx.orderItem.update({
+          where: { id: line.item.id },
+          data: { quantity: { decrement: line.moveQty }, amount: { decrement: line.moveAmount } },
+        });
+        await tx.orderItem.create({
+          data: {
+            orderId: destination.id,
+            menuItemId: line.item.menuItemId,
+            inventoryItemId: line.item.inventoryItemId,
+            itemName: line.item.itemName,
+            quantity: line.moveQty,
+            unitPrice: line.item.unitPrice,
+            amount: line.moveAmount,
+            notes: line.item.notes,
+            status: line.item.status,
+            addedById: line.item.addedById,
+            onItAt: line.item.onItAt,
+            passedAt: line.item.passedAt,
+            servedAt: line.item.servedAt,
+            createdAt: line.item.createdAt,
+          },
+        });
+      }
+
+      // Both payments stay on the day of the sale, so no day's or shift's sales move.
+      await tx.payment.update({
+        where: { id: payment.id },
+        data: {
+          amount: kept.total,
+          notes: `${payment.notes ? `${payment.notes}\n` : ''}₦${amount} moved to ${toCustomer.name} (order ${destination.id.slice(0, 8)}): ${dto.reason}`,
+        },
+      });
+      const newPayment = await tx.payment.create({
+        data: {
+          organizationId,
+          orderId: destination.id,
+          recordedById: userId,
+          amount,
+          paymentMethod: 'WALLET',
+          paymentDate: payment.paymentDate,
+          createdAt: payment.createdAt,
+          notes: `Moved from order ${source.id.slice(0, 8)}: ${dto.reason}`,
+        },
+      });
+
+      await this.walletService.credit(tx, organizationId, source.customerId!, userId, {
+        amount,
+        type: 'REFUND',
+        orderId: id,
+        paymentId: payment.id,
+        reference: debits[0].id,
+        notes: `Moved ${what} to ${toCustomer.name}: ${dto.reason}`,
+      });
+      // Throws (rolling everything back) if the customer lacks the balance or credit to cover it.
+      await this.walletService.debit(tx, organizationId, toCustomer.id, userId, {
+        amount,
+        type: 'ORDER_DEBIT',
+        orderId: destination.id,
+        paymentId: newPayment.id,
+        notes: `Moved from ${fromCustomer?.name ?? 'another customer'}: ${dto.reason}`,
+        ...approval,
+      });
+
+      return tx.order.findUniqueOrThrow({ where: { id: destination.id }, include: this.orderInclude });
+    });
+
+    // The moved items' spend goes to the customer who now owns them. The first customer's credit
+    // for the original order is not reduced: the ledger holds one spend entry per order.
+    await creditOrderSpendSafe(this.prisma, this.logger, result.id, { force: true, actorId: userId, note: dto.reason });
+    return result;
   }
 
   /**
