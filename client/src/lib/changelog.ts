@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.12.2': {
+    version: '1.12.2',
+    date: '2026-12-13',
+    title: 'Dockets Print Once',
+    type: 'patch',
+    features: [
+      {
+        title: 'No More Double Dockets',
+        description: 'If the print agent was set up on more than one computer, or installed twice, some kitchen and bar dockets could print twice. Each docket now prints once, however many agents are running.',
+        tag: 'Stability',
+      },
+    ],
+  },
   '1.12.1': {
     version: '1.12.1',
     date: '2026-12-13',

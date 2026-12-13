@@ -96,6 +96,18 @@ Ask which item, and which printer(s) it came out at. Then check:
    Manage routing.
 3. Fix: change the item's categories, or the printer's routing.
 
+**The same docket printed twice at the same printer**
+
+1. Check it isn't a **VOID** slip. When an item or order is cancelled, a slip marked
+   "\*\*\* CANCELLED \*\*\*" with "VOID 1 x (item)" prints at the same printer. Cancelling old orders
+   (from an earlier shift) prints these too, which staff can read as the item printing again.
+2. Check the two slips are for the same order and time (both show the order number and time). Two orders
+   for the same item print two slips.
+3. Otherwise **escalate**. Tarione gives each docket to one print agent only, even if the agent is
+   installed twice or on two computers, so a true double print needs support to look. An extra agent is
+   still worth removing: on the bar or kitchen computer, look in Task Manager for two "Tarione Print
+   Agent" (or "node") entries, and check whether the agent is installed on another computer too.
+
 **An item didn't print at all**
 
 1. Did anything from that order print? If nothing printed anywhere, see "Nothing prints".
@@ -148,5 +160,10 @@ here" on the cashier's printer and check the agent is online.
 - Stale cutoff 10 min (`STALE_JOB_MS`); agent online window 90 s (`AGENT_ONLINE_WINDOW_MS`).
 - `POST /printers/print-jobs/:jobId/retry` exists but no screen calls it.
 - When no printer matches, the API only logs a warning; the customer sees nothing.
+- Claiming jobs (`claimPendingJobs`): each job is marked DISPATCHED with a conditional update on
+  `status = 'PENDING'`, and only the jobs this poll claimed are returned. Before Dec 2026 it was read-then-
+  mark, and two agents on one org printed about 1 docket in 18 twice (seen at one bar, 8–13 Dec 2026, about
+  195 jobs; the duplicates show as `attempts = 2`). Two agents still both poll; `printAgentHostname` only
+  keeps the last one, so it can't show both.
 - Platform admins can see agent version, PC name, recent jobs and the agent's log in the admin dashboard
   (organization → Printers).
