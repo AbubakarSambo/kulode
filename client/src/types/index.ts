@@ -41,6 +41,8 @@ export interface SubscriptionDetails {
     // Whether the Upgrade page may offer paying the first plan from a bank account.
     bankFirstPaymentEnabled?: boolean
     renewalPending: boolean
+    // Pilot: pay from a bank account and create the renewal mandate in one step.
+    directDebitChargeEnabled?: boolean
   }
   limits: {
     // The API's Infinity (BUSINESS plan, or users during a live trial) arrives as null once
@@ -86,6 +88,8 @@ export interface User {
   organizationName: string
   isEmailVerified?: boolean
   isPlatformAdmin?: boolean
+  // Our own staff who set up businesses for their owners (the Business setups page).
+  isPlatformManager?: boolean
   // Present only on a platform admin's read-only "View as Super Admin" session.
   impersonation?: ImpersonationInfo
   plan?: PlanInfo
@@ -140,6 +144,8 @@ export interface OrganizationMembership {
   organizationSlug: string
   roles: UserRole[]
   isDefault: boolean
+  // Belongs in the "All businesses" view: has a sales dashboard this user's role there can open
+  hasSalesDashboard?: boolean
 }
 
 export interface RegisterResponse {
@@ -167,6 +173,8 @@ export interface RegisterData {
   // Set from a `?type=restaurant|retail` query param on the landing page/register link that
   // referred this signup — see pages/auth/Register.tsx. Omitted defaults to RESTAURANT server-side.
   posMode?: PosMode
+  // Honeypot field, always empty for real people. See pages/auth/Register.tsx.
+  _hp?: string
 }
 
 // Organization
@@ -188,6 +196,12 @@ export interface Organization {
   serviceChargeEnabled: boolean
   showQrCode: boolean
   showTakingsStrip: boolean
+  waitersOwnTablesOnly: boolean
+  /** A few minutes after a POS or transfer closes an order, the waiter can add the customer with no supervisor */
+  attachCustomerAfterAutoClose?: boolean
+  /** Credit sales need a supervisor or manager to approve them */
+  creditSaleApproval?: boolean
+  itemUndoWindowSeconds?: number
   shiftStartTime: string
   shiftEndTime: string
   paymentTerms?: string
@@ -246,14 +260,26 @@ export interface Customer {
   isActive: boolean
   walletBalance: number
   creditLimit: number
+  /** Who set the credit limit and when, newest first. Only on a single customer. */
+  creditChanges?: CustomerCreditChange[]
   /** Loyalty member: enrolled on purpose, separate from having a phone number */
   isMember?: boolean
   enrolledAt?: string | null
+  /** When staff recorded that they agreed to WhatsApp messages; null if not */
+  messageConsentAt?: string | null
   lifetimeSpend?: number | string
   createdAt: string
   _count?: {
     orders: number
   }
+}
+
+export interface CustomerCreditChange {
+  id: string
+  previousLimit: number | string
+  newLimit: number | string
+  createdAt: string
+  changedBy?: { firstName: string; lastName: string } | null
 }
 
 export type WalletTransactionType = 'TOPUP' | 'ORDER_DEBIT' | 'REFUND' | 'ADJUSTMENT'
@@ -275,6 +301,11 @@ export interface WalletTransaction {
     firstName: string
     lastName: string
   }
+  approvedBy?: {
+    id: string
+    firstName: string
+    lastName: string
+  } | null
 }
 
 // Invoice types
@@ -290,9 +321,14 @@ export interface InvoiceItem {
   id?: string
   serviceItemId?: string
   inventoryItemId?: string
+  menuItemId?: string
   description: string
   quantity: number
   unitPrice: number
+  /** Optional discount on this line; null/absent when there is none (see lib/invoiceTotals.ts) */
+  discountType?: 'PERCENTAGE' | 'FIXED' | null
+  discountValue?: number
+  discountAmount?: number
   amount: number
 }
 
@@ -313,12 +349,15 @@ export interface Invoice {
   issueDate: string
   dueDate: string
   subtotal: number
+  discountType?: 'PERCENTAGE' | 'FIXED'
   discountPercent?: number
   discountAmount?: number
   taxRate?: number
   taxAmount: number
   total: number
   amountPaid: number
+  /** Balance agreed not to collect. `total` is already reduced by it; the amount originally invoiced is total + this. */
+  writtenOffAmount?: number
   notes?: string
   terms?: string
   paymentUrl?: string
@@ -522,6 +561,8 @@ export interface MenuItem {
   imageUrl?: string
   isAvailable: boolean
   durationMinutes?: number
+  // Online orders add this pack (another menu item) per portion; null adds none
+  takeoutPackId?: string | null
   ingredients: MenuItemIngredient[]
   // Ingredient cost of one serving at today's inventory costs; null when there's no recipe
   plateCost: number | null
@@ -557,6 +598,9 @@ export interface OrderItem {
   notes?: string
   /** Set when this line is a redeemed loyalty reward (₦0) */
   loyaltyRewardId?: string | null
+  /** Who punched this line in; with the org's undo window, lets them take it back off without a PIN */
+  addedById?: string | null
+  createdAt?: string
   status: OrderItemStatus
   assignedToId?: string | null
   assignedTo?: { id: string; firstName: string; lastName: string } | null
@@ -576,6 +620,10 @@ export interface OrderPayment {
   // e.g. in a list showing when a payment was actually taken.
   paymentDate: string
   createdAt: string
+  /** Recorded by a Moniepoint POS or transfer match, not by a person */
+  isAutoRecorded?: boolean
+  /** For a wallet payment: who approved putting the customer into debt */
+  walletTransactions?: { approvedBy?: { firstName: string; lastName: string } | null }[]
 }
 
 /** What paying an order earned its loyalty member (sent back with the closing payment) */
@@ -607,6 +655,8 @@ export interface Order {
   vatApplied: boolean
   entertainmentTaxApplied: boolean
   serviceChargeApplied: boolean
+  deliveryFee?: number
+  deliveryAreaName?: string | null
   vatAmount: number
   entertainmentTaxAmount: number
   serviceChargeAmount: number
@@ -822,6 +872,8 @@ export interface ApiResponse<T> {
 }
 
 // Platform admin types
+export type PlatformPeriod = 'current_month' | 'last_30_days' | 'last_90_days' | 'ytd'
+
 export interface PlatformDashboard {
   organizations: {
     total: number
@@ -830,7 +882,7 @@ export interface PlatformDashboard {
     active: number
     inactive: number
     lastMonth: number
-    changePct: number
+    changePct: number | null
   }
   users: {
     total: number
@@ -839,11 +891,11 @@ export interface PlatformDashboard {
     gmv: number
     gmvCurrentMonth: number
     gmvPreviousMonth: number
-    gmvChangePct: number
+    gmvChangePct: number | null
     platformFees: number
     platformFeesCurrentMonth: number
     platformFeesPreviousMonth: number
-    platformFeesChangePct: number
+    platformFeesChangePct: number | null
   }
   subscriptions: {
     byPlan: { FREE: number; STARTER: number; PRO: number; BUSINESS: number }
@@ -854,7 +906,7 @@ export interface PlatformDashboard {
     revenue: number
     revenueCurrentMonth: number
     revenuePreviousMonth: number
-    revenueChangePct: number
+    revenueChangePct: number | null
   }
   health: {
     trialConversionRate: number
@@ -866,7 +918,7 @@ export interface PlatformDashboard {
     collectedGmv: number
     collectedGmvCurrentMonth: number
     collectedGmvPreviousMonth: number
-    collectedGmvChangePct: number
+    collectedGmvChangePct: number | null
     trialsExpiringSoon: Array<{
       id: string
       name: string
@@ -912,6 +964,77 @@ export interface PlatformDashboard {
   }>
 }
 
+export interface WarRoomVenue {
+  id: string
+  name: string
+  planTier: string
+  subscriptionStatus: string
+  isGrandfathered: boolean
+  isPaying: boolean
+  monthlyRevenue: number
+  planEndsAt: string | null
+  today: { orders: number; sales: number }
+  sameTimeLastWeek: { orders: number; sales: number }
+  week: { orders: number; sales: number }
+  /** Percent against the venue's own recent weekly average; null when there isn't enough history. */
+  changeFromUsual: number | null
+  /** Orders per business day, oldest first; the last entry is today. */
+  sparkline: number[]
+  firstOrderAt: string | null
+  lastOrderAt: string | null
+  printAgent: 'NONE' | 'ONLINE' | 'OFFLINE'
+  failedPrintsWeek: number
+}
+
+export interface PlatformWarRoom {
+  generatedAt: string
+  dataStart: string
+  summary: {
+    ordersToday: number
+    ordersSameTimeLastWeek: number
+    salesToday: number
+    salesSameTimeLastWeek: number
+    venuesTradingNow: number
+    venuesOrderedToday: number
+    venuesActiveWeek: number
+    mrr: number
+    payingCount: number
+    usingWithoutPayingCount: number
+  }
+  attention: Array<{
+    organizationId: string
+    name: string
+    kind: string
+    severity: 'critical' | 'warning' | 'info'
+    reason: string
+  }>
+  venues: WarRoomVenue[]
+}
+
+export interface PlatformAdminActivity {
+  organizations: Array<{
+    id: string
+    name: string
+    /** The latest of its admins' activity; null when none has been seen since tracking began. */
+    lastSeenAt: string | null
+    admins: Array<{
+      id: string
+      name: string
+      email: string | null
+      role: 'SUPER_ADMIN' | 'ADMIN'
+      lastSeenAt: string | null
+      lastLoginAt: string | null
+    }>
+  }>
+}
+
+export interface PlatformDailyOrders {
+  /** YYYY-MM-DD in Africa/Lagos, oldest first. The last entry is today. */
+  days: string[]
+  totals: number[]
+  organizations: Array<{ id: string; name: string; counts: number[] }>
+}
+
 export interface PlatformPosDashboard {
   organizations: {
     total: number
@@ -922,17 +1045,17 @@ export interface PlatformPosDashboard {
     /** Active paid subscriptions (not grandfathered, not test accounts). */
     paying: { total: number; byPlan: { STARTER: number; PRO: number; BUSINESS: number } }
     lastMonth: number
-    changePct: number
+    changePct: number | null
   }
   revenue: {
     gmv: number
     gmvCurrentMonth: number
     gmvPreviousMonth: number
-    gmvChangePct: number
+    gmvChangePct: number | null
     collectedGmv: number
     collectedGmvCurrentMonth: number
     collectedGmvPreviousMonth: number
-    collectedGmvChangePct: number
+    collectedGmvChangePct: number | null
   }
   orders: {
     byStatus: Record<string, { count: number; total: number }>
@@ -945,7 +1068,6 @@ export interface PlatformPosDashboard {
     printerAdoptionRate: number
     tableAdoption: number
     tableAdoptionRate: number
-    avgFulfillmentMinutes: number
   }
   recentSignups: Array<{
     id: string

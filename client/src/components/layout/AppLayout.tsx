@@ -20,6 +20,7 @@ import {
   KeyRound,
   Package,
   Trophy,
+  Gift,
 } from 'lucide-react'
 import {
   DashboardIcon,
@@ -43,20 +44,25 @@ import { OrgSwitcher } from './OrgSwitcher'
 import { MyPinModal } from './MyPinModal'
 import { TrialBanner } from '../shared/TrialBanner'
 import { ImpersonationBanner } from '../shared/ImpersonationBanner'
+import { SetupAccessBanner } from '../shared/SetupAccessBanner'
 import { useOrgSettingsSync } from '@/hooks/useOrgSettingsSync'
 import { useAnalyticsContext } from '@/hooks/useAnalyticsContext'
 import { SubscriptionExpiredBanner } from '../shared/SubscriptionExpiredBanner'
 import { OfflineQueueBanner } from '../pos/OfflineQueueBanner'
 import { TodayTakingsStrip } from '../pos/TodayTakingsStrip'
+import { OnlineOrdersStrip } from '../pos/OnlineOrdersStrip'
 import { useAuthStore } from '@/stores/auth'
 import { useLogout, useSwitchUser, useIdleLogout } from '@/hooks'
 import { useSubscription } from '@/hooks/useSubscription'
 import { useOrgModules, usePosMode } from '@/hooks/useOrgModules'
+import { useLoyaltyOn } from '@/hooks/useLoyaltyOn'
 import { cn } from '@/lib/utils'
 import { isPinEligible } from '@/lib/pin'
 import { can, canHoldPin } from '@/lib/permissions'
-import { getRestrictedHrefsUnion, type AllowedHref } from '@/lib/posRoleNav'
+import { dockHrefs, getRestrictedHrefsUnion, type AllowedHref } from '@/lib/posRoleNav'
 import { isRetailHidden, retailNavLabel, retailPageTitle } from '@/lib/retailNav'
+import { RESTAURANT_GROUP_HREFS, RESTAURANT_NAV_LABELS } from '@/lib/restaurantNav'
+import { navPageTitle } from '@/lib/navTitle'
 import type { PlanTier } from '@/types'
 
 export function AppLayout() {
@@ -75,6 +81,10 @@ export function AppLayout() {
   const { hasRequiredPlan } = useSubscription()
   const { hasPos, hasInvoicing } = useOrgModules()
   const { isRetail } = usePosMode()
+  const loyaltyOn = useLoyaltyOn()
+  const isRestaurantWithInvoicing = !isRetail && hasPos && hasInvoicing
+  // With both modules the till comes first: it takes the dock, and invoicing moves into More
+  const posFirst = hasInvoicing && (isRetail || hasPos)
   // A retail sale is created and paid in one step at checkout, so the /pos/orders list is really a
   // sales history there — mirrors the same relabel in Sidebar.tsx.
   const ordersLabel = isRetail ? 'Sales' : 'Orders'
@@ -87,8 +97,13 @@ export function AppLayout() {
 
   const getPageTitle = () => {
     const path = location.pathname
-    const retailTitle = isRetail ? retailPageTitle(path) : undefined
-    if (retailTitle) return retailTitle
+    const moduleTitle = isRetail
+      ? retailPageTitle(path)
+      : isRestaurantWithInvoicing
+        ? navPageTitle(RESTAURANT_NAV_LABELS, path)
+        : undefined
+    if (moduleTitle) return moduleTitle
+    if (path.startsWith('/businesses')) return 'All businesses'
     if (path.startsWith('/dashboard')) return 'Overview'
     if (path.startsWith('/pos/dashboard')) return 'Dashboard'
     if (path.startsWith('/clients')) return 'Clients'
@@ -107,6 +122,7 @@ export function AppLayout() {
     if (path.startsWith('/pos/drinks')) return 'Drinks'
     if (path.startsWith('/pos/reports')) return 'POS Reports'
     if (path.startsWith('/pos/leaderboard')) return 'Leaderboard'
+    if (path.startsWith('/pos/loyalty')) return 'Loyalty'
     if (path.startsWith('/pos/waiters')) return 'Waiters'
     if (path.startsWith('/pos/shift')) return 'Shift'
     if (path.startsWith('/pos/order')) return 'Order'
@@ -144,18 +160,20 @@ export function AppLayout() {
   }
 
   const navItems = restrictedHrefsUnion
-    ? restrictedHrefsUnion
+    ? // Only the top few go in the dock; the More drawer lists the rest (see DOCK_MAX)
+      dockHrefs(
         // Same retail filtering/naming the desktop sidebar applies — without it a retail cashier's
         // dock linked to Menu/Categories/Tables, which just bounce back to Sell
-        .filter((href) => !(isRetail && isRetailHidden(href)))
+        restrictedHrefsUnion.filter((href) => !(isRetail && isRetailHidden(href))),
+      )
         .map((href) => {
           const item = RESTRICTED_NAV_ITEMS_BY_HREF[href]
           return { href, ...item, name: isRetail ? retailNavLabel(href, item.name) : item.name }
         })
-    : hasInvoicing && isRetail
+    : posFirst
     ? [
-        // A retail org's main job is the till, so the shop stays in the dock even with invoicing
-        // on — the invoicing pages move to the "Invoicing" group in More instead
+        // A shop's or restaurant's main job is the till, so it stays in the dock even with
+        // invoicing on — the invoicing pages move to the "Invoicing" group in More instead
         { name: 'Dashboard', href: '/pos/dashboard', icon: DashboardIcon },
         { name: 'Sell', href: '/pos/order/new', icon: ShoppingCart },
         { name: ordersLabel, href: '/pos/orders', icon: Receipt },
@@ -179,15 +197,15 @@ export function AppLayout() {
 
   type MoreItem = { name: string; href: string; icon: React.ComponentType<{ className?: string }>; requiresPlan?: PlanTier; visible?: boolean }
 
-  const moreGroups: Array<{ label: string; items: MoreItem[] }> = [
+  const defaultMoreGroups: Array<{ label: string; items: MoreItem[] }> = [
     {
-      // Only for retail + invoicing: these sit in the dock for every other invoicing org, but a
-      // retail dock holds the shop instead (see navItems above)
+      // Only for POS + invoicing: these sit in the dock for an invoicing-only org, but otherwise
+      // the dock holds the till instead (see navItems above)
       label: 'Invoicing',
       items: [
-        { name: 'Overview', href: '/dashboard', icon: DashboardIcon, requiresPlan: 'PRO' as PlanTier, visible: hasInvoicing && isRetail },
-        { name: 'Clients', href: '/clients', icon: ClientsIcon, visible: hasInvoicing && isRetail },
-        { name: 'Payments', href: '/payments', icon: PaymentsIcon, visible: hasInvoicing && isRetail },
+        { name: 'Overview', href: '/dashboard', icon: DashboardIcon, requiresPlan: 'PRO' as PlanTier, visible: posFirst },
+        { name: 'Clients', href: '/clients', icon: ClientsIcon, visible: posFirst },
+        { name: 'Payments', href: '/payments', icon: PaymentsIcon, visible: posFirst },
       ] as MoreItem[],
     },
     {
@@ -249,6 +267,7 @@ export function AppLayout() {
         { name: 'Reports', href: '/reports', icon: ReportsIcon, requiresPlan: 'PRO' as PlanTier, visible: canViewReports && hasInvoicing },
         { name: 'POS Reports', href: '/pos/reports', icon: ReportsIcon, visible: hasPos },
         { name: 'Leaderboard', href: '/pos/leaderboard', icon: Trophy, visible: hasPos && !isRetail && can(user, 'LEADERBOARD_VIEW') },
+        { name: 'Loyalty', href: '/pos/loyalty', icon: Gift, visible: hasPos && can(user, 'LOYALTY_REPORT') && loyaltyOn },
         { name: 'AI Chat', href: '/ai-chat', icon: AiChatIcon, requiresPlan: 'PRO' as PlanTier, visible: canViewReports && hasInvoicing },
         { name: 'AI Chat', href: '/pos/ai-chat', icon: AiChatIcon, requiresPlan: 'PRO' as PlanTier, visible: hasPos && isAdmin },
         { name: 'Payments', href: '/pos/payments', icon: CreditCard, visible: hasPos && can(user, 'POS_PAYMENTS_VIEW') },
@@ -269,6 +288,17 @@ export function AppLayout() {
       ] as MoreItem[],
     },
   ]
+
+  const moreItemsByHref = new Map(defaultMoreGroups.flatMap((group) => group.items.map((item) => [item.href, item])))
+  const regroupedForRestaurant = RESTAURANT_GROUP_HREFS.map(({ title, hrefs }) => ({
+    label: title,
+    // Setup also takes the admin items, as in Sidebar.tsx
+    items: (title === 'Setup' ? [...hrefs, '/settings/users', '/settings', '/settings/billing'] : hrefs).flatMap(
+      (href) => moreItemsByHref.get(href) ?? [],
+    ),
+  }))
+
+  const moreGroups = (isRestaurantWithInvoicing ? regroupedForRestaurant : defaultMoreGroups)
     .map((group) => ({
       ...group,
       label: isRetail && group.label === 'Floor Operations' ? 'Shop' : group.label,
@@ -277,7 +307,11 @@ export function AppLayout() {
         .filter((item) =>
           restrictedHrefsUnion ? (restrictedHrefsUnion as string[]).includes(item.href) : item.visible !== false,
         )
-        .map((item) => (isRetail ? { ...item, name: retailNavLabel(item.href, item.name) } : item)),
+        .map((item) => {
+          if (isRetail) return { ...item, name: retailNavLabel(item.href, item.name) }
+          if (isRestaurantWithInvoicing) return { ...item, name: RESTAURANT_NAV_LABELS[item.href] ?? item.name }
+          return item
+        }),
     }))
     .filter((group) => group.items.length > 0)
 
@@ -295,6 +329,7 @@ export function AppLayout() {
 
       <main className="flex flex-1 flex-col overflow-hidden relative">
         <ImpersonationBanner />
+        <SetupAccessBanner />
         <SubscriptionExpiredBanner />
         {/* Mobile header with brand mark (with top notch safe-area support) */}
         <div className="flex h-[calc(3.5rem+env(safe-area-inset-top,0px))] pt-[env(safe-area-inset-top,0px)] items-center justify-between bg-background/80 backdrop-blur-md px-6 lg:hidden border-b border-[#eef4ff]/50 z-30 print:hidden">
@@ -308,6 +343,7 @@ export function AppLayout() {
 
         <TrialBanner />
         <OfflineQueueBanner />
+        {hasPos && !isRetail && location.pathname !== '/pos/online-orders' && <OnlineOrdersStrip />}
         {/* Floor pages only — the dashboard already shows these figures, and the kitchen boards aren't about money */}
         {location.pathname.startsWith('/pos/') &&
           !['/pos/dashboard', '/pos/kitchen', '/pos/drinks'].some((p) => location.pathname.startsWith(p)) && <TodayTakingsStrip />}
@@ -425,9 +461,20 @@ export function AppLayout() {
                     <p className="truncate text-sm font-bold text-foreground">
                       {user?.firstName} {user?.lastName}
                     </p>
-                    <OrgSwitcher />
+                    <OrgSwitcher onNavigate={() => setMoreOpen(false)} />
                   </div>
                 </div>
+
+                {(user?.isPlatformManager || user?.isPlatformAdmin) && (
+                  <Link
+                    to="/setups"
+                    onClick={() => setMoreOpen(false)}
+                    className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[#0037b0] bg-[#0037b0]/5 hover:bg-[#0037b0]/10 transition-colors border border-[#0037b0]/10"
+                  >
+                    <ShieldIcon className="h-5 w-5" />
+                    Business setups
+                  </Link>
+                )}
 
                 {user?.isPlatformAdmin && (
                   <Link

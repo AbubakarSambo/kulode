@@ -1,7 +1,11 @@
 import apiClient from './client'
 import type {
   PlatformDashboard,
+  PlatformPeriod,
   PlatformPosDashboard,
+  PlatformDailyOrders,
+  PlatformWarRoom,
+  PlatformAdminActivity,
   ApiResponse,
   PlatformOrganizationsResponse,
   PlatformOrganizationDetails,
@@ -93,16 +97,33 @@ export const platformApi = {
     await apiClient.post('/impersonation/exit')
   },
 
-  getDashboard: async (startDate?: string, endDate?: string): Promise<PlatformDashboard> => {
+  getDashboard: async (period: PlatformPeriod): Promise<PlatformDashboard> => {
     const response = await apiClient.get<ApiResponse<PlatformDashboard>>('/platform/dashboard', {
-      params: { startDate, endDate }
+      params: { period },
     })
     return response.data.data
   },
 
-  getPosDashboard: async (startDate?: string, endDate?: string): Promise<PlatformPosDashboard> => {
+  getPosDashboard: async (period: PlatformPeriod): Promise<PlatformPosDashboard> => {
     const response = await apiClient.get<ApiResponse<PlatformPosDashboard>>('/platform/pos-dashboard', {
-      params: { startDate, endDate },
+      params: { period },
+    })
+    return response.data.data
+  },
+
+  getWarRoom: async (): Promise<PlatformWarRoom> => {
+    const response = await apiClient.get<ApiResponse<PlatformWarRoom>>('/platform/war-room')
+    return response.data.data
+  },
+
+  getAdminActivity: async (): Promise<PlatformAdminActivity> => {
+    const response = await apiClient.get<ApiResponse<PlatformAdminActivity>>('/platform/admin-activity')
+    return response.data.data
+  },
+
+  getDailyOrders: async (days: number): Promise<PlatformDailyOrders> => {
+    const response = await apiClient.get<ApiResponse<PlatformDailyOrders>>('/platform/daily-orders', {
+      params: { days },
     })
     return response.data.data
   },
@@ -203,6 +224,11 @@ export const platformApi = {
       { roles },
     )
     return response.data.data
+  },
+
+  /** Takes a user out of an org that isn't their primary one. */
+  removeOrganizationAccess: async (userId: string, organizationId: string): Promise<void> => {
+    await apiClient.delete(`/platform/users/${userId}/organizations/${organizationId}`)
   },
 
   grantOrganizationAccess: async (

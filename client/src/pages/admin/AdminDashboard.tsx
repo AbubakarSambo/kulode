@@ -31,9 +31,14 @@ import { useStartImpersonation } from '@/hooks/useImpersonation'
 import { getPostAuthRoute } from '@/lib/authRouting'
 import { formatCurrency } from '@/lib/utils'
 import { GoLivePanel } from './GoLivePanel'
+import { PlatformManagersPanel } from './PlatformManagersPanel'
+import { WrappedAnalyticsPanel } from './WrappedAnalyticsPanel'
+import { DailyOrdersPanel } from './DailyOrdersPanel'
+import { WarRoomPanel } from './WarRoomPanel'
+import { AdminActivityPanel } from './AdminActivityPanel'
 import { PrinterDiagnosticsModal } from './PrinterDiagnosticsModal'
 import { toast } from 'sonner'
-import type { PlatformOrganizationDetails, PlatformOrganization, OrgModule, PosMode, UserRole, PlatformUserLookup } from '@/types'
+import type { PlatformOrganizationDetails, PlatformOrganization, OrgModule, PosMode, UserRole, PlatformUserLookup, PlatformPeriod } from '@/types'
 import {
   ResponsiveContainer,
   AreaChart,
@@ -201,13 +206,25 @@ function MoMBadge({ value }: { value: number | undefined | null }) {
   )
 }
 
+type AdminTab =
+  | 'warRoom'
+  | 'admins'
+  | 'pos'
+  | 'invoicing'
+  | 'organizations'
+  | 'revenue'
+  | 'vendorPayouts'
+  | 'userAccess'
+  | 'managers'
+  | 'wrapped'
+
 export function AdminDashboardPage() {
   const navigate = useNavigate()
   const user = useAuthStore((state) => state.user)
   const startImpersonation = useStartImpersonation()
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'pos' | 'organizations' | 'revenue' | 'vendorPayouts' | 'userAccess'>('overview')
-  const [periodFilter, setPeriodFilter] = useState<'current_month' | 'last_30_days' | 'last_90_days' | 'ytd'>('current_month')
+  const [activeTab, setActiveTab] = useState<AdminTab>('warRoom')
+  const [periodFilter, setPeriodFilter] = useState<PlatformPeriod>('current_month')
 
   const getComparisonLabel = (filter: typeof periodFilter) => {
     switch (filter) {
@@ -216,41 +233,12 @@ export function AdminDashboardPage() {
       case 'last_90_days':
         return 'vs prior 90d'
       case 'ytd':
-        return 'vs prior YTD'
+        return 'vs same days last year'
       case 'current_month':
       default:
-        return 'vs last month'
+        return 'vs same days last month'
     }
   }
-
-  // Helper for period dates
-  const getPeriodDates = (filter: typeof periodFilter) => {
-    const now = new Date()
-    let startDate: Date
-    const endDate = now
-
-    switch (filter) {
-      case 'last_30_days':
-        startDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)
-        break;
-      case 'last_90_days':
-        startDate = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000)
-        break;
-      case 'ytd':
-        startDate = new Date(now.getFullYear(), 0, 1)
-        break;
-      case 'current_month':
-      default:
-        startDate = new Date(now.getFullYear(), now.getMonth(), 1)
-        break;
-    }
-    return {
-      startDate: startDate.toISOString().split('T')[0],
-      endDate: endDate.toISOString().split('T')[0],
-    }
-  }
-
-  const { startDate, endDate } = getPeriodDates(periodFilter)
 
   // Organizations query state
   const [search, setSearch] = useState('')
@@ -285,15 +273,15 @@ export function AdminDashboardPage() {
 
   // Dashboard Overview Query
   const { data: dashboardData, isLoading: isLoadingDashboard } = useQuery({
-    queryKey: ['platform', 'dashboard', { startDate, endDate }],
-    queryFn: () => platformApi.getDashboard(startDate, endDate),
-    enabled: !!user?.isPlatformAdmin && activeTab !== 'organizations' && activeTab !== 'pos',
+    queryKey: ['platform', 'dashboard', periodFilter],
+    queryFn: () => platformApi.getDashboard(periodFilter),
+    enabled: !!user?.isPlatformAdmin && (activeTab === 'invoicing' || activeTab === 'revenue'),
   })
 
   // POS Dashboard Query
   const { data: posDashboardData, isLoading: isLoadingPosDashboard } = useQuery({
-    queryKey: ['platform', 'pos-dashboard', { startDate, endDate }],
-    queryFn: () => platformApi.getPosDashboard(startDate, endDate),
+    queryKey: ['platform', 'pos-dashboard', periodFilter],
+    queryFn: () => platformApi.getPosDashboard(periodFilter),
     enabled: !!user?.isPlatformAdmin && activeTab === 'pos',
   })
 
@@ -359,7 +347,7 @@ export function AdminDashboardPage() {
 
   if (!user?.isPlatformAdmin) return null
 
-  const handleTabChange = (tab: 'overview' | 'pos' | 'organizations' | 'revenue' | 'vendorPayouts' | 'userAccess') => {
+  const handleTabChange = (tab: AdminTab) => {
     setActiveTab(tab)
   }
 
@@ -371,6 +359,8 @@ export function AdminDashboardPage() {
         title="Platform Admin"
         description="Overview of all organizations, revenue growth, and tenant control parameters."
         action={
+          // The war room and admin activity are about now, so a period has nothing to do there.
+          activeTab !== 'warRoom' && activeTab !== 'admins' && (
           <div className="flex items-center gap-2">
             <span className="text-[10px] font-bold text-[#434655] uppercase tracking-wider">Period:</span>
             <div className="w-44">
@@ -386,13 +376,14 @@ export function AdminDashboardPage() {
               />
             </div>
           </div>
+          )
         }
       />
 
       {/* Tabs Navigation */}
       <div className="px-6 border-b border-slate-200/50 bg-white">
         <div className="flex gap-6">
-          {(['overview', 'pos', 'organizations', 'revenue', 'vendorPayouts', 'userAccess'] as const).map((tab) => (
+          {(['warRoom', 'admins', 'pos', 'invoicing', 'organizations', 'revenue', 'vendorPayouts', 'userAccess', 'managers', 'wrapped'] as const).map((tab) => (
             <button
               key={tab}
               onClick={() => handleTabChange(tab)}
@@ -402,12 +393,16 @@ export function AdminDashboardPage() {
                   : 'text-slate-400 hover:text-slate-600'
               }`}
             >
-              {tab === 'overview' && 'Overview'}
+              {tab === 'warRoom' && 'War Room'}
+              {tab === 'admins' && 'Admins'}
               {tab === 'pos' && 'POS'}
+              {tab === 'invoicing' && 'Invoicing'}
               {tab === 'organizations' && 'Organizations'}
               {tab === 'revenue' && 'Revenue & Billing'}
               {tab === 'vendorPayouts' && 'Vendor Payouts'}
               {tab === 'userAccess' && 'Multi-Org Access'}
+              {tab === 'managers' && 'Managers'}
+              {tab === 'wrapped' && 'Year in review'}
               {activeTab === tab && (
                 <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#0037b0] rounded-full" />
               )}
@@ -417,8 +412,12 @@ export function AdminDashboardPage() {
       </div>
 
       <div className="flex-1 overflow-auto p-4 sm:p-6">
-        {/* OVERVIEW TAB */}
-        {activeTab === 'overview' && (
+        {activeTab === 'warRoom' && <WarRoomPanel onOpenOrganization={setEditingOrgId} />}
+
+        {activeTab === 'admins' && <AdminActivityPanel onOpenOrganization={setEditingOrgId} />}
+
+        {/* INVOICING TAB */}
+        {activeTab === 'invoicing' && (
           <>
             {isLoadingDashboard ? (
               <div className="flex items-center justify-center py-12">
@@ -445,7 +444,7 @@ export function AdminDashboardPage() {
                           </p>
                           <div className="mt-2 flex items-center gap-1.5">
                             <MoMBadge value={dashboardData.subscriptions.revenueChangePct} />
-                            <span className="text-[10px] text-blue-200">{getComparisonLabel(periodFilter)}</span>
+                            {dashboardData.subscriptions.revenueChangePct !== null && <span className="text-[10px] text-blue-200">{getComparisonLabel(periodFilter)}</span>}
                           </div>
                         </div>
                         <div className="rounded-2xl bg-white/10 p-3 shrink-0 ml-2">
@@ -547,7 +546,7 @@ export function AdminDashboardPage() {
                           </p>
                           <div className="mt-2 flex items-center gap-1.5">
                             <MoMBadge value={dashboardData.health.collectedGmvChangePct} />
-                            <span className="text-[10px] text-[#434655]">{getComparisonLabel(periodFilter)}</span>
+                            {dashboardData.health.collectedGmvChangePct !== null && <span className="text-[10px] text-[#434655]">{getComparisonLabel(periodFilter)}</span>}
                           </div>
                         </div>
                         <div className="rounded-2xl bg-[#eef4ff] p-3 shrink-0 ml-2">
@@ -819,6 +818,7 @@ export function AdminDashboardPage() {
         {/* POS TAB */}
         {activeTab === 'pos' && (
           <>
+            <DailyOrdersPanel />
             {isLoadingPosDashboard ? (
               <div className="flex items-center justify-center py-12">
                 <div className="flex flex-col items-center gap-3">
@@ -829,7 +829,7 @@ export function AdminDashboardPage() {
             ) : posDashboardData ? (
               <div className="space-y-6">
                 {/* Stats Cards Row */}
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   <Card className="border-0 shadow-[0px_12px_32px_rgba(0,55,176,0.12)] rounded-3xl bg-gradient-to-br from-[#0037b0] to-[#1d4ed8] text-white hover:shadow-[0px_16px_40px_rgba(0,55,176,0.16)] transition-all relative hover:z-20">
                     <CardContent className="p-6">
                       <div className="flex items-start justify-between">
@@ -843,7 +843,7 @@ export function AdminDashboardPage() {
                           </p>
                           <div className="mt-2 flex items-center gap-1.5">
                             <MoMBadge value={posDashboardData.revenue.gmvChangePct} />
-                            <span className="text-[10px] text-blue-200">{getComparisonLabel(periodFilter)}</span>
+                            {posDashboardData.revenue.gmvChangePct !== null && <span className="text-[10px] text-blue-200">{getComparisonLabel(periodFilter)}</span>}
                           </div>
                         </div>
                         <div className="rounded-2xl bg-white/10 p-3 shrink-0 ml-2">
@@ -866,7 +866,7 @@ export function AdminDashboardPage() {
                           </p>
                           <div className="mt-2 flex items-center gap-1.5">
                             <MoMBadge value={posDashboardData.revenue.collectedGmvChangePct} />
-                            <span className="text-[10px] text-[#434655]">{getComparisonLabel(periodFilter)}</span>
+                            {posDashboardData.revenue.collectedGmvChangePct !== null && <span className="text-[10px] text-[#434655]">{getComparisonLabel(periodFilter)}</span>}
                           </div>
                         </div>
                         <div className="rounded-2xl bg-[#eef4ff] p-3 shrink-0 ml-2">
@@ -913,28 +913,6 @@ export function AdminDashboardPage() {
                     </CardContent>
                   </Card>
 
-                  <Card className="border-0 shadow-[0px_12px_32px_rgba(0,55,176,0.04)] rounded-3xl bg-white hover:shadow-[0px_16px_40px_rgba(0,55,176,0.08)] transition-all relative hover:z-20">
-                    <CardContent className="p-6">
-                      <div className="flex items-start justify-between">
-                        <div className="flex-1 min-w-0">
-                          <p className="text-[10px] font-semibold uppercase tracking-wider text-[#434655] flex items-center gap-1">
-                            Avg. Fulfillment Time
-                            <MetricTooltip content="Average minutes from order placed to order closed+paid this period — a proxy for how smoothly the floor/kitchen is running." />
-                          </p>
-                          <p className="mt-1.5 text-2xl font-bold tracking-tight text-[#121c28]">
-                            {posDashboardData.health.avgFulfillmentMinutes.toFixed(0)}
-                            <span className="text-sm font-semibold text-[#434655] ml-1">min</span>
-                          </p>
-                          <div className="mt-2 flex items-center gap-1.5">
-                            <span className="text-[10px] text-[#434655]">order placed → closed &amp; paid</span>
-                          </div>
-                        </div>
-                        <div className="rounded-2xl bg-[#eef4ff] p-3 shrink-0 ml-2">
-                          <HugeiconsIcon icon={AnalyticsIcon} size={18} strokeWidth={1.5} className="text-[#0037b0]" />
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
                 </div>
 
                 {/* Adoption + Org counts row */}
@@ -1412,7 +1390,9 @@ export function AdminDashboardPage() {
                       </p>
                       <div className="mt-4 flex items-center gap-1.5 text-[10px] font-semibold text-[#bfdbfe]">
                         <MoMBadge value={dashboardData.subscriptions.revenueChangePct} />
-                        <span>{getComparisonLabel(periodFilter)} ({formatCurrency(dashboardData.subscriptions.revenuePreviousMonth)})</span>
+                        {dashboardData.subscriptions.revenueChangePct !== null && (
+                          <span>{getComparisonLabel(periodFilter)} ({formatCurrency(dashboardData.subscriptions.revenuePreviousMonth)})</span>
+                        )}
                       </div>
                     </CardContent>
                   </Card>
@@ -1732,6 +1712,8 @@ export function AdminDashboardPage() {
 
         {/* USER ACCESS TAB */}
         {activeTab === 'userAccess' && <UserOrgAccessPanel />}
+        {activeTab === 'managers' && <PlatformManagersPanel />}
+        {activeTab === 'wrapped' && <WrappedAnalyticsPanel />}
       </div>
 
       {/* Edit Organization Modal */}
@@ -1792,6 +1774,18 @@ function MembershipRolesRow({
     },
   })
 
+  const removeMutation = useMutation({
+    mutationFn: () => platformApi.removeOrganizationAccess(userId, membership.organizationId),
+    onSuccess: () => {
+      toast.success(`Removed from ${membership.organization.name}`)
+      onSaved()
+    },
+    onError: (err: unknown) => {
+      const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
+      toast.error('Failed to remove', { description: message || 'Please try again' })
+    },
+  })
+
   const toggle = (role: UserRole) =>
     setSelected((prev) => (prev.includes(role) ? prev.filter((r) => r !== role) : [...prev, role]))
 
@@ -1820,6 +1814,20 @@ function MembershipRolesRow({
               }}
             >
               Edit roles
+            </Button>
+          )}
+          {!editing && !membership.isDefault && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="text-red-600"
+              isLoading={removeMutation.isPending}
+              onClick={() => {
+                if (window.confirm(`Remove this user from ${membership.organization.name}? They lose access straight away.`)) removeMutation.mutate()
+              }}
+            >
+              Remove
             </Button>
           )}
         </div>

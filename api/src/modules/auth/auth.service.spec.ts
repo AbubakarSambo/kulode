@@ -21,6 +21,7 @@ function createMockPrisma() {
       findUniqueOrThrow: jest.fn(),
       create: jest.fn(),
     },
+    orgSetup: { findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
     userOrganization: {
       findUnique: jest.fn(),
       findMany: jest.fn(),
@@ -200,6 +201,22 @@ describe('AuthService — register', () => {
       organizationName: 'Spam Co',
     } as any);
     expect(result.email).toBe('bot@spam.com');
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('logs a honeypot hit with where it came from, but never the full email address', async () => {
+    const warn = jest.spyOn((service as any).logger, 'warn').mockImplementation(() => undefined);
+    const body = { _hp: 'bot', email: 'bot@spam.com', firstName: 'Bot', lastName: 'Bot', organizationName: 'Spam Co' };
+
+    await service.register({ ...body, password: 'pass' } as any, { ip: '1.2.3.4', origin: 'https://x.test', userAgent: 'curl/8' });
+    await service.registerMagicLink(body as any, { ip: '1.2.3.4' });
+
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(warn.mock.calls[0][0]).toContain('method=password');
+    expect(warn.mock.calls[0][0]).toContain('emailDomain=spam.com');
+    expect(warn.mock.calls[0][0]).toContain('ip=1.2.3.4');
+    expect(warn.mock.calls[1][0]).toContain('method=magic_link');
+    for (const [line] of warn.mock.calls) expect(line).not.toContain('bot@spam.com');
     expect(prisma.user.findUnique).not.toHaveBeenCalled();
   });
 
@@ -435,9 +452,36 @@ describe('AuthService — switchOrganization', () => {
       expect.objectContaining({ where: { userId: 'user-1', organizationId: { not: 'org-1' } } }),
     );
     expect(result).toEqual([
-      { organizationId: 'org-1', organizationName: 'Acme Ltd', organizationSlug: 'acme-ltd', roles: ['SUPER_ADMIN'], isDefault: true },
-      { organizationId: 'org-2', organizationName: 'Second Branch', organizationSlug: 'second-branch', roles: ['MANAGER'], isDefault: false },
+      { organizationId: 'org-1', organizationName: 'Acme Ltd', organizationSlug: 'acme-ltd', roles: ['SUPER_ADMIN'], isDefault: true, hasSalesDashboard: true },
+      { organizationId: 'org-2', organizationName: 'Second Branch', organizationSlug: 'second-branch', roles: ['MANAGER'], isDefault: false, hasSalesDashboard: true },
     ]);
+  });
+
+  it('marks which businesses belong in the all-businesses view', async () => {
+    const member = (id: string, roles: string[], enabledModules = 'POS') => ({
+      organizationId: id,
+      roles,
+      organization: { id, name: id, slug: id, enabledModules },
+    });
+    prisma.user.findUnique.mockResolvedValue({
+      organizationId: 'owned',
+      roles: ['SUPER_ADMIN'],
+      organization: { id: 'owned', name: 'owned', slug: 'owned', enabledModules: 'BOTH' },
+    });
+    prisma.userOrganization.findMany.mockResolvedValue([
+      member('supervises', ['SUPERVISOR']),
+      member('waits-tables', ['WAITER']),
+      member('invoicing-only', ['ADMIN'], 'INVOICING'),
+      member('setting-up', ['ADMIN']),
+    ]);
+    prisma.orgSetup.findMany.mockResolvedValue([{ organizationId: 'setting-up' }]);
+
+    const result = await service.getMyOrganizations('user-1');
+
+    expect(prisma.orgSetup.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { managerId: 'user-1', accessEndedAt: null } }),
+    );
+    expect(result.filter((o) => o.hasSalesDashboard).map((o) => o.organizationId)).toEqual(['owned', 'supervises']);
   });
 });
 

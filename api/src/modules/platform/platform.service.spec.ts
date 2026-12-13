@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { PlatformService } from './platform.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -15,6 +15,7 @@ function createMockPrisma() {
     userOrganization: {
       upsert: jest.fn(),
       updateMany: jest.fn((args) => args),
+      deleteMany: jest.fn(),
     },
     $transaction: jest.fn(),
   };
@@ -123,6 +124,32 @@ describe('PlatformService — multi-org admin', () => {
     });
   });
 
+  describe('removeOrganizationAccess', () => {
+    beforeEach(() => {
+      prisma.organization.findUnique.mockResolvedValue({ id: 'org-1', name: 'Acme' });
+    });
+
+    it('deletes the membership for another org', async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: 'user-1', firstName: 'Ada', organizationId: 'org-home' });
+      prisma.userOrganization.deleteMany.mockResolvedValue({ count: 1 });
+      const result = await service.removeOrganizationAccess('user-1', 'org-1');
+      expect(prisma.userOrganization.deleteMany).toHaveBeenCalledWith({ where: { userId: 'user-1', organizationId: 'org-1' } });
+      expect(result).toEqual({ organizationId: 'org-1', organizationName: 'Acme' });
+    });
+
+    it('refuses to remove the primary org', async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: 'user-1', firstName: 'Ada', organizationId: 'org-1' });
+      await expect(service.removeOrganizationAccess('user-1', 'org-1')).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.userOrganization.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it('404s when they are not a member', async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: 'user-1', firstName: 'Ada', organizationId: 'org-home' });
+      prisma.userOrganization.deleteMany.mockResolvedValue({ count: 0 });
+      await expect(service.removeOrganizationAccess('user-1', 'org-1')).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
   describe('updateMembershipRoles', () => {
     beforeEach(() => {
       prisma.organization.findUnique.mockResolvedValue({ id: 'org-1', name: 'Acme' });
@@ -165,10 +192,86 @@ describe('PlatformService — multi-org admin', () => {
       expect(result.isDefault).toBe(false);
     });
 
+    it("clears a member's PIN when their new roles there cannot hold one", async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: 'user-1', organizationId: 'org-home', roles: ['MANAGER'] });
+      prisma.userOrganization.updateMany.mockResolvedValue({ count: 1 });
+      await service.updateMembershipRoles('user-1', 'org-1', ['STAFF']);
+      expect(prisma.userOrganization.updateMany).toHaveBeenCalledWith({
+        where: { userId: 'user-1', organizationId: 'org-1' },
+        data: { roles: ['STAFF'], pinHash: null, pinSetAt: null },
+      });
+    });
+
     it('404s when the user is not a member of that org', async () => {
       prisma.user.findUnique.mockResolvedValue({ id: 'user-1', firstName: 'Agishi', organizationId: 'org-home', roles: [] });
       prisma.userOrganization.updateMany.mockResolvedValue({ count: 0 });
       await expect(service.updateMembershipRoles('user-1', 'org-1', ['ADMIN'])).rejects.toThrow(NotFoundException);
     });
+  });
+});
+
+describe('PlatformService — daily orders', () => {
+  const prisma = { organization: { findMany: jest.fn() }, $queryRaw: jest.fn() };
+  const service = new PlatformService(prisma as unknown as PrismaService);
+  const originalDemoOrgIds = process.env.DEMO_ORG_IDS;
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    // 00:30 on the 29th in Lagos, which is still the 28th's business day until 5am.
+    jest.useFakeTimers().setSystemTime(new Date('2026-11-28T23:30:00.000Z'));
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+    if (originalDemoOrgIds === undefined) delete process.env.DEMO_ORG_IDS;
+    else process.env.DEMO_ORG_IDS = originalDemoOrgIds;
+  });
+
+  it('ends on the current business day and queries from 5am Lagos 30 days back', async () => {
+    prisma.organization.findMany.mockResolvedValue([{ id: 'org-1', name: 'Acme' }]);
+    prisma.$queryRaw.mockResolvedValue([]);
+
+    const result = await service.getDailyOrders('14');
+
+    expect(result.days).toHaveLength(14);
+    expect(result.days[0]).toBe('2026-11-15');
+    expect(result.days[13]).toBe('2026-11-28');
+    expect(prisma.$queryRaw.mock.calls[0]).toContainEqual(new Date('2026-10-30T04:00:00.000Z'));
+  });
+
+  it('zero-fills quiet days, keeps recently active orgs, drops dormant ones and totals each day', async () => {
+    prisma.organization.findMany.mockResolvedValue([
+      { id: 'busy', name: 'Busy' },
+      { id: 'stopped', name: 'Stopped' },
+      { id: 'dormant', name: 'Dormant' },
+    ]);
+    prisma.$queryRaw.mockResolvedValue([
+      { organizationId: 'busy', day: '2026-11-27', orderCount: 5 },
+      { organizationId: 'busy', day: '2026-11-28', orderCount: 2 },
+      // Inside the 30-day lookback but before the 8 days shown.
+      { organizationId: 'stopped', day: '2026-11-05', orderCount: 9 },
+    ]);
+
+    const result = await service.getDailyOrders('8');
+
+    expect(result.organizations).toEqual([
+      { id: 'busy', name: 'Busy', counts: [0, 0, 0, 0, 0, 0, 5, 2] },
+      { id: 'stopped', name: 'Stopped', counts: [0, 0, 0, 0, 0, 0, 0, 0] },
+    ]);
+    expect(result.totals).toEqual([0, 0, 0, 0, 0, 0, 5, 2]);
+  });
+
+  it('leaves out test accounts and demo orgs, and clamps the range', async () => {
+    process.env.DEMO_ORG_IDS = 'demo-1, demo-2';
+    prisma.organization.findMany.mockResolvedValue([]);
+
+    expect((await service.getDailyOrders('1000')).days).toHaveLength(90);
+    expect((await service.getDailyOrders('abc')).days).toHaveLength(14);
+    expect(prisma.organization.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ isTestAccount: false, id: { notIn: ['demo-1', 'demo-2'] } }),
+      }),
+    );
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,6 @@
 import * as bcrypt from 'bcrypt';
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { OrdersService } from './orders.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -24,7 +24,7 @@ type TxMock = ReturnType<typeof createTxMock>;
 
 function createTxMock() {
   return {
-    order: { updateMany: jest.fn(), findUniqueOrThrow: jest.fn(), update: jest.fn(), findFirst: jest.fn() },
+    order: { updateMany: jest.fn(), findUniqueOrThrow: jest.fn(), update: jest.fn(), findFirst: jest.fn(), findUnique: jest.fn() },
     orderItem: {
       create: jest.fn(),
       // recomputeOrderTotals always re-derives subtotal from this — defaults to "no rows"
@@ -64,13 +64,19 @@ function createMockPrisma() {
       findUniqueOrThrow: jest.fn(),
     },
     menuItem: { findMany: jest.fn() },
+    // setCustomer asks whether the closing payment was auto-recorded.
+    payment: { count: jest.fn().mockResolvedValue(0) },
+    deliveryArea: { findFirst: jest.fn() },
+    // Credit sales need no approval unless a test turns it on
     organization: { findUniqueOrThrow: jest.fn(), findUnique: jest.fn().mockResolvedValue({ tipsEnabled: true }) },
     // Receipt data reads the active tip total.
     tip: { aggregate: jest.fn().mockResolvedValue({ _sum: { amount: null } }) },
+    walletTransaction: { findFirst: jest.fn().mockResolvedValue(null) },
     customer: { findFirst: jest.fn() },
     // setCustomer checks for redeemed-reward lines before moving an order to someone else.
     orderItem: { count: jest.fn().mockResolvedValue(0) },
     user: { findMany: jest.fn() },
+    userOrganization: { findMany: jest.fn().mockResolvedValue([]) },
     // Both `cancel` (direct $transaction) and `runIdempotent` (via closeWithPayment) drive
     // everything through this same tx mock, so assertions can check either surface.
     $transaction: jest.fn((callback: (tx: TxMock) => Promise<unknown>) => callback(tx)),
@@ -264,6 +270,28 @@ describe('OrdersService — status transitions across the waiter/cashier split',
     });
   });
 
+  describe('cancelling a paid online order', () => {
+    const items = [{ id: 'item-1', menuItemId: 'menu-1', itemName: 'Burger', quantity: 2, notes: null }];
+    const arrange = (acceptedAt: Date | null) => {
+      prisma.order.findFirst.mockResolvedValue(orderWith({ status: 'OPEN', onlineOrder: { id: 'o1', acceptedAt } }));
+      prisma.__tx.order.updateMany.mockResolvedValue({ count: 1 });
+      (prisma.__tx as any).onlineOrder = { update: jest.fn() };
+      prisma.__tx.order.findUniqueOrThrow.mockResolvedValue(orderWith({ status: 'CANCELLED', items }));
+    };
+
+    it('sends no VOID docket when the kitchen was never told (not accepted yet)', async () => {
+      arrange(null);
+      await service.cancel(ORG_ID, ORDER_ID, SUPERVISOR);
+      expect(printingService.dispatchDocketsForCancellation).not.toHaveBeenCalled();
+    });
+
+    it('still sends it once the order was accepted and printed', async () => {
+      arrange(new Date());
+      await service.cancel(ORG_ID, ORDER_ID, SUPERVISOR);
+      expect(printingService.dispatchDocketsForCancellation).toHaveBeenCalled();
+    });
+  });
+
   // ─── supervisor approval for a cashier's void/discount ──────────────────────
 
   describe('void/discount approval', () => {
@@ -362,6 +390,36 @@ describe('OrdersService — status transitions across the waiter/cashier split',
     });
   });
 
+  describe('approval by a member from another org', () => {
+    const CASHIER = { id: 'user-cashier-1', roles: ['CASHIER'] };
+
+    beforeEach(() => prisma.user.findMany.mockResolvedValue([]));
+
+    it("accepts the PIN a member set for this org and records them as the approver", async () => {
+      const pinHash = await bcrypt.hash('4321', 4);
+      prisma.userOrganization.findMany.mockResolvedValue([{ userId: 'user-member-1', pinHash }]);
+
+      await expect(service.resolveApprover(ORG_ID, CASHIER, '4321')).resolves.toBe('user-member-1');
+    });
+
+    it('only considers active members from elsewhere holding an approver role and PIN here', async () => {
+      prisma.userOrganization.findMany.mockResolvedValue([]);
+
+      await expect(service.resolveApprover(ORG_ID, CASHIER, '4321')).rejects.toThrow(ForbiddenException);
+      expect(prisma.userOrganization.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            organizationId: ORG_ID,
+            pinHash: { not: null },
+            roles: { hasSome: expect.arrayContaining(['SUPERVISOR', 'MANAGER']) },
+            userId: { not: CASHIER.id },
+            user: { isActive: true, organizationId: { not: ORG_ID } },
+          },
+        }),
+      );
+    });
+  });
+
   // ─── addItems ───────────────────────────────────────────────────────────────
 
   // ─── item reductions are partial voids ──────────────────────────────────────
@@ -395,10 +453,94 @@ describe('OrdersService — status transitions across the waiter/cashier split',
       expect(prisma.__tx.orderItem.update).toHaveBeenCalledTimes(2);
     });
 
+    describe('undo window', () => {
+      const fresh = (over: Record<string, unknown> = {}) =>
+        prisma.order.findFirst.mockResolvedValue(
+          orderWith({
+            status: 'OPEN',
+            amountPaid: 0,
+            discountAmount: 0,
+            items: [{ ...item, addedById: WAITER.id, createdAt: new Date(), ...over }],
+          }),
+        );
+
+      it('lets the waiter who added an item take it off inside the window, without a PIN', async () => {
+        prisma.organization.findUnique.mockResolvedValue({ itemUndoWindowSeconds: 60 });
+        fresh();
+        await service.updateItem(ORG_ID, ORDER_ID, 'item-1', { quantity: 0 }, WAITER);
+        expect(prisma.__tx.orderItem.delete).toHaveBeenCalled();
+      });
+
+      it('still needs a PIN once the window has passed', async () => {
+        prisma.organization.findUnique.mockResolvedValue({ itemUndoWindowSeconds: 60 });
+        fresh({ createdAt: new Date(Date.now() - 61_000) });
+        await expect(service.updateItem(ORG_ID, ORDER_ID, 'item-1', { quantity: 0 }, WAITER)).rejects.toMatchObject({
+          response: expect.objectContaining({ code: 'APPROVAL_REQUIRED' }),
+        });
+      });
+
+      it('still needs a PIN for a colleague, or when the window is 0', async () => {
+        prisma.organization.findUnique.mockResolvedValue({ itemUndoWindowSeconds: 60 });
+        fresh({ addedById: 'someone-else' });
+        await expect(service.updateItem(ORG_ID, ORDER_ID, 'item-1', { quantity: 0 }, WAITER)).rejects.toMatchObject({
+          response: expect.objectContaining({ code: 'APPROVAL_REQUIRED' }),
+        });
+        prisma.organization.findUnique.mockResolvedValue({ itemUndoWindowSeconds: 0 });
+        fresh();
+        await expect(service.updateItem(ORG_ID, ORDER_ID, 'item-1', { quantity: 0 }, WAITER)).rejects.toMatchObject({
+          response: expect.objectContaining({ code: 'APPROVAL_REQUIRED' }),
+        });
+      });
+    });
+
     it('lets a supervisor reduce an item on their own authority', async () => {
       await service.updateItem(ORG_ID, ORDER_ID, 'item-1', { quantity: 1 }, SUPERVISOR);
       expect(prisma.user.findMany).not.toHaveBeenCalled();
       expect(prisma.__tx.orderItem.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ quantity: 1 }) }));
+    });
+  });
+
+  describe('undoOrder', () => {
+    const WAITER = { id: 'user-waiter-1', roles: ['WAITER'] };
+    const mine = (over: Record<string, unknown> = {}) =>
+      prisma.order.findFirst.mockResolvedValue(
+        orderWith({
+          status: 'OPEN',
+          amountPaid: 0,
+          createdById: WAITER.id,
+          createdAt: new Date(),
+          onlineOrder: null,
+          items: [{ id: 'i1', status: 'PENDING', addedById: WAITER.id }],
+          ...over,
+        }),
+      );
+
+    beforeEach(() => {
+      prisma.organization.findUnique.mockResolvedValue({ itemUndoWindowSeconds: 20 });
+      prisma.__tx.order.updateMany.mockResolvedValue({ count: 1 });
+      prisma.__tx.order.findUniqueOrThrow.mockResolvedValue(orderWith({ status: 'CANCELLED', items: [] }));
+    });
+
+    it('cancels the waiter\'s own fresh order without a PIN and flags it as undone', async () => {
+      mine();
+      await service.undoOrder(ORG_ID, ORDER_ID, WAITER);
+      expect(prisma.__tx.order.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ cancelUndone: true, cancelApprovedById: null }) }),
+      );
+    });
+
+    it.each([
+      ['the window has passed', { createdAt: new Date(Date.now() - 25_000) }],
+      ['someone else made it', { createdById: 'other' }],
+      ['a line is not theirs', { items: [{ id: 'i1', status: 'PENDING', addedById: 'other' }] }],
+      ['the kitchen has started', { items: [{ id: 'i1', status: 'ON_IT', addedById: 'user-waiter-1' }] }],
+      ['money is already paid', { amountPaid: 500 }],
+    ])('refuses when %s', async (_label, over) => {
+      mine(over);
+      await expect(service.undoOrder(ORG_ID, ORDER_ID, WAITER)).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'UNDO_NOT_AVAILABLE' }),
+      });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
     });
   });
 
@@ -861,6 +1003,88 @@ describe('OrdersService — status transitions across the waiter/cashier split',
       );
     });
   });
+  // ─── waiters keep to their own tables ────────────────────────────────────────
+
+  describe('assertWaiterOwnsOrder', () => {
+    const WAITER = { id: 'w1', organizationId: ORG_ID, roles: ['WAITER'] };
+    const setting = (on: boolean) => {
+      (prisma.organization as unknown as { findUnique: jest.Mock }).findUnique = jest
+        .fn()
+        .mockResolvedValue({ waitersOwnTablesOnly: on });
+    };
+    const ownedBy = (waiterId: string | null, createdById: string) =>
+      prisma.order.findFirst.mockResolvedValue({
+        tableId: 't1',
+        waiterId,
+        createdById,
+        waiter: waiterId ? { firstName: 'Ngozi' } : null,
+        createdBy: { firstName: 'Tunde' },
+      });
+
+    it('does nothing while the setting is off', async () => {
+      setting(false);
+      await expect(service.assertWaiterOwnsOrder(WAITER, ORDER_ID)).resolves.toBeNull();
+      expect(prisma.order.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('does not hold a cashier or above to it', async () => {
+      setting(true);
+      await expect(service.assertWaiterOwnsOrder({ ...WAITER, roles: ['CASHIER'] }, ORDER_ID)).resolves.toBeNull();
+    });
+
+    it("refuses another waiter's order, naming them", async () => {
+      setting(true);
+      ownedBy('w2', 'w2');
+      await expect(service.assertWaiterOwnsOrder(WAITER, ORDER_ID)).rejects.toThrow("This is Ngozi's table");
+    });
+
+    it('lets the waiter work their own order and returns its table', async () => {
+      setting(true);
+      ownedBy('w1', 'someone');
+      await expect(service.assertWaiterOwnsOrder(WAITER, ORDER_ID)).resolves.toEqual({ tableId: 't1' });
+    });
+
+    it('falls back to who placed the order when no waiter is set', async () => {
+      setting(true);
+      ownedBy(null, 'w1');
+      await expect(service.assertWaiterOwnsOrder(WAITER, ORDER_ID)).resolves.toEqual({ tableId: 't1' });
+      ownedBy(null, 'cashier-1');
+      await expect(service.assertWaiterOwnsOrder(WAITER, ORDER_ID)).rejects.toThrow("This is Tunde's table");
+    });
+  });
+
+  // ─── moving an order onto a table ────────────────────────────────────────────
+
+  describe('setSource onto a table', () => {
+    beforeEach(() => {
+      orderTypesService.requiresTable.mockResolvedValue(true);
+      (prisma as unknown as { restaurantTable: { findFirst: jest.Mock } }).restaurantTable = {
+        findFirst: jest.fn().mockResolvedValue({ id: 'table-2', name: 'T2' }),
+      };
+      prisma.order.findFirst.mockResolvedValue(orderWith({ tableId: 'table-1' }));
+      prisma.__tx.order.update.mockResolvedValue(orderWith({ tableId: 'table-2' }));
+    });
+
+    it('refuses a table that already has an open order', async () => {
+      prisma.__tx.order.findFirst.mockResolvedValue({ id: 'someone-elses-order' });
+      await expect(service.setSource(ORG_ID, ORDER_ID, { source: 'Dine In', tableId: 'table-2' })).rejects.toThrow(
+        'T2 already has an open order',
+      );
+      expect(prisma.__tx.order.update).not.toHaveBeenCalled();
+    });
+
+    it('moves the order when the table is free', async () => {
+      prisma.__tx.order.findFirst.mockResolvedValue(null);
+      await service.setSource(ORG_ID, ORDER_ID, { source: 'Dine In', tableId: 'table-2' });
+      expect(prisma.__tx.order.update).toHaveBeenCalled();
+    });
+
+    it('does not check when the order stays on its own table', async () => {
+      await service.setSource(ORG_ID, ORDER_ID, { source: 'Dine In', tableId: 'table-1' });
+      expect(prisma.__tx.order.findFirst).not.toHaveBeenCalled();
+    });
+  });
+
   // ─── setCustomer on a paid order (loyalty spend moves with the order) ────────
 
   describe('setCustomer on a paid order', () => {
@@ -920,6 +1144,70 @@ describe('OrdersService — status transitions across the waiter/cashier split',
       await service.setCustomer(ORG_ID, ORDER_ID, { customerId: NEW, reason: 'Forgot number' }, SUPERVISOR);
       expect(reverseOrderSpend).not.toHaveBeenCalled();
       expect(creditOrderSpendSafe).toHaveBeenCalled();
+    });
+
+    describe('just after an auto-reconciled close', () => {
+      const MINUTE = 60_000;
+      beforeEach(() => {
+        prisma.payment.count.mockResolvedValue(1);
+        prisma.organization.findUniqueOrThrow.mockResolvedValue({
+          loyaltyEnabled: true,
+          attachCustomerAfterAutoClose: true,
+          shiftStartTime: '00:00',
+          shiftEndTime: '23:59',
+        });
+      });
+
+      it('does nothing special when the org has not turned the setting on', async () => {
+        prisma.organization.findUniqueOrThrow.mockResolvedValue({
+          loyaltyEnabled: true,
+          attachCustomerAfterAutoClose: false,
+          shiftStartTime: '00:00',
+          shiftEndTime: '23:59',
+        });
+        prisma.order.findFirst.mockResolvedValue(paid({ customerId: null, closedAt: new Date(Date.now() - 2 * MINUTE) }));
+        await expect(service.setCustomer(ORG_ID, ORDER_ID, { customerId: NEW }, WAITER)).rejects.toMatchObject({
+          response: expect.objectContaining({ code: 'REASON_REQUIRED' }),
+        });
+        expect(prisma.order.update).not.toHaveBeenCalled();
+      });
+
+      it('lets a waiter name the guest with no reason or PIN, and credits the spend', async () => {
+        prisma.order.findFirst.mockResolvedValue(paid({ customerId: null, closedAt: new Date(Date.now() - 2 * MINUTE) }));
+        await service.setCustomer(ORG_ID, ORDER_ID, { customerId: NEW }, WAITER);
+        expect(prisma.order.update).toHaveBeenCalled();
+        expect(reverseOrderSpend).not.toHaveBeenCalled();
+        expect(creditOrderSpendSafe).toHaveBeenCalledWith(prisma, expect.anything(), ORDER_ID, {
+          force: true,
+          actorId: WAITER.id,
+          note: expect.stringContaining('auto-reconciled'),
+        });
+      });
+
+      it('is refused after the window, falling back to the reason and supervisor gate', async () => {
+        prisma.order.findFirst.mockResolvedValue(paid({ customerId: null, closedAt: new Date(Date.now() - 6 * MINUTE) }));
+        await expect(service.setCustomer(ORG_ID, ORDER_ID, { customerId: NEW }, WAITER)).rejects.toMatchObject({
+          response: expect.objectContaining({ code: 'REASON_REQUIRED' }),
+        });
+        expect(prisma.order.update).not.toHaveBeenCalled();
+      });
+
+      it('does not apply when the payment was not auto-recorded (cash, manual assignment)', async () => {
+        prisma.payment.count.mockResolvedValue(0);
+        prisma.order.findFirst.mockResolvedValue(paid({ customerId: null, closedAt: new Date(Date.now() - 2 * MINUTE) }));
+        await expect(service.setCustomer(ORG_ID, ORDER_ID, { customerId: NEW }, WAITER)).rejects.toMatchObject({
+          response: expect.objectContaining({ code: 'REASON_REQUIRED' }),
+        });
+        expect(prisma.order.update).not.toHaveBeenCalled();
+      });
+
+      it('does not apply to swapping a member already on the order', async () => {
+        prisma.order.findFirst.mockResolvedValue(paid({ customerId: OLD, closedAt: new Date(Date.now() - 2 * MINUTE) }));
+        await expect(service.setCustomer(ORG_ID, ORDER_ID, { customerId: NEW }, WAITER)).rejects.toMatchObject({
+          response: expect.objectContaining({ code: 'REASON_REQUIRED' }),
+        });
+        expect(prisma.order.update).not.toHaveBeenCalled();
+      });
     });
 
     it('is not gated while the order is still open', async () => {
@@ -1116,6 +1404,102 @@ describe('OrdersService — status transitions across the waiter/cashier split',
       await expect(service.setCustomer(ORG_ID, ORDER_ID, { customerId: 'c2' }, WAITER)).rejects.toMatchObject({
         response: expect.objectContaining({ code: 'ORDER_HAS_MEMBER_DISCOUNT' }),
       });
+    });
+  });
+
+  describe('discount to a final total', () => {
+    const org = { taxRate: 7.5, entertainmentTaxRate: 0, serviceChargeRate: 2.5 };
+    const arrange = () => {
+      prisma.order.findFirst.mockResolvedValue(orderWith({ subtotal: 1627900, vatApplied: true, serviceChargeApplied: true }));
+      prisma.organization.findUniqueOrThrow.mockResolvedValue(org);
+    };
+
+    it('saves a fixed discount that makes the order come to exactly the figure asked for', async () => {
+      arrange();
+      await service.applyDiscount(ORG_ID, ORDER_ID, SUPERVISOR, { discountType: 'TARGET_TOTAL', value: 1500000, reason: 'Agreed price' } as never);
+      expect(prisma.order.update.mock.calls[0][0].data).toMatchObject({
+        discountType: 'FIXED',
+        discountAmount: 264263.64,
+        total: 1500000,
+      });
+    });
+
+    it('refuses a total that is not lower than the bill', async () => {
+      arrange();
+      await expect(
+        service.applyDiscount(ORG_ID, ORDER_ID, SUPERVISOR, { discountType: 'TARGET_TOTAL', value: 1800000, reason: 'x' } as never),
+      ).rejects.toThrow(/lower than the bill/);
+      expect(prisma.order.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('delivery fee', () => {
+    const org = { taxRate: 7.5, entertainmentTaxRate: 0, serviceChargeRate: 0 };
+
+    it('survives a discount, which only ever comes off the food', async () => {
+      prisma.order.findFirst.mockResolvedValue(orderWith({ subtotal: 10000, deliveryFee: 3500, vatApplied: true }));
+      prisma.organization.findUniqueOrThrow.mockResolvedValue(org);
+      await service.applyDiscount(ORG_ID, ORDER_ID, SUPERVISOR, { discountType: 'FIXED', value: 1000, reason: 'Regular' } as never);
+      expect(prisma.order.update.mock.calls[0][0].data).toMatchObject({ vatAmount: 675, total: 13175 });
+    });
+
+    it('is added untaxed to an open order', async () => {
+      prisma.order.findFirst.mockResolvedValue(orderWith({ total: 10750, deliveryFee: 0 }));
+      prisma.deliveryArea.findFirst.mockResolvedValue({ id: 'a1', name: 'Gwarinpa', price: 3500 });
+      prisma.order.updateMany.mockResolvedValue({ count: 1 });
+      prisma.order.findUniqueOrThrow.mockResolvedValue(orderWith({ source: 'Takeaway' }));
+      await service.setDelivery(ORG_ID, ORDER_ID, { areaId: 'a1' }, { id: USER_ID, roles: ['WAITER'] });
+      expect(prisma.order.updateMany.mock.calls[0][0].data).toMatchObject({ deliveryFee: 3500, deliveryAreaName: 'Gwarinpa', total: 14250 });
+    });
+
+    it('needs approval to take off again', async () => {
+      prisma.order.findFirst.mockResolvedValue(orderWith({ total: 14250, deliveryFee: 3500 }));
+      await expect(service.setDelivery(ORG_ID, ORDER_ID, {}, { id: USER_ID, roles: ['WAITER'] })).rejects.toThrow();
+      expect(prisma.order.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('cannot change once money is on the order', async () => {
+      prisma.order.findFirst.mockResolvedValue(orderWith({ amountPaid: 100 }));
+      await expect(service.setDelivery(ORG_ID, ORDER_ID, {}, SUPERVISOR)).rejects.toThrow(/payment recorded/);
+    });
+  });
+
+  describe('credit sales that need approval', () => {
+    const CASHIER_ROLES = ['CASHIER'];
+    const dto = { paymentMethod: 'WALLET', clientRequestId: 'req-credit' };
+    const approvalPassedToWallet = () => walletService.debit.mock.calls[0][4];
+
+    const arrange = ({ on = true, balance = 0, limit = 10000 } = {}) => {
+      prisma.organization.findUnique.mockResolvedValue({ creditSaleApproval: on });
+      prisma.customer.findFirst.mockResolvedValue({ walletBalance: balance, creditLimit: limit });
+      prisma.order.findFirst.mockResolvedValue(orderWith({ status: 'OPEN', total: 5000, amountPaid: 0, customerId: 'c1' }));
+      prisma.__tx.order.updateMany.mockResolvedValue({ count: 1 });
+      prisma.__tx.payment.create.mockResolvedValue({ id: 'payment-1' });
+      prisma.__tx.order.findUniqueOrThrow.mockResolvedValue(orderWith({ status: 'CLOSED_UNPAID' }));
+    };
+
+    it('asks a cashier for a PIN before charging', async () => {
+      arrange();
+      await expect(service.closeWithPayment(ORG_ID, ORDER_ID, USER_ID, dto, CASHIER_ROLES)).rejects.toThrow(/approve this with their PIN/);
+      expect(walletService.debit).not.toHaveBeenCalled();
+    });
+
+    it('lets a supervisor approve their own sale, and records them', async () => {
+      arrange();
+      await service.closeWithPayment(ORG_ID, ORDER_ID, SUPERVISOR.id, dto, SUPERVISOR.roles);
+      expect(approvalPassedToWallet()).toMatchObject({ requireCreditApproval: true, approvedById: SUPERVISOR.id });
+    });
+
+    it('asks nothing when the wallet already covers the sale', async () => {
+      arrange({ balance: 8000 });
+      await service.closeWithPayment(ORG_ID, ORDER_ID, USER_ID, dto, CASHIER_ROLES);
+      expect(approvalPassedToWallet().approvedById).toBeUndefined();
+    });
+
+    it('asks nothing when the organisation has not turned it on', async () => {
+      arrange({ on: false });
+      await service.closeWithPayment(ORG_ID, ORDER_ID, USER_ID, dto, CASHIER_ROLES);
+      expect(approvalPassedToWallet()).not.toHaveProperty('requireCreditApproval');
     });
   });
 });

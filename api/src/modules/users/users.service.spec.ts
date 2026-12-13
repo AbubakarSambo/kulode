@@ -21,6 +21,10 @@ function createMockPrisma() {
     organization: {
       findUnique: jest.fn(),
     },
+    userOrganization: {
+      findMany: jest.fn().mockResolvedValue([]),
+      update: jest.fn(),
+    },
     emailVerificationToken: {
       create: jest.fn(),
       updateMany: jest.fn(),
@@ -441,10 +445,46 @@ describe('UsersService — user limit enforcement', () => {
     beforeEach(() => {
       prisma.user.findMany.mockResolvedValue([]);
       prisma.user.update.mockResolvedValue({});
+      prisma.userOrganization.findMany.mockResolvedValue([]);
+      prisma.userOrganization.update.mockReset().mockResolvedValue({});
+    });
+
+    const member = (rolesHere: Role[]) => ({
+      id: 'u1',
+      organizationId: 'home-org',
+      roles: [Role.ADMIN],
+      passwordHash,
+      organizationMemberships: [{ roles: rolesHere }],
+    });
+
+    it('saves a member\'s PIN on their membership, leaving their home PIN alone', async () => {
+      prisma.user.findFirst.mockResolvedValue(member([Role.MANAGER]));
+      await service.setOwnPin('u1', ORG_ID, { pin: '1234', password: 'correct-horse' });
+      expect(prisma.userOrganization.update).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { userId_organizationId: { userId: 'u1', organizationId: ORG_ID } } }),
+      );
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('judges a member on the roles they hold here, not at home', async () => {
+      prisma.user.findFirst.mockResolvedValue(member([Role.STAFF]));
+      await expect(service.setOwnPin('u1', ORG_ID, { pin: '1234', password: 'correct-horse' })).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(prisma.userOrganization.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses a PIN already used by a member of this org', async () => {
+      prisma.user.findFirst.mockResolvedValue({ id: 'u1', organizationId: ORG_ID, roles: [Role.ADMIN], passwordHash });
+      prisma.userOrganization.findMany.mockResolvedValue([{ pinHash: await bcrypt.hash('1234', 4) }]);
+      await expect(service.setOwnPin('u1', ORG_ID, { pin: '1234', password: 'correct-horse' })).rejects.toThrow(
+        ConflictException,
+      );
+      expect(prisma.user.update).not.toHaveBeenCalled();
     });
 
     it('lets an Admin set their own approval PIN after re-confirming their password', async () => {
-      prisma.user.findFirst.mockResolvedValue({ id: 'u1', roles: [Role.WAITER, Role.ADMIN], passwordHash });
+      prisma.user.findFirst.mockResolvedValue({ id: 'u1', organizationId: ORG_ID, roles: [Role.WAITER, Role.ADMIN], passwordHash });
       await expect(service.setOwnPin('u1', ORG_ID, { pin: '1234', password: 'correct-horse' })).resolves.toEqual({
         message: 'PIN set',
       });
@@ -452,18 +492,18 @@ describe('UsersService — user limit enforcement', () => {
     });
 
     it('refuses a wrong password without touching the PIN', async () => {
-      prisma.user.findFirst.mockResolvedValue({ id: 'u1', roles: [Role.ADMIN], passwordHash });
+      prisma.user.findFirst.mockResolvedValue({ id: 'u1', organizationId: ORG_ID, roles: [Role.ADMIN], passwordHash });
       await expect(service.setOwnPin('u1', ORG_ID, { pin: '1234', password: 'nope' })).rejects.toThrow(ForbiddenException);
       expect(prisma.user.update).not.toHaveBeenCalled();
     });
 
     it('sends PIN-only staff (no password) back to a manager', async () => {
-      prisma.user.findFirst.mockResolvedValue({ id: 'u1', roles: [Role.WAITER], passwordHash: null });
+      prisma.user.findFirst.mockResolvedValue({ id: 'u1', organizationId: ORG_ID, roles: [Role.WAITER], passwordHash: null });
       await expect(service.setOwnPin('u1', ORG_ID, { pin: '1234', password: 'x' })).rejects.toThrow(ForbiddenException);
     });
 
     it('refuses a role that cannot hold a PIN', async () => {
-      prisma.user.findFirst.mockResolvedValue({ id: 'u1', roles: [Role.STAFF], passwordHash });
+      prisma.user.findFirst.mockResolvedValue({ id: 'u1', organizationId: ORG_ID, roles: [Role.STAFF], passwordHash });
       await expect(service.setOwnPin('u1', ORG_ID, { pin: '1234', password: 'correct-horse' })).rejects.toThrow(
         ForbiddenException,
       );

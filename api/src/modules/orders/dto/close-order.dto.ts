@@ -55,4 +55,9 @@ export class CloseOrderDto {
   @IsOptional()
   @IsBoolean()
   tipConfirmed?: boolean;
+
+  @ApiPropertyOptional({ description: "Supervisor's or manager's PIN, when the charge puts the customer into debt and the organisation requires approval" })
+  @IsOptional()
+  @IsString()
+  approverPin?: string;
 }

@@ -28,6 +28,9 @@ import { AiModule } from './modules/ai/ai.module';
 import { MenuModule } from './modules/menu';
 import { TablesModule } from './modules/tables';
 import { OrdersModule } from './modules/orders';
+import { GroupDashboardModule } from './modules/group-dashboard';
+import { WrappedModule } from './modules/wrapped';
+import { YearReviewModule } from './modules/year-review';
 import { ShiftsModule } from './modules/shifts';
 import { CustomersModule } from './modules/customers';
 import { WalletModule } from './modules/wallet';
@@ -40,6 +43,8 @@ import { CollectionModule } from './modules/collection';
 import { InvoiceCollectionsModule } from './modules/invoice-collections';
 import { LoyaltyModule } from './modules/loyalty';
 import { PrintersModule } from './modules/printers';
+import { OnlineOrderingModule } from './modules/online-ordering/online-ordering.module';
+import { DeliveryAreasModule } from './modules/delivery-areas/delivery-areas.module';
 import { OrderTypesModule } from './modules/order-types';
 import { HeldSalesModule } from './modules/held-sales';
 import { PaymentTypesModule } from './modules/payment-types';
@@ -53,6 +58,7 @@ import {
   LoggingInterceptor,
   SubscriptionReadOnlyGuard,
   ImpersonationReadOnlyGuard,
+  SetupAccessGuard,
 } from './common';
 
 
@@ -96,6 +102,9 @@ import {
     MenuModule,
     TablesModule,
     OrdersModule,
+    GroupDashboardModule,
+    WrappedModule,
+    YearReviewModule,
     ShiftsModule,
     WalletModule,
     GoogleSheetsModule,
@@ -108,6 +117,8 @@ import {
     LoyaltyModule,
     PrintersModule,
     OrderTypesModule,
+    OnlineOrderingModule,
+    DeliveryAreasModule,
     HeldSalesModule,
     PaymentTypesModule,
     FeedModule,
@@ -133,6 +144,11 @@ import {
     {
       provide: APP_GUARD,
       useClass: RolesGuard,
+    },
+    // Money settings are closed to a platform manager's setup access
+    {
+      provide: APP_GUARD,
+      useClass: SetupAccessGuard,
     },
     // Global Subscription Read-Only Guard
     {

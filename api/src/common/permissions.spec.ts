@@ -46,6 +46,12 @@ describe('POS permission matrix', () => {
     expect(FLOOR_STAFF_ROLES).not.toContain('MANAGER');
   });
 
+  it('lets a waiter move items and mark ready, but not merge another order in', () => {
+    expect(hasPermission(['WAITER'], 'ORDER_MERGE_MOVE')).toBe(true);
+    expect(hasPermission(['WAITER'], 'ORDER_MERGE')).toBe(false);
+    expect(hasPermission(['CASHIER'], 'ORDER_MERGE')).toBe(true);
+  });
+
   it('treats a multi-role account as the union of its roles', () => {
     expect(hasPermission(['WAITER'], 'POS_REPORTS_ALL')).toBe(false);
     expect(hasPermission(['WAITER', 'CASHIER'], 'POS_REPORTS_ALL')).toBe(true);

@@ -36,11 +36,15 @@ export interface RenderableInvoice {
     description: string;
     quantity: number;
     unitPriceLabel: string;
+    /** e.g. "-₦500.00 (10%)"; null when the line has no discount */
+    discountLabel?: string | null;
     amountLabel: string;
   }>;
   subtotalLabel: string;
   discount?: { label: string; amountLabel: string } | null;
   tax?: { label: string; amountLabel: string } | null;
+  /** Shown above the total, so subtotal, tax and write-off add up to what is payable. */
+  writtenOff?: { amountLabel: string } | null;
   totalLabel: string;
   amountPaidLabel?: string | null;
   balanceDueLabel?: string | null;
@@ -132,6 +136,8 @@ function renderNotesAndTerms(invoice: RenderableInvoice): string {
 }
 
 export function buildInvoiceHtml(invoice: RenderableInvoice): string {
+  // The Discount column only appears when at least one line has a discount
+  const hasLineDiscounts = invoice.items.some((item) => item.discountLabel);
   const itemRows = invoice.items
     .map(
       (item, index) => `
@@ -139,6 +145,7 @@ export function buildInvoiceHtml(invoice: RenderableInvoice): string {
           <td class="col-description">${escapeHtml(item.description)}</td>
           <td class="col-qty">${item.quantity}</td>
           <td class="col-unit-price">${escapeHtml(item.unitPriceLabel)}</td>
+          ${hasLineDiscounts ? `<td class="col-discount">${escapeHtml(item.discountLabel ?? '')}</td>` : ''}
           <td class="col-amount">${escapeHtml(item.amountLabel)}</td>
         </tr>`,
     )
@@ -188,6 +195,10 @@ export function buildInvoiceHtml(invoice: RenderableInvoice): string {
   .col-qty { width: 7%; text-align: right; }
   .col-unit-price { width: 25%; text-align: right; }
   .col-amount { width: 27%; text-align: right; }
+  table.has-discounts .col-description { width: 31%; }
+  table.has-discounts .col-unit-price { width: 18%; }
+  table.has-discounts .col-discount { width: 24%; text-align: right; white-space: nowrap; }
+  table.has-discounts .col-amount { width: 20%; }
 
   .totals { display: flex; justify-content: flex-end; margin-top: 15pt; }
   .totals-table { width: 245pt; }
@@ -281,12 +292,13 @@ export function buildInvoiceHtml(invoice: RenderableInvoice): string {
       </div>
     </div>
 
-    <table class="items">
+    <table class="items${hasLineDiscounts ? ' has-discounts' : ''}">
       <thead>
         <tr>
           <td class="col-description">Description</td>
           <td class="col-qty">Qty</td>
           <td class="col-unit-price">Unit Price</td>
+          ${hasLineDiscounts ? '<td class="col-discount">Discount</td>' : ''}
           <td class="col-amount">Amount</td>
         </tr>
       </thead>
@@ -310,6 +322,11 @@ export function buildInvoiceHtml(invoice: RenderableInvoice): string {
         <div class="totals-row">
           <div>${escapeHtml(invoice.tax.label)}</div>
           <div class="value">${escapeHtml(invoice.tax.amountLabel)}</div>
+        </div>` : ''}
+        ${invoice.writtenOff ? `
+        <div class="totals-row positive">
+          <div>Written off</div>
+          <div class="value">-${escapeHtml(invoice.writtenOff.amountLabel)}</div>
         </div>` : ''}
         <div class="totals-divider"></div>
         <div class="totals-row total">

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, X, CreditCard, ChefHat, Clock, Receipt, Users, ShoppingCart, Tag, Timer, UserCog, RefreshCw, KeyRound, LayoutGrid, ListOrdered, Martini, Package, Landmark, Trophy, Gift, Coins } from 'lucide-react'
+import { ChevronLeft, ChevronRight, X, CreditCard, ChefHat, Clock, Receipt, Users, ShoppingCart, Tag, Timer, UserCog, RefreshCw, KeyRound, LayoutGrid, ListOrdered, Martini, Package, Landmark, Trophy, Gift, Store, Coins } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth'
 import { useLogout, useSwitchUser } from '@/hooks'
@@ -12,6 +12,7 @@ import { useSubscription } from '@/hooks/useSubscription'
 import { useOrgModules, usePosMode } from '@/hooks/useOrgModules'
 import { getRestrictedHrefsUnion } from '@/lib/posRoleNav'
 import { isRetailHidden, retailNavLabel } from '@/lib/retailNav'
+import { RESTAURANT_GROUP_HREFS, RESTAURANT_NAV_LABELS } from '@/lib/restaurantNav'
 import { can, canHoldPin } from '@/lib/permissions'
 import { useLoyaltyOn } from '@/hooks/useLoyaltyOn'
 import type { PlanTier } from '@/types'
@@ -129,16 +130,19 @@ const RETAIL_GROUP_HREFS: { title: string; hrefs: string[] }[] = [
   { title: 'Shop', hrefs: ['/pos/dashboard', '/pos/order/new', '/pos/orders', '/pos/shift', '/inventory', '/pos/customers'] },
   { title: 'Invoicing', hrefs: ['/clients', '/invoices', '/payments', '/settings/services'] },
   { title: 'Money', hrefs: ['/pos/payments', '/pos/unreconciled-transfers', '/expenses', '/vendors', '/tax'] },
-  { title: 'Insights', hrefs: ['/dashboard', '/pos/reports', '/reports', '/pos/ai-chat', '/ai-chat'] },
+  { title: 'Insights', hrefs: ['/dashboard', '/pos/reports', '/reports', '/pos/loyalty', '/pos/ai-chat', '/ai-chat'] },
   { title: 'Setup', hrefs: ['/pos/payment-types'] },
 ]
 
 const NAV_ITEMS_BY_HREF = new Map(navigationGroups.flatMap((group) => group.items.map((item) => [item.href, item])))
 
-const retailNavigationGroups = RETAIL_GROUP_HREFS.map(({ title, hrefs }) => ({
-  title,
-  items: hrefs.map((href) => NAV_ITEMS_BY_HREF.get(href)!),
-}))
+function regroup(groups: { title: string; hrefs: string[] }[]) {
+  return groups.map(({ title, hrefs }) => ({ title, items: hrefs.map((href) => NAV_ITEMS_BY_HREF.get(href)!) }))
+}
+
+const retailNavigationGroups = regroup(RETAIL_GROUP_HREFS)
+// Used when a restaurant org also has invoicing — see restaurantNav.ts
+const restaurantNavigationGroups = regroup(RESTAURANT_GROUP_HREFS)
 
 const adminNavigation = [
   { name: 'Users', href: '/settings/users', icon: UserCog },
@@ -207,8 +211,15 @@ export function Sidebar({ isOpen = true, onClose }: SidebarProps) {
   // file's header comment for the incident history.
   const restrictedHrefsUnion = getRestrictedHrefsUnion(userRoles)
 
+  const isRestaurantWithInvoicing = !isRetail && hasPos && hasInvoicing
+  const baseGroups = isRetail
+    ? retailNavigationGroups
+    : isRestaurantWithInvoicing
+      ? restaurantNavigationGroups
+      : navigationGroups
+
   // Filter groups and items
-  const filteredNavGroups = (isRetail ? retailNavigationGroups : navigationGroups)
+  const permittedNavGroups = baseGroups
     .filter((group) => !POS_NAV_GROUP_TITLES.includes(group.title) || hasPos)
     .map((group) => ({
       ...group,
@@ -239,9 +250,12 @@ export function Sidebar({ isOpen = true, onClose }: SidebarProps) {
       })
         // Retail names: Sales for the orders list (a retail sale is created and paid in one step),
         // Catalog for inventory, and a distinct name for each of the POS/invoicing look-alikes
-        .map((item) => (isRetail ? { ...item, name: retailNavLabel(item.href, item.name) } : item)),
+        .map((item) => {
+          if (isRetail) return { ...item, name: retailNavLabel(item.href, item.name) }
+          if (isRestaurantWithInvoicing) return { ...item, name: RESTAURANT_NAV_LABELS[item.href] ?? item.name }
+          return item
+        }),
     }))
-    .filter((group) => group.items.length > 0)
 
   // Managers get the Users page (floor staff only) without the rest of the admin configuration.
   // Billing is also open to supervisors and managers, who can start an upgrade (not cancel).
@@ -253,6 +267,15 @@ export function Sidebar({ isOpen = true, onClose }: SidebarProps) {
         ? canOpenBilling
         : isAdmin,
   )
+
+  // A restaurant with invoicing lists the admin items under "Setup" instead of a separate
+  // "Configuration" block
+  if (isRestaurantWithInvoicing) {
+    permittedNavGroups.find((group) => group.title === 'Setup')!.items.push(
+      ...visibleAdminNavigation.map((item) => ({ ...item, requiresPlan: undefined })),
+    )
+  }
+  const filteredNavGroups = permittedNavGroups.filter((group) => group.items.length > 0)
 
   const handleNavClick = () => {
     if (onClose) onClose()
@@ -312,7 +335,7 @@ export function Sidebar({ isOpen = true, onClose }: SidebarProps) {
             <div key={group.title} className="space-y-1">
               <div className={cn(
                 "grid transition-all duration-200 ease-in-out",
-                collapsedPref ? "lg:grid-rows-[0fr] lg:opacity-0" : "grid-rows-[1fr] opacity-100"
+                effectiveCollapsed ? "lg:grid-rows-[0fr] lg:opacity-0" : "grid-rows-[1fr] opacity-100"
               )}>
                 <div className="overflow-hidden">
                   <div className="px-3 pt-3 pb-1 text-[11px] font-bold uppercase tracking-widest text-slate-400 select-none">
@@ -327,6 +350,8 @@ export function Sidebar({ isOpen = true, onClose }: SidebarProps) {
                     <NavLink
                       key={item.href}
                       to={item.href}
+                      // Otherwise "Settings" stays highlighted on every /settings/* page
+                      end={item.href === '/settings'}
                       onClick={handleNavClick}
                       className={({ isActive }) =>
                         cn(
@@ -364,11 +389,11 @@ export function Sidebar({ isOpen = true, onClose }: SidebarProps) {
           ))}
 
           {/* Admin Group */}
-          {visibleAdminNavigation.length > 0 && (
+          {visibleAdminNavigation.length > 0 && !isRestaurantWithInvoicing && (
             <div className="space-y-1">
               <div className={cn(
                 "grid transition-all duration-200 ease-in-out",
-                collapsedPref ? "lg:grid-rows-[0fr] lg:opacity-0" : "grid-rows-[1fr] opacity-100"
+                effectiveCollapsed ? "lg:grid-rows-[0fr] lg:opacity-0" : "grid-rows-[1fr] opacity-100"
               )}>
                 <div className="overflow-hidden">
                   <div className="px-3 pt-3 pb-1 text-[11px] font-bold uppercase tracking-widest text-slate-400 select-none">
@@ -411,11 +436,11 @@ export function Sidebar({ isOpen = true, onClose }: SidebarProps) {
           )}
 
           {/* Platform Group */}
-          {user?.isPlatformAdmin && (
+          {(user?.isPlatformAdmin || user?.isPlatformManager) && (
             <div className="space-y-1">
               <div className={cn(
                 "grid transition-all duration-200 ease-in-out",
-                collapsedPref ? "lg:grid-rows-[0fr] lg:opacity-0" : "grid-rows-[1fr] opacity-100"
+                effectiveCollapsed ? "lg:grid-rows-[0fr] lg:opacity-0" : "grid-rows-[1fr] opacity-100"
               )}>
                 <div className="overflow-hidden">
                   <div className="px-3 pt-3 pb-1 text-[10px] font-bold uppercase tracking-widest text-slate-400/80 select-none">
@@ -424,8 +449,35 @@ export function Sidebar({ isOpen = true, onClose }: SidebarProps) {
                 </div>
               </div>
               <div className="space-y-0.5">
+                {user?.isPlatformAdmin && (
+                  <NavLink
+                    to="/admin"
+                    onClick={handleNavClick}
+                    className={({ isActive }) =>
+                      cn(
+                        'flex items-center gap-3 px-3.5 py-2.5 min-h-[40px] text-sm font-medium transition-all duration-200 relative group rounded-xl',
+                        isActive
+                          ? 'bg-[#0037b0]/[0.08] text-[#0037b0] font-bold'
+                          : 'text-slate-500 hover:bg-slate-100/80 hover:text-slate-800'
+                      )
+                    }
+                  >
+                    <ShieldIcon className="h-5 w-5 shrink-0" />
+                    <span className={cn(
+                      "flex-1 truncate transition-all duration-200",
+                      effectiveCollapsed && "lg:opacity-0 lg:max-w-0 lg:pointer-events-none lg:overflow-hidden"
+                    )}>Platform Admin</span>
+
+                    {/* Tooltip for collapsed state */}
+                    {effectiveCollapsed && (
+                      <div className="hidden lg:group-hover:block absolute left-20 bg-slate-900/90 backdrop-blur-md text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-md whitespace-nowrap z-55 pointer-events-none">
+                        Platform Admin
+                      </div>
+                    )}
+                  </NavLink>
+                )}
                 <NavLink
-                  to="/admin"
+                  to="/setups"
                   onClick={handleNavClick}
                   className={({ isActive }) =>
                     cn(
@@ -436,16 +488,16 @@ export function Sidebar({ isOpen = true, onClose }: SidebarProps) {
                     )
                   }
                 >
-                  <ShieldIcon className="h-5 w-5 shrink-0" />
+                  <Store className="h-5 w-5 shrink-0" />
                   <span className={cn(
                     "flex-1 truncate transition-all duration-200",
                     effectiveCollapsed && "lg:opacity-0 lg:max-w-0 lg:pointer-events-none lg:overflow-hidden"
-                  )}>Platform Admin</span>
+                  )}>Business setups</span>
 
                   {/* Tooltip for collapsed state */}
                   {effectiveCollapsed && (
                     <div className="hidden lg:group-hover:block absolute left-20 bg-slate-900/90 backdrop-blur-md text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-md whitespace-nowrap z-55 pointer-events-none">
-                      Platform Admin
+                      Business setups
                     </div>
                   )}
                 </NavLink>

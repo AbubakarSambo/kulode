@@ -59,7 +59,10 @@ export class LoyaltyReportsService {
 
     const staffIds = enrolledBy.map((e) => e.enrolledById).filter((id): id is string => !!id);
     const staff = staffIds.length
-      ? await this.prisma.user.findMany({ where: { id: { in: staffIds }, organizationId }, select: { id: true, firstName: true, lastName: true } })
+      ? await this.prisma.user.findMany({
+          where: { id: { in: staffIds }, OR: [{ organizationId }, { organizationMemberships: { some: { organizationId } } }] },
+          select: { id: true, firstName: true, lastName: true },
+        })
       : [];
     const nameOf = new Map(staff.map((u) => [u.id, `${u.firstName} ${u.lastName}`.trim()]));
 

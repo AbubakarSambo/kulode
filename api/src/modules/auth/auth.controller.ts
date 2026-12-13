@@ -3,7 +3,9 @@ import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagg
 import { Throttle } from '@nestjs/throttler';
 import { AuthGuard } from '@nestjs/passport';
 import { ConfigService } from '@nestjs/config';
+import type { Request } from 'express';
 import { AuthService } from './auth.service';
+import { signupContext } from './signup-context';
 import { RegisterDto, LoginDto, AuthResponseDto, VerifyEmailDto, SetPasswordDto, ResendVerificationDto, ForgotPasswordDto, ResetPasswordDto, MagicLinkRegisterDto, PinLoginDto, SwitchOrganizationDto, CreateOrganizationDto } from './dto';
 import { GoogleAuthGuard } from './guards/google-auth.guard';
 import { Public, CurrentUser, CurrentUserData } from '../../common';
@@ -23,8 +25,8 @@ export class AuthController {
   @ApiOperation({ summary: 'Register a new organization and super admin' })
   @ApiResponse({ status: 201, description: 'Registration successful' })
   @ApiResponse({ status: 409, description: 'Email or organization already exists' })
-  async register(@Body() dto: RegisterDto) {
-    return this.authService.register(dto);
+  async register(@Body() dto: RegisterDto, @Req() req: Request) {
+    return this.authService.register(dto, signupContext(req));
   }
 
   @Public()
@@ -33,8 +35,8 @@ export class AuthController {
   @ApiOperation({ summary: 'Register without a password — sends a magic activation link' })
   @ApiResponse({ status: 201, description: 'Magic link sent' })
   @ApiResponse({ status: 409, description: 'Email or organization already exists' })
-  async registerMagicLink(@Body() dto: MagicLinkRegisterDto) {
-    return this.authService.registerMagicLink(dto);
+  async registerMagicLink(@Body() dto: MagicLinkRegisterDto, @Req() req: Request) {
+    return this.authService.registerMagicLink(dto, signupContext(req));
   }
 
   @Public()

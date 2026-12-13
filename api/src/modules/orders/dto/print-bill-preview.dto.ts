@@ -124,4 +124,15 @@ export class PrintBillPreviewDto {
   @IsNumber()
   @Min(0)
   serviceChargeAmount?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  deliveryFee?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  deliveryAreaName?: string;
 }

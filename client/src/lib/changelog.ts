@@ -13,6 +13,192 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.11.5': {
+    version: '1.11.5',
+    date: '2026-12-13',
+    title: 'Easier Bill Splitting',
+    type: 'patch',
+    features: [
+      {
+        title: 'Choose How Many to Move Without Mistakes',
+        description: 'When you tick an item to split a bill, you now see only the "Move" buttons, so you can no longer remove the item from the order by tapping the wrong minus. If the number on the order goes down while it is ticked, the split now uses the new number and no longer fails.',
+        tag: 'Stability',
+      },
+    ],
+  },
+  '1.11.4': {
+    version: '1.11.4',
+    date: '2026-12-12',
+    title: 'Clearer Payment Names When You Close a Shift',
+    type: 'patch',
+    features: [
+      {
+        title: 'Shift Payment Methods Are Easy to Read',
+        description: 'When you closed a shift, payments recorded automatically from Moniepoint showed up as codes like "MONIEPOINT_POS" and "BANK_TRANSFER". The close shift form, Recent Shifts and the downloaded shift report now show plain names like "Moniepoint Pos" and "Bank Transfer".',
+        tag: 'UI Polish',
+      },
+    ],
+  },
+  '1.11.3': {
+    version: '1.11.3',
+    date: '2026-12-12',
+    title: 'Reports Now Follow Your Own Clock',
+    type: 'patch',
+    features: [
+      {
+        title: 'Sales Land on the Right Day and Hour',
+        description: 'Your dashboard, sales reports, item sales and leaderboard were counting the business day one hour behind Nigerian time. A sale just after your day starts could show up on the day before, and the busiest-hours chart and the breakfast, lunch and dinner split were an hour early. Every report now uses your own time, so each sale counts on the right day and in the right hour.',
+        tag: 'Stability',
+      },
+    ],
+  },
+  '1.11.2': {
+    version: '1.11.2',
+    date: '2026-12-12',
+    title: 'No More Reloading Over and Over',
+    type: 'patch',
+    features: [
+      {
+        title: 'A Page That Fails to Load No Longer Keeps Reloading',
+        description: 'On a weak connection the app could reload every few seconds and become unusable. It now reloads once, and if the page still does not load, it asks you to check your internet and tap "Try again".',
+        tag: 'Stability',
+      },
+    ],
+  },
+  '1.11.1': {
+    version: '1.11.1',
+    date: '2026-12-11',
+    title: 'Add the Customer After a Card or Transfer Payment',
+    type: 'patch',
+    features: [
+      {
+        title: 'Waiters Have 5 Minutes to Add the Customer',
+        description: 'When a card swipe or bank transfer pays an order, it closes straight away. For the next 5 minutes the waiter can still add the customer, with no reason or supervisor PIN, so the customer gets their loyalty credit for that order. The order shows a reminder while the time is open. Turn it on under Settings, Organization, "Add the customer after a card or transfer payment". It is off until you do.',
+        tag: 'Stability',
+      },
+    ],
+  },
+  '1.11.0': {
+    version: '1.11.0',
+    date: '2026-12-11',
+    title: 'Takeout Packs on Online Orders',
+    type: 'minor',
+    features: [
+      {
+        title: 'Takeout Packs Are Charged Automatically',
+        description: 'Give a dish a takeout pack on the Menu page and online pickup and delivery orders add one pack for every portion of it, at the pack\'s own price, so 40 meals add 40 packs. The pack price shows on the dish, and as "Takeaway packs" on the guest\'s bill before they pay. Dishes with no pack, like drinks, add nothing.',
+        tag: 'New Feature',
+      },
+      {
+        title: 'Set Packs for a Whole Category',
+        description: 'On the Menu page, filter by category, tick the dishes and tap "Takeout Pack" to set the pack for all of them at once.',
+        tag: 'New Feature',
+      },
+    ],
+  },
+  '1.10.1': {
+    version: '1.10.1',
+    date: '2026-12-11',
+    title: 'Online Orders Reach the Kitchen When You Accept Them',
+    type: 'patch',
+    features: [
+      {
+        title: 'Guest Notes Now Print on the Kitchen Docket',
+        description: 'When a guest types something in "Anything we should know?" on an online order, such as "no ice" or an allergy, it now prints under their name on the kitchen and bar docket instead of only showing on the order screen.',
+        tag: 'Stability',
+      },
+      {
+        title: 'Kitchen Docket Prints When You Accept, Not When the Guest Pays',
+        description: 'A paid online order no longer prints in the kitchen until someone taps Accept order. If you decline an order you have not accepted, the kitchen no longer gets a cancelled docket for something it never saw.',
+        tag: 'Stability',
+      },
+    ],
+  },
+  '1.10.0': {
+    version: '1.10.0',
+    date: '2026-12-10',
+    title: 'Put a Split Bill Back Together',
+    type: 'minor',
+    features: [
+      {
+        title: 'Merge a Split Bill Back In One Tap',
+        description: 'If guests change their mind after a split, tap "Merge Bill 2 back in" next to the bills on the table. Everything on that bill moves onto the one you are viewing and the empty bill is closed.',
+        tag: 'New Feature',
+      },
+    ],
+  },
+  '1.9.0': {
+    version: '1.9.0',
+    date: '2026-12-10',
+    title: 'Charge a Guest an Exact Final Total',
+    type: 'minor',
+    features: [
+      {
+        title: 'Set the Final Total When Giving a Discount',
+        description: 'When a guest has agreed a flat price, choose "Final Total" in Apply Discount and type the all-in amount. The discount is worked out for you, so the bill comes to exactly that figure with VAT and service charge included. You see the breakdown before you confirm.',
+        tag: 'New Feature',
+      },
+      {
+        title: 'Clearer Discount Amount Label',
+        description: 'The Fixed Amount box now says it is taken off the subtotal before tax, so it is no longer mistaken for the final bill.',
+        tag: 'UI Polish',
+      },
+    ],
+  },
+  '1.8.0': {
+    version: '1.8.0',
+    date: '2026-12-12',
+    title: 'Undo a Whole Order, Right After You Punch It',
+    type: 'minor',
+    features: [
+      {
+        title: 'Undo Order Without a Manager',
+        description: 'Opened an order by mistake? The waiter who punched it in sees an "Undo Order" button for a few seconds, as long as nothing has been paid and the kitchen has not started on it. The kitchen or bar still gets a cancellation slip, and these corrections no longer show up as voids in your reports.',
+        tag: 'New Feature',
+      },
+      {
+        title: 'Shorter Default Undo Time',
+        description: 'The undo window is now 20 seconds by default for new items and whole orders. You can change it in Settings, or set it to 0 to always ask for a PIN.',
+        tag: 'UI Polish',
+      },
+    ],
+  },
+  '1.7.0': {
+    version: '1.7.0',
+    date: '2026-12-12',
+    title: 'Undo a Wrong Tap Without a Manager',
+    type: 'minor',
+    features: [
+      {
+        title: 'Take Back a New Item Within a Minute',
+        description: 'Punched in the wrong item? The waiter who added it can now remove it right away, with no supervisor PIN. The kitchen or bar still gets a cancellation slip so nothing gets made by mistake. After the window, removing an item needs a PIN as before.',
+        tag: 'New Feature',
+      },
+      {
+        title: 'Set Your Own Undo Time',
+        description: 'Choose how many seconds the undo window lasts in Settings, or set it to 0 to always ask for a PIN.',
+        tag: 'UI Polish',
+      },
+    ],
+  },
+  '1.6.0': {
+    version: '1.6.0',
+    date: '2026-12-10',
+    title: 'Split a Bill Without Using a Second Table',
+    type: 'minor',
+    features: [
+      {
+        title: 'Split to New Bill, Right on the Same Table',
+        description: 'Tick the items a guest wants to pay for separately and tap "Split to New Bill". The second bill stays on the same table, so you no longer need to borrow a free table to give a guest their own check.',
+        tag: 'New Feature',
+      },
+      {
+        title: 'Tables With Two Bills Are Easy to Spot',
+        description: 'A table with a split check now shows how many bills it has and the combined amount. Tap it and pick which bill to open. Inside a bill, quick buttons jump to the other bills on the same table.',
+        tag: 'UI Polish',
+      },
+    ],
+  },
   '1.5.1': {
     version: '1.5.1',
     date: '2026-10-28',

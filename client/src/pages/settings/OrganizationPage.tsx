@@ -23,6 +23,10 @@ const organizationSchema = z.object({
   vatEnabled: z.boolean().optional(),
   showQrCode: z.boolean().optional(),
   showTakingsStrip: z.boolean().optional(),
+  waitersOwnTablesOnly: z.boolean().optional(),
+  attachCustomerAfterAutoClose: z.boolean().optional(),
+  creditSaleApproval: z.boolean().optional(),
+  itemUndoWindowSeconds: z.number().int().min(0).max(600).optional(),
   shiftStartTime: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'Use HH:mm format').optional(),
   shiftEndTime: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'Use HH:mm format').optional(),
   taxRate: z.number().min(0).max(100).optional(),
@@ -103,6 +107,10 @@ export function OrganizationPage() {
       vatEnabled: false,
       showQrCode: false,
       showTakingsStrip: false,
+      waitersOwnTablesOnly: false,
+      attachCustomerAfterAutoClose: false,
+      creditSaleApproval: false,
+      itemUndoWindowSeconds: 20,
       shiftStartTime: '00:00',
       shiftEndTime: '23:59',
       taxRate: 0,
@@ -133,6 +141,10 @@ export function OrganizationPage() {
         vatEnabled: organization.vatEnabled,
         showQrCode: organization.showQrCode ?? false,
         showTakingsStrip: organization.showTakingsStrip ?? false,
+        waitersOwnTablesOnly: organization.waitersOwnTablesOnly ?? false,
+        attachCustomerAfterAutoClose: organization.attachCustomerAfterAutoClose ?? false,
+        creditSaleApproval: organization.creditSaleApproval ?? false,
+        itemUndoWindowSeconds: organization.itemUndoWindowSeconds ?? 20,
         shiftStartTime: organization.shiftStartTime || '00:00',
         shiftEndTime: organization.shiftEndTime || '23:59',
         taxRate: Number(organization.taxRate) || 0,
@@ -159,6 +171,10 @@ export function OrganizationPage() {
         vatEnabled: !!data.vatEnabled,
         showQrCode: !!data.showQrCode,
         showTakingsStrip: !!data.showTakingsStrip,
+        waitersOwnTablesOnly: !!data.waitersOwnTablesOnly,
+        attachCustomerAfterAutoClose: !!data.attachCustomerAfterAutoClose,
+        creditSaleApproval: !!data.creditSaleApproval,
+        itemUndoWindowSeconds: Math.max(0, Math.min(600, Math.round(Number(data.itemUndoWindowSeconds) || 0))),
         taxRate: Number(data.taxRate) || 0,
         entertainmentTaxEnabled: !!data.entertainmentTaxEnabled,
         entertainmentTaxRate: Number(data.entertainmentTaxRate) || 0,
@@ -587,6 +603,69 @@ export function OrganizationPage() {
                 <p className="text-xs text-muted-foreground">
                   Waiters, cashiers and supervisors see a live strip at the top of the POS pages with
                   today's paid and open order totals for this branch.
+                </p>
+              </div>
+              <div className="space-y-3 border-t border-border pt-4">
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={watch('waitersOwnTablesOnly') || false}
+                    onChange={(e) => setValue('waitersOwnTablesOnly', e.target.checked, { shouldDirty: true })}
+                    className="h-4 w-4 rounded border-gray-300"
+                  />
+                  <span className="text-sm font-medium">Waiters keep to their own tables</span>
+                </label>
+                <p className="text-xs text-muted-foreground">
+                  Waiters see free tables and their own. Other waiters' tables show as taken and can't be
+                  opened or changed. Moving a table or changing its waiter is for cashiers and above, so
+                  at handover a supervisor reassigns the tables of anyone going home.
+                </p>
+              </div>
+              <div className="space-y-3 border-t border-border pt-4">
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={watch('attachCustomerAfterAutoClose') || false}
+                    onChange={(e) => setValue('attachCustomerAfterAutoClose', e.target.checked, { shouldDirty: true })}
+                    className="h-4 w-4 rounded border-gray-300"
+                  />
+                  <span className="text-sm font-medium">Add the customer after a card or transfer payment</span>
+                </label>
+                <p className="text-xs text-muted-foreground">
+                  A card swipe or bank transfer closes the order the moment it lands. With this on, the order
+                  reminds the waiter to add the customer for 5 minutes, and with loyalty on they can do it
+                  without a supervisor's PIN, so the customer still earns their credit.
+                </p>
+              </div>
+              <div className="space-y-3 border-t border-border pt-4">
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={watch('creditSaleApproval') || false}
+                    onChange={(e) => setValue('creditSaleApproval', e.target.checked, { shouldDirty: true })}
+                    className="h-4 w-4 rounded border-gray-300"
+                  />
+                  <span className="text-sm font-medium">Credit sales need approval</span>
+                </label>
+                <p className="text-xs text-muted-foreground">
+                  A wallet payment that puts a customer into debt needs a supervisor's or manager's PIN.
+                  Paying from money already in the wallet doesn't. Set up their PINs before turning this on.
+                </p>
+              </div>
+              <div className="space-y-2 border-t border-border pt-4">
+                <Label htmlFor="itemUndoWindowSeconds">Undo window for new items and orders (seconds)</Label>
+                <Input
+                  id="itemUndoWindowSeconds"
+                  type="number"
+                  min={0}
+                  max={600}
+                  className="max-w-[8rem]"
+                  {...register('itemUndoWindowSeconds', { valueAsNumber: true })}
+                />
+                <p className="text-xs text-muted-foreground">
+                  For this long after a waiter adds an item or opens an order, they can take it back
+                  themselves without a supervisor's PIN, if nothing is paid and the kitchen hasn't started.
+                  The kitchen still gets a cancellation slip. Anyone else, or the same waiter later, needs a PIN. Set 0 to always require one.
                 </p>
               </div>
             </CardContent>

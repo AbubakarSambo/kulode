@@ -8,6 +8,9 @@ export interface CurrentUserData {
   firstName: string;
   lastName: string;
   isPlatformAdmin: boolean;
+  isPlatformManager?: boolean;
+  // Set when the caller is in this org on a platform manager's temporary setup access.
+  viaSetupAccess?: boolean;
   // Set when a platform admin is viewing this org via "View as" (see ImpersonationReadOnlyGuard).
   impersonationSessionId?: string;
 }

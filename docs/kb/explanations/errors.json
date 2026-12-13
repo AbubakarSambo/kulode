@@ -1,0 +1,12 @@
+{
+  "$comment": "Meanings and fixes for docs/kb/generated/error-glossary.md. Key: code:CODE when the error has a code, otherwise the message text exactly as the glossary shows it. Run node scripts/kb/generate-kb.mjs after editing.",
+  "code:SUBSCRIPTION_EXPIRED_READ_ONLY": "The subscription or trial has ended, so nothing can be saved, including orders and payments. An admin renews under Billing & Plans; saving works again within about 30 seconds.",
+  "code:APPROVAL_REQUIRED": "A cashier tried to void, discount or remove an item. A supervisor or manager types their PIN to approve it.",
+  "code:APPROVAL_PIN_INVALID": "The PIN is wrong, or belongs to someone below Supervisor. Approval PINs are set on the Users page.",
+  "code:APPROVAL_LOCKED": "Too many wrong approval PINs from this cashier. Wait a few minutes and try again.",
+  "code:UNDO_NOT_AVAILABLE": "The undo window has passed, the kitchen has started, something was paid, or someone else added items. A supervisor voids the order instead.",
+  "Cannot edit an item once the kitchen has started on it": "The kitchen or bar marked the item as started. To take it off, void the order, or ask the kitchen whether it can be stopped.",
+  "This order has a discount applied — clear it before adding items": "Remove the discount, add the items, then apply the discount again.",
+  "{tableName} already has an open order. Pick a free table.": "The order is being moved to a table that already has an open bill. Pick a free table, or merge the two bills instead.",
+  "Amount exceeds the remaining balance of {remaining}": "The payment entered is more than what's left on the bill. Enter the remaining amount or less."
+}

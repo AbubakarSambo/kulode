@@ -13,6 +13,8 @@ export interface BillReceipt {
   items: Array<{ name: string; quantity: number; unitPrice: number; amount: number; notes?: string | null }>;
   subtotal: number;
   total: number;
+  deliveryFee?: number;
+  deliveryAreaName?: string | null;
   amountPaid: number;
   discountType?: string | null;
   discountPercent: number;
@@ -212,6 +214,9 @@ export function formatBillEscPos(receipt: BillReceipt, paperWidthMm = 80): strin
         width,
       ),
     );
+  }
+  if (receipt.deliveryFee) {
+    out.push(row(receipt.deliveryAreaName ? `Delivery - ${receipt.deliveryAreaName}`.slice(0, width - 12) : 'Delivery', money(receipt.deliveryFee), width));
   }
   out.push(BOLD_ON, DOUBLE_HEIGHT_ON, row('TOTAL', `${currency} ${money(receipt.total)}`, width), DOUBLE_HEIGHT_OFF, BOLD_OFF);
   const tip = receipt.tipAmount ?? 0;

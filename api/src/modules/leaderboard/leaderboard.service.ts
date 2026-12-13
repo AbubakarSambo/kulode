@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { OrderStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { applyShiftHours, CurrentUserData, DEFAULT_SHIFT_HOURS, hasPermission } from '../../common';
+import { applyShiftHours, CurrentUserData, hasPermission, SHIFT_HOURS_SELECT, shiftHoursOf } from '../../common';
 import { buildLeaderboard, StaffTotals } from './leaderboard.builder';
 import { LeaderboardSettings, readSettings } from './leaderboard.settings';
 import { LeaderboardQueryDto, UpdateLeaderboardSettingsDto } from './dto';
@@ -13,7 +13,7 @@ export class LeaderboardService {
   private async getOrg(organizationId: string) {
     const org = await this.prisma.organization.findUnique({
       where: { id: organizationId },
-      select: { shiftStartTime: true, shiftEndTime: true, leaderboardSettings: true },
+      select: { ...SHIFT_HOURS_SELECT, leaderboardSettings: true },
     });
     if (!org) throw new NotFoundException('Organization not found');
     return org;
@@ -38,8 +38,8 @@ export class LeaderboardService {
     const metric = query.metric && settings.metrics.includes(query.metric) ? query.metric : settings.metrics[0];
 
     const to = query.to ?? query.from;
-    const shift = { ...DEFAULT_SHIFT_HOURS, ...(org.shiftStartTime && { shiftStartTime: org.shiftStartTime }), ...(org.shiftEndTime && { shiftEndTime: org.shiftEndTime }) };
-    const { startDate, endDate } = applyShiftHours(new Date(query.from), new Date(to), shift);
+    const shift = shiftHoursOf(org);
+    const { startDate, endDate } = applyShiftHours(query.from, to, shift);
 
     const [staff, complimentaryTypes] = await Promise.all([
       this.prisma.user.findMany({
@@ -72,7 +72,7 @@ export class LeaderboardService {
           }),
           this.prisma.order.groupBy({
             by: ['createdById'],
-            where: { ...base, waiterId: null, createdById: { in: ids } },
+            where: { ...base, waiterId: null, createdById: { in: ids }, onlineOrder: { is: null } },
             _sum: { total: true },
             _count: true,
           }),

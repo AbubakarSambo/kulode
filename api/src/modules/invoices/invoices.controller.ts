@@ -21,7 +21,9 @@ import {
   InvoiceFilterDto,
   CreateServiceItemDto,
   UpdateServiceItemDto,
+  WriteOffInvoiceDto,
 } from './dto';
+import { InvoiceWriteOffService } from './invoice-write-off.service';
 import { CurrentUser, CurrentUserData, Roles, Role, Public } from '../../common';
 
 @ApiTags('Invoices')
@@ -32,6 +34,7 @@ export class InvoicesController {
     private readonly invoicesService: InvoicesService,
     private readonly invoicePdfService: InvoicePdfService,
     private readonly paystackService: PaystackService,
+    private readonly writeOffs: InvoiceWriteOffService,
   ) {}
 
   @Get()
@@ -121,6 +124,36 @@ export class InvoicesController {
     @CurrentUser() user: CurrentUserData,
   ) {
     return this.invoicesService.duplicate(id, user.organizationId, user.id);
+  }
+
+  @Post(':id/write-off')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN)
+  @ApiOperation({ summary: 'Write off the balance of a partially paid invoice (dispute, goodwill, bad debt)' })
+  @ApiResponse({ status: 201, description: 'Balance written off; the invoice is settled when nothing is left to collect' })
+  async writeOff(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: WriteOffInvoiceDto,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    return this.writeOffs.writeOff(id, user.organizationId, user.id, dto);
+  }
+
+  @Get(':id/write-offs')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER, Role.ACCOUNTANT)
+  @ApiOperation({ summary: 'Write-off history of an invoice' })
+  listWriteOffs(@Param('id', ParseUUIDPipe) id: string, @CurrentUser('organizationId') organizationId: string) {
+    return this.writeOffs.list(id, organizationId);
+  }
+
+  @Post(':id/write-offs/:writeOffId/undo')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN)
+  @ApiOperation({ summary: 'Reverse a write-off' })
+  undoWriteOff(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('writeOffId', ParseUUIDPipe) writeOffId: string,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    return this.writeOffs.undo(id, writeOffId, user.organizationId, user.id);
   }
 
   @Post(':id/cancel')

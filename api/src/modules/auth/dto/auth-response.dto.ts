@@ -39,6 +39,9 @@ export class UserResponseDto {
   @ApiProperty()
   isPlatformAdmin: boolean;
 
+  @ApiProperty()
+  isPlatformManager?: boolean;
+
   @ApiPropertyOptional({ type: PlanInfoDto })
   plan?: PlanInfoDto;
 }

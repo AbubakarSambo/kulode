@@ -44,6 +44,7 @@ export interface PaystackTransaction {
     organization_id?: string;
     plan_tier?: string;
     billing_period?: string;
+    payment_flow?: string;
     vendor_id?: string;
     user_id?: string;
     requested_amount?: number;
@@ -59,6 +60,22 @@ export interface PaystackTransaction {
     email: string;
   };
 }
+
+export interface OnlineOrderPayment {
+  /** Kobo, as Paystack reports it. */
+  amount: number;
+  fees: number;
+  currency: string;
+  channel: string;
+  paid_at: string;
+}
+
+export type RefundEventHandler = (event: string, data: Record<string, unknown>) => Promise<void>;
+
+export type OnlineOrderPaymentHandler = (
+  reference: string,
+  payment: OnlineOrderPayment,
+) => Promise<{ success: boolean; alreadyProcessed?: boolean; reason?: string }>;
 
 @Injectable()
 export class PaystackService {
@@ -78,6 +95,8 @@ export class PaystackService {
   // must stay non-zero: a 0% main-account split silently shifts Paystack's transaction fee
   // onto the vendor's share instead of the platform's, regardless of `bearer`.
   private readonly VENDOR_PAYOUT_PLATFORM_SPLIT_PERCENT = 2;
+
+  private onlineOrderHandler: OnlineOrderPaymentHandler | null = null;
 
   constructor(
     private configService: ConfigService,
@@ -903,6 +922,78 @@ export class PaystackService {
     };
   }
 
+  /** The online ordering module subscribes here (avoids a circular module import). */
+  onOnlineOrderPayment(handler: OnlineOrderPaymentHandler): void {
+    this.onlineOrderHandler = handler;
+  }
+
+  private refundHandler?: RefundEventHandler;
+
+  /** Paystack reports how a refund went through the same webhook as payments. */
+  onRefund(handler: RefundEventHandler): void {
+    this.refundHandler = handler;
+  }
+
+  /** Asks Paystack to send a whole payment back. It confirms later with a refund.* webhook. */
+  async createRefund(reference: string): Promise<void> {
+    if (this.isMockMode) return;
+    await this.makeRequest('/refund', 'POST', { transaction: reference });
+  }
+
+  private async reconcileOnlineOrder(reference: string, payment: OnlineOrderPayment) {
+    // Reported as a failure so Paystack retries, rather than dropping a paid order.
+    if (!this.onlineOrderHandler) return { success: false, reason: 'Online ordering is not available' };
+    return this.onlineOrderHandler(reference, payment);
+  }
+
+  /** Hosted checkout for a guest's online order. The reference is ours, saved before this call. */
+  async initializeOnlineOrderCheckout(params: {
+    organizationId: string;
+    subaccountCode: string;
+    reference: string;
+    email: string;
+    amount: number;
+  }): Promise<{ paymentUrl: string }> {
+    if (this.isMockMode) return { paymentUrl: `${this.callbackUrl}?reference=${params.reference}` };
+    const result = await this.makeRequest<{ authorization_url: string }>('/transaction/initialize', 'POST', {
+      email: params.email,
+      amount: Math.round(params.amount * 100),
+      reference: params.reference,
+      callback_url: this.callbackUrl,
+      subaccount: params.subaccountCode,
+      bearer: 'subaccount',
+      channels: ['card', 'bank_transfer', 'ussd', 'bank'],
+      metadata: { type: 'online_order', organization_id: params.organizationId },
+    });
+    return { paymentUrl: result.authorization_url };
+  }
+
+  /** What Paystack knows about a reference, or null if it can't be asked. No side effects. */
+  async getTransaction(reference: string): Promise<(OnlineOrderPayment & { status: string }) | null> {
+    if (this.isMockMode) return null;
+    try {
+      const data = await this.makeRequest<{
+        status: string;
+        amount: number;
+        fees?: number;
+        currency: string;
+        channel?: string;
+        paid_at?: string;
+      }>(`/transaction/verify/${encodeURIComponent(reference)}`);
+      return {
+        status: data.status,
+        amount: data.amount,
+        fees: data.fees || 0,
+        currency: data.currency,
+        channel: data.channel || 'card',
+        paid_at: data.paid_at || new Date().toISOString(),
+      };
+    } catch (error) {
+      this.logger.warn(`getTransaction failed for ref ${reference}: ${error instanceof Error ? error.message : error}`);
+      return null;
+    }
+  }
+
   verifyWebhookSignature(payload: string, signature: string): boolean {
     const hash = createHmac('sha512', this.secretKey)
       .update(payload)
@@ -988,6 +1079,14 @@ export class PaystackService {
             paid_at: data.paid_at || new Date().toISOString(),
             fees: data.fees || 0,
             metadata: data.metadata,
+          });
+        } else if (data.metadata?.type === 'online_order') {
+          outcome = await this.reconcileOnlineOrder(reference, {
+            amount: data.amount,
+            fees: data.fees || 0,
+            currency: data.currency,
+            channel: data.channel || 'card',
+            paid_at: data.paid_at || new Date().toISOString(),
           });
         } else if (data.metadata?.type === 'order') {
           outcome = await this.reconcileOrderPayment(reference, {
@@ -1396,6 +1495,10 @@ export class PaystackService {
   }
 
   async handleWebhookEvent(event: string, data: PaystackTransaction) {
+    if (event.startsWith('refund.')) {
+      await this.refundHandler?.(event, data as unknown as Record<string, unknown>);
+      return { received: true };
+    }
     if (event !== 'charge.success') {
       return { received: true };
     }
@@ -1421,6 +1524,17 @@ export class PaystackService {
     if (metadata?.type === 'vendor_payout') {
       const result = await this.reconcileVendorPayout(reference, data);
       return { received: true, success: result.success, reason: (result as { reason?: string }).reason };
+    }
+
+    if (metadata?.type === 'online_order') {
+      const result = await this.reconcileOnlineOrder(reference, {
+        amount,
+        fees: data.fees,
+        currency: data.currency,
+        channel: data.channel,
+        paid_at,
+      });
+      return { received: true, success: result.success, reason: result.reason };
     }
 
     if (metadata?.type === 'order') {

@@ -50,6 +50,7 @@ export async function printBillPreview(receipt: ReceiptData): Promise<void> {
       })),
       subtotal: receipt.subtotal,
       total: receipt.total,
+      ...(receipt.deliveryFee ? { deliveryFee: receipt.deliveryFee, deliveryAreaName: receipt.deliveryAreaName ?? undefined } : {}),
       ...(receipt.vatApplied && { vatRate: receipt.vatRate, vatAmount: receipt.vatAmount }),
       ...(receipt.entertainmentTaxApplied && {
         entertainmentTaxRate: receipt.entertainmentTaxRate,

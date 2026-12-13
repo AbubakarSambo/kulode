@@ -27,10 +27,12 @@ import {
   PrintBillPreviewDto,
   SetPendingTipDto,
 } from './dto';
+import { SetOrderDeliveryDto } from './dto/set-order-delivery.dto';
+import { computeOrderCharges, discountForTargetTotal } from './order-charges';
 import { creditOrderSpendSafe, reverseOrderSpend } from '../loyalty/loyalty.earn';
 import { loyaltyReceipt } from '../loyalty/loyalty.receipt';
 import { discountReasonWith, memberDiscountFor, stripMemberLabel } from '../loyalty/loyalty.discount';
-import { paginate, runIdempotent, resolvePayment, hasPermission, APPROVER_PIN_ROLES, businessDateFor, isTipEligibleMethod, tipNeedsConfirmation } from '../../common';
+import { paginate, runIdempotent, resolvePayment, hasPermission, APPROVER_PIN_ROLES, businessDateFor, SHIFT_HOURS_SELECT, shiftHoursOf, isTipEligibleMethod, tipNeedsConfirmation } from '../../common';
 import { recordTip, voidTipsForOrder } from '../tips/tips.ledger';
 
 const OPEN_STATUSES: OrderStatus[] = [OrderStatus.OPEN, OrderStatus.IN_KITCHEN, OrderStatus.READY];
@@ -38,6 +40,9 @@ const OPEN_STATUSES: OrderStatus[] = [OrderStatus.OPEN, OrderStatus.IN_KITCHEN, 
 // still voidable, and still eligible to be closed out with an actual payment.
 const VOIDABLE_STATUSES: OrderStatus[] = [...OPEN_STATUSES, OrderStatus.CLOSED_UNPAID];
 const PAYABLE_STATUSES: OrderStatus[] = [...OPEN_STATUSES, OrderStatus.CLOSED_UNPAID];
+// How long after an auto-reconciled (POS / transfer) close a waiter can name the guest with no
+// reason or supervisor. Keep in step with AUTO_CLOSE_ATTACH_WINDOW_MS in the client.
+export const AUTO_CLOSE_ATTACH_WINDOW_MS = 5 * 60 * 1000;
 
 function toNumber(val: Prisma.Decimal | number): number {
   return typeof val === 'number' ? val : Number(val);
@@ -93,6 +98,7 @@ export class OrdersService {
       table?: { name: string } | null;
       waiter?: { firstName: string; lastName: string } | null;
       createdBy?: { firstName: string; lastName: string } | null;
+      deliveryAreaName?: string | null;
     },
     items: Array<{
       id: string;
@@ -117,6 +123,8 @@ export class OrdersService {
               ? `${order.createdBy.firstName} ${order.createdBy.lastName}`
               : null,
           source: order.source,
+          // So whoever packs it knows it is going out, and where. Printers take plain ASCII.
+          heading: order.deliveryAreaName ? `DELIVERY - ${order.deliveryAreaName.replace(/[^\x20-\x7e]/g, '?')}` : undefined,
         },
         items.map((i) => ({
           id: i.id,
@@ -206,7 +214,9 @@ export class OrdersService {
         assignedTo: { select: { id: true, firstName: true, lastName: true } },
       },
     },
-    payments: true,
+    payments: {
+      include: { walletTransactions: { select: { approvedBy: { select: { firstName: true, lastName: true } } } } },
+    },
   } as const;
 
   // For list views (table floor board, the plain orders browse list, the merge/move order
@@ -360,7 +370,7 @@ export class OrdersService {
 
     // None of these depend on each other's results — only on organizationId and their own dto
     // field — so they run as one round trip instead of up to five sequential ones.
-    const [table, customer, waiter, pricedItems, organization] = await Promise.all([
+    const [table, customer, waiter, pricedItems, organization, area] = await Promise.all([
       dto.tableId
         ? this.prisma.restaurantTable.findFirst({ where: { id: dto.tableId, organizationId, isActive: true } })
         : Promise.resolve(null),
@@ -378,6 +388,7 @@ export class OrdersService {
         : Promise.resolve(null),
       this.priceItems(organizationId, dto.items),
       this.prisma.organization.findUniqueOrThrow({ where: { id: organizationId } }),
+      dto.deliveryAreaId ? this.findDeliveryArea(organizationId, dto.deliveryAreaId) : Promise.resolve(null),
     ]);
 
     if (dto.tableId && !table) throw new NotFoundException('Table not found');
@@ -391,14 +402,16 @@ export class OrdersService {
     const applyVat = organization.vatEnabled && (dto.applyVat ?? true);
     const applyEntertainmentTax = organization.entertainmentTaxEnabled && (dto.applyEntertainmentTax ?? true);
     const applyServiceCharge = organization.serviceChargeEnabled && (dto.applyServiceCharge ?? true);
-    const { vatAmount, entertainmentTaxAmount, serviceChargeAmount, taxAmount } = this.computeOrderCharges(
+    const { vatAmount, entertainmentTaxAmount, serviceChargeAmount, taxAmount } = computeOrderCharges(
       subtotal,
       organization,
       applyVat,
       applyEntertainmentTax,
       applyServiceCharge,
     );
-    const total = subtotal + taxAmount + serviceChargeAmount;
+    // Delivery is not food: no tax or service charge on it.
+    const deliveryFee = area ? toNumber(area.price) : 0;
+    const total = subtotal + taxAmount + serviceChargeAmount + deliveryFee;
 
     let isFreshExecution = false;
     const created = await runIdempotent(this.prisma, organizationId, 'ORDER_CREATE', dto.clientRequestId, async (tx) => {
@@ -419,6 +432,8 @@ export class OrdersService {
           vatAmount,
           entertainmentTaxAmount,
           serviceChargeAmount,
+          deliveryFee,
+          deliveryAreaName: area?.name,
           total,
           notes: dto.notes,
         },
@@ -428,7 +443,7 @@ export class OrdersService {
       // createMany batches them into a single round trip. Independent of the table update below,
       // so both run together.
       await Promise.all([
-        tx.orderItem.createMany({ data: pricedItems.map((i) => ({ ...i, orderId: order.id })) }),
+        tx.orderItem.createMany({ data: pricedItems.map((i) => ({ ...i, orderId: order.id, addedById: userId })) }),
         dto.tableId
           ? tx.restaurantTable.update({ where: { id: dto.tableId }, data: { status: 'OCCUPIED' } })
           : Promise.resolve(null),
@@ -436,6 +451,15 @@ export class OrdersService {
 
       return tx.order.findUniqueOrThrow({ where: { id: order.id }, include: this.orderInclude });
     });
+
+    if (isFreshExecution && area) {
+      this.analytics?.capture(organizationId, 'order_delivery_changed', {
+        action: 'added_to_new_order',
+        delivery_area: area.name,
+        delivery_fee: deliveryFee,
+        order_type: source,
+      });
+    }
 
     // Skipped on an idempotent replay (isFreshExecution stays false) — a retried
     // "place order" request must not print the same docket twice.
@@ -449,7 +473,7 @@ export class OrdersService {
     return created;
   }
 
-  async addItems(organizationId: string, id: string, dto: AddOrderItemsDto) {
+  async addItems(organizationId: string, id: string, dto: AddOrderItemsDto, userId?: string) {
     const order = await this.prisma.order.findFirst({ where: { id, organizationId } });
     if (!order) throw new NotFoundException('Order not found');
     // CLOSED_UNPAID (marked "awaiting payment") is still addable — e.g. a guest orders dessert
@@ -477,7 +501,7 @@ export class OrdersService {
       // pick out just the newly added items below for print dispatch, without reprinting the
       // rest of the order's existing items.
       const createdItems = await Promise.all(
-        pricedItems.map((i) => tx.orderItem.create({ data: { ...i, orderId: id } })),
+        pricedItems.map((i) => tx.orderItem.create({ data: { ...i, orderId: id, addedById: userId } })),
       );
       newItemIds = createdItems.map((i) => i.id);
 
@@ -512,28 +536,6 @@ export class OrdersService {
     return updated;
   }
 
-  // "Charges" rather than "tax" since service charge is a fee, not a tax — kept out of taxAmount,
-  // callers add serviceChargeAmount into the order total separately.
-  private computeOrderCharges(
-    subtotal: number,
-    organization: {
-      taxRate: Prisma.Decimal | number;
-      entertainmentTaxRate: Prisma.Decimal | number;
-      serviceChargeRate: Prisma.Decimal | number;
-    },
-    applyVat: boolean,
-    applyEntertainmentTax: boolean,
-    applyServiceCharge: boolean,
-  ) {
-    const vatRate = applyVat ? toNumber(organization.taxRate) : 0;
-    const entertainmentRate = applyEntertainmentTax ? toNumber(organization.entertainmentTaxRate) : 0;
-    const serviceChargeRate = applyServiceCharge ? toNumber(organization.serviceChargeRate) : 0;
-    const vatAmount = Math.round(subtotal * (vatRate / 100) * 100) / 100;
-    const entertainmentTaxAmount = Math.round(subtotal * (entertainmentRate / 100) * 100) / 100;
-    const serviceChargeAmount = Math.round(subtotal * (serviceChargeRate / 100) * 100) / 100;
-    return { vatAmount, entertainmentTaxAmount, serviceChargeAmount, taxAmount: vatAmount + entertainmentTaxAmount };
-  }
-
   /**
    * Recomputes subtotal/tax/total strictly from a fresh, transaction-scoped SUM of the order's
    * current order_items — never from a subtotal value read before the transaction opened.
@@ -560,9 +562,13 @@ export class OrdersService {
     entertainmentTaxApplied: boolean,
     serviceChargeApplied: boolean,
   ) {
-    const { _sum } = await tx.orderItem.aggregate({ where: { orderId }, _sum: { amount: true } });
+    const [{ _sum }, order] = await Promise.all([
+      tx.orderItem.aggregate({ where: { orderId }, _sum: { amount: true } }),
+      tx.order.findUnique({ where: { id: orderId }, select: { deliveryFee: true } }),
+    ]);
+    const deliveryFee = toNumber(order?.deliveryFee ?? 0);
     const subtotal = toNumber(_sum.amount ?? 0);
-    const { vatAmount, entertainmentTaxAmount, serviceChargeAmount, taxAmount } = this.computeOrderCharges(
+    const { vatAmount, entertainmentTaxAmount, serviceChargeAmount, taxAmount } = computeOrderCharges(
       subtotal,
       organization,
       vatApplied,
@@ -575,7 +581,7 @@ export class OrdersService {
       vatAmount,
       entertainmentTaxAmount,
       serviceChargeAmount,
-      total: subtotal + taxAmount + serviceChargeAmount,
+      total: subtotal + taxAmount + serviceChargeAmount + deliveryFee,
     };
   }
 
@@ -696,6 +702,74 @@ export class OrdersService {
     return this.prisma.order.findUniqueOrThrow({ where: { id: orderId }, include: this.orderInclude });
   }
 
+  private async findDeliveryArea(organizationId: string, id: string) {
+    const area = await this.prisma.deliveryArea.findFirst({ where: { id, organizationId } });
+    if (!area) throw new NotFoundException('Delivery area not found');
+    return area;
+  }
+
+  /**
+   * Puts a delivery fee on an open, unpaid order, changes it, or (no areaId) takes it off. Making
+   * the bill smaller needs the same approval as taking an item off it.
+   */
+  async setDelivery(organizationId: string, id: string, dto: SetOrderDeliveryDto, actor: { id: string; roles: string[] }) {
+    const order = await this.prisma.order.findFirst({ where: { id, organizationId } });
+    if (!order) throw new NotFoundException('Order not found');
+    if (!PAYABLE_STATUSES.includes(order.status)) {
+      throw new BadRequestException(`Cannot change delivery on a ${order.status.toLowerCase()} order`);
+    }
+    if (toNumber(order.amountPaid) > 0) {
+      throw new BadRequestException('This order already has a payment recorded — cannot change its delivery');
+    }
+    const area = dto.areaId ? await this.findDeliveryArea(organizationId, dto.areaId) : null;
+    const before = toNumber(order.deliveryFee ?? 0);
+    const after = area ? toNumber(area.price) : 0;
+    if (after < before) {
+      const approvedById = await this.resolveApprover(organizationId, actor, dto.approverPin);
+      this.logger.log(`Delivery on order ${id}: ${before} → ${after} by ${actor.id}, approved by ${approvedById}`);
+    }
+
+    // Conditional so a payment landing in between can't have its total moved under it.
+    const done = await this.prisma.order.updateMany({
+      where: { id, organizationId, status: { in: PAYABLE_STATUSES }, amountPaid: 0, total: order.total },
+      data: {
+        deliveryFee: after,
+        deliveryAreaName: area?.name ?? null,
+        total: Math.round((toNumber(order.total) - before + after) * 100) / 100,
+        itemsModifiedAt: new Date(),
+      },
+    });
+    if (done.count === 0) throw new BadRequestException('This order just changed — try again');
+    this.analytics?.capture(organizationId, 'order_delivery_changed', {
+      action: !area ? 'removed' : before > 0 ? 'changed' : 'added',
+      delivery_area: area?.name,
+      delivery_fee: after,
+      order_type: order.source,
+    });
+    const updated = await this.prisma.order.findUniqueOrThrow({ where: { id }, include: this.orderInclude });
+    // Added after the order was sent: the kitchen is told, as it was when delivery was a menu item.
+    if (area && area.name !== order.deliveryAreaName) {
+      this.dispatchPrintDockets(organizationId, updated, [
+        { id: area.id, menuItemId: null, itemName: `Delivery - ${area.name}`, quantity: 1, notes: null },
+      ]);
+    }
+    return updated;
+  }
+
+  private async itemUndoWindowSeconds(organizationId: string): Promise<number> {
+    const org = await this.prisma.organization.findUnique({
+      where: { id: organizationId },
+      select: { itemUndoWindowSeconds: true },
+    });
+    return org?.itemUndoWindowSeconds ?? 0;
+  }
+
+  /** True when `actorId` added this line themselves and it is still inside the org's undo window. */
+  private withinUndoWindow(item: { addedById: string | null; createdAt: Date }, actorId: string, windowSeconds: number): boolean {
+    if (windowSeconds <= 0 || !item.addedById || item.addedById !== actorId) return false;
+    return Date.now() - item.createdAt.getTime() <= windowSeconds * 1000;
+  }
+
   /**
    * Edits a line's quantity (or removes it entirely at quantity 0). Restricted to PENDING items —
    * once the kitchen's actually started on it, changing the order is a cancel/re-add conversation,
@@ -735,11 +809,20 @@ export class OrdersService {
     // The item is already on a kitchen docket, so taking any of it back off is a partial void —
     // emptying an order line by line must need the same approval as voiding it outright.
     // Increases and note edits don't.
+    let usedUndo = false;
     if (dto.quantity < toNumber(item.quantity)) {
-      const approvedById = await this.resolveApprover(organizationId, actor, dto.approverPin);
-      if (approvedById !== actor.id) {
+      const undoWindowSeconds = await this.itemUndoWindowSeconds(organizationId);
+      if (this.withinUndoWindow(item, actor.id, undoWindowSeconds)) {
+        usedUndo = true;
+        // A wrong-tap correction by whoever punched it in: no PIN. The cancellation docket below
+        // still goes to the station, and the log line keeps it distinguishable from an approved void.
         this.logger.log(
-          `Item reduction on order ${orderId}: ${item.itemName} ${toNumber(item.quantity)} → ${dto.quantity} by ${actor.id}, approved by ${approvedById}`,
+          `Item undo on order ${orderId}: ${item.itemName} ${toNumber(item.quantity)} → ${dto.quantity} by ${actor.id} within ${undoWindowSeconds}s window`,
+        );
+      } else {
+        const approvedById = await this.resolveApprover(organizationId, actor, dto.approverPin);
+        this.logger.log(
+          `Item reduction on order ${orderId}: ${item.itemName} ${toNumber(item.quantity)} → ${dto.quantity} by ${actor.id}, approved by ${approvedById}, reason: ${JSON.stringify(dto.reason?.trim() ?? '')}`,
         );
       }
     }
@@ -768,7 +851,7 @@ export class OrdersService {
       if (dto.quantity === 0 && remainingCount === 0) {
         await tx.order.update({
           where: { id: orderId },
-          data: { status: 'CANCELLED', notes: order.notes ? `${order.notes} — last item removed` : 'Last item removed' },
+          data: { status: 'CANCELLED', ...(usedUndo && { cancelUndone: true }), notes: order.notes ? `${order.notes} — last item removed` : 'Last item removed' },
         });
       } else {
         // Recomputed fresh (see recomputeOrderTotals) rather than from the pre-transaction item
@@ -939,20 +1022,36 @@ export class OrdersService {
     const paid = order.status === OrderStatus.CLOSED_PAID;
     const changing = (dto.customerId ?? null) !== order.customerId;
     let approvedById: string | undefined;
+    let graceNote: string | undefined;
     if (paid && changing) {
       const org = await this.prisma.organization.findUniqueOrThrow({
         where: { id: organizationId },
-        select: { loyaltyEnabled: true, shiftStartTime: true, shiftEndTime: true },
+        select: { loyaltyEnabled: true, attachCustomerAfterAutoClose: true, ...SHIFT_HOURS_SELECT },
       });
       if (org.loyaltyEnabled) {
         if (!actor) throw new ForbiddenException('Approval required');
-        const reason = dto.reason?.trim();
-        if (!reason) throw new BadRequestException({ message: 'Give a reason for changing the customer on a paid order', code: 'REASON_REQUIRED' });
-        const shift = { shiftStartTime: org.shiftStartTime, shiftEndTime: org.shiftEndTime };
-        if (!order.closedAt || businessDateFor(order.closedAt, shift).getTime() !== businessDateFor(new Date(), shift).getTime()) {
-          throw new BadRequestException({ message: 'A paid order can only be changed on the same business day', code: 'PAID_ORDER_LOCKED' });
+        // A Moniepoint POS or transfer closes the order the moment it lands, before the waiter
+        // can attach the guest. For a short while after that, naming the guest on an order that
+        // has none moves no spend between members, so it needs no reason or supervisor.
+        const freshAutoClose =
+          org.attachCustomerAfterAutoClose &&
+          !order.customerId &&
+          !!dto.customerId &&
+          !!order.closedAt &&
+          Date.now() - order.closedAt.getTime() <= AUTO_CLOSE_ATTACH_WINDOW_MS &&
+          (await this.prisma.payment.count({ where: { orderId: id, organizationId, isAutoRecorded: true } })) > 0;
+        if (freshAutoClose) {
+          approvedById = actor.id;
+          graceNote = 'Attached within minutes of an auto-reconciled payment';
+        } else {
+          const reason = dto.reason?.trim();
+          if (!reason) throw new BadRequestException({ message: 'Give a reason for changing the customer on a paid order', code: 'REASON_REQUIRED' });
+          const shift = shiftHoursOf(org);
+          if (!order.closedAt || businessDateFor(order.closedAt, shift) !== businessDateFor(new Date(), shift)) {
+            throw new BadRequestException({ message: 'A paid order can only be changed on the same business day', code: 'PAID_ORDER_LOCKED' });
+          }
+          approvedById = await this.resolveApprover(organizationId, actor, dto.approverPin);
         }
-        approvedById = await this.resolveApprover(organizationId, actor, dto.approverPin);
       }
     }
 
@@ -963,7 +1062,7 @@ export class OrdersService {
     });
 
     if (paid && changing && approvedById) {
-      const note = dto.reason?.trim();
+      const note = graceNote ?? dto.reason?.trim();
       // Spend follows the order: take it off the old customer, give it to the new one (if a member).
       if (order.customerId) await reverseOrderSpend(this.prisma, id, order.customerId, { actorId: approvedById, note });
       if (dto.customerId) await creditOrderSpendSafe(this.prisma, this.logger, id, { force: true, actorId: approvedById, note });
@@ -1010,6 +1109,63 @@ export class OrdersService {
   }
 
   /**
+   * "Waiters keep to their own tables" (Organization.waitersOwnTablesOnly). Returns null when the
+   * user isn't held to it (the setting is off, or they have ORDER_ANY_TABLE); otherwise checks they
+   * own the order (its waiter, or whoever placed it when no waiter is set) and returns its table so
+   * the caller can refuse a table move. A missing order passes through for the service to 404.
+   */
+  async assertWaiterOwnsOrder(user: { id: string; roles: string[]; organizationId: string }, orderId: string) {
+    if (hasPermission(user.roles, 'ORDER_ANY_TABLE')) return null;
+    const org = await this.prisma.organization.findUnique({
+      where: { id: user.organizationId },
+      select: { waitersOwnTablesOnly: true },
+    });
+    if (!org?.waitersOwnTablesOnly) return null;
+
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, organizationId: user.organizationId },
+      select: {
+        tableId: true,
+        waiterId: true,
+        createdById: true,
+        waiter: { select: { firstName: true } },
+        createdBy: { select: { firstName: true } },
+      },
+    });
+    if (!order) return null;
+    const ownerId = order.waiterId ?? order.createdById;
+    if (ownerId !== user.id) {
+      const owner = (order.waiterId ? order.waiter : order.createdBy)?.firstName ?? 'another waiter';
+      throw new ForbiddenException(`This is ${owner}'s table. Ask ${owner} or a supervisor to make changes.`);
+    }
+    return { tableId: order.tableId };
+  }
+
+  /** The table-move and waiter-change half of "waiters keep to their own tables". */
+  static readonly TRANSFER_REFUSED = 'Moving a table or changing its waiter is for a cashier or supervisor.';
+
+  /**
+   * Refuses to put an order onto a table that already has someone else's open bill. The app's
+   * table pickers only offer free tables, but a stale screen or a direct API call could otherwise
+   * stack two parties' orders on one table. Checks for an active order rather than the table's
+   * status, so a table left OCCUPIED with no order behind it (e.g. after a merge) can still be used.
+   */
+  private async assertTableHasNoOpenOrder(
+    db: Pick<Prisma.TransactionClient, 'order'>,
+    organizationId: string,
+    tableId: string,
+    tableName: string,
+  ) {
+    const existing = await db.order.findFirst({
+      where: { organizationId, tableId, status: { in: VOIDABLE_STATUSES } },
+      select: { id: true },
+    });
+    if (existing) {
+      throw new BadRequestException(`${tableName} already has an open order. Pick a free table.`);
+    }
+  }
+
+  /**
    * Reclassifies an order (e.g. a dine-in party decides to take it to go instead). Switching away
    * from a table-requiring type frees whatever table it was on — the whole point of the change is
    * that no one's sitting there anymore. Switching to a table-requiring type requires a table and
@@ -1024,6 +1180,7 @@ export class OrdersService {
     }
 
     const sourceRequiresTable = await this.orderTypesService.requiresTable(organizationId, dto.source);
+    let tableName = 'That table';
 
     if (sourceRequiresTable) {
       if (!dto.tableId) {
@@ -1033,9 +1190,13 @@ export class OrdersService {
         where: { id: dto.tableId, organizationId, isActive: true },
       });
       if (!table) throw new NotFoundException('Table not found');
+      tableName = table.name;
     }
 
     return this.prisma.$transaction(async (tx) => {
+      if (sourceRequiresTable && dto.tableId && dto.tableId !== order.tableId) {
+        await this.assertTableHasNoOpenOrder(tx, organizationId, dto.tableId, tableName);
+      }
       if (order.tableId && order.tableId !== dto.tableId) {
         await tx.restaurantTable.update({ where: { id: order.tableId }, data: { status: 'AVAILABLE' } });
       }
@@ -1090,6 +1251,9 @@ export class OrdersService {
     }
     if (toNumber(destination.discountAmount) > 0 || toNumber(source.discountAmount) > 0) {
       throw new BadRequestException('An order with a discount applied cannot be merged — clear the discount first');
+    }
+    if (toNumber(source.deliveryFee ?? 0) > 0) {
+      throw new BadRequestException('That order has a delivery fee — remove it first, then add it to this order');
     }
 
     const organization = await this.prisma.organization.findUniqueOrThrow({ where: { id: organizationId } });
@@ -1199,6 +1363,11 @@ export class OrdersService {
       }
     }
 
+    const emptiesSource = splits.length === 0 && fullMoveIds.length === source.items.length;
+    if (emptiesSource && toNumber(source.deliveryFee ?? 0) > 0) {
+      throw new BadRequestException('This order has a delivery fee — remove it before moving everything off');
+    }
+
     let destination = destinationLookup;
     if (dto.destinationOrderId && !destination) {
       throw new NotFoundException('Destination order not found');
@@ -1241,6 +1410,11 @@ export class OrdersService {
     const destServiceChargeApplied = destination ? destination.serviceChargeApplied : organization.serviceChargeEnabled;
 
     return this.prisma.$transaction(async (tx) => {
+      // Splitting onto the same table is the normal "two checks for one table" case; only a move
+      // to a different table has to find it free.
+      if (!destination && table && newOrderTableId !== source.tableId) {
+        await this.assertTableHasNoOpenOrder(tx, organizationId, table.id, table.name);
+      }
       if (!destination) {
         // Created with zeroed totals — item rows need a real order id to attach to, and the
         // real totals are only known once those rows actually exist (see recomputeOrderTotals
@@ -1356,8 +1530,8 @@ export class OrdersService {
   /**
    * Returns whose authority a void/discount happens under. Supervisor and above approve their
    * own; anyone below (a cashier) must supply the PIN of an active supervisor/manager/admin in
-   * the same org. PINs are unique per org (UsersService.setPin), so a match identifies exactly
-   * one approver.
+   * this org, whether home staff or a member from another org. PINs are unique per org
+   * (UsersService.savePin), so a match identifies exactly one approver.
    */
   async resolveApprover(
     organizationId: string,
@@ -1383,16 +1557,31 @@ export class OrdersService {
       });
     }
 
-    const approvers = await this.prisma.user.findMany({
-      where: {
-        organizationId,
-        isActive: true,
-        pinHash: { not: null },
-        roles: { hasSome: APPROVER_PIN_ROLES },
-        id: { not: actor.id },
-      },
-      select: { id: true, pinHash: true },
-    });
+    const [homeStaff, members] = await Promise.all([
+      this.prisma.user.findMany({
+        where: {
+          organizationId,
+          isActive: true,
+          pinHash: { not: null },
+          roles: { hasSome: APPROVER_PIN_ROLES },
+          id: { not: actor.id },
+        },
+        select: { id: true, pinHash: true },
+      }),
+      // Members from another org, using the PIN and roles they hold here. Rows for a user's own
+      // home org are skipped: their roles and PIN live on the User row.
+      this.prisma.userOrganization.findMany({
+        where: {
+          organizationId,
+          pinHash: { not: null },
+          roles: { hasSome: APPROVER_PIN_ROLES },
+          userId: { not: actor.id },
+          user: { isActive: true, organizationId: { not: organizationId } },
+        },
+        select: { userId: true, pinHash: true },
+      }),
+    ]);
+    const approvers = [...homeStaff, ...members.map((m) => ({ id: m.userId, pinHash: m.pinHash }))];
     for (const approver of approvers) {
       if (approver.pinHash && (await bcrypt.compare(approverPin, approver.pinHash))) {
         this.approvalFailures.delete(actor.id);
@@ -1421,13 +1610,58 @@ export class OrdersService {
     approverPin?: string,
     reason?: string,
   ) {
-    const order = await this.prisma.order.findFirst({ where: { id, organizationId } });
+    const order = await this.prisma.order.findFirst({
+      where: { id, organizationId },
+      include: { onlineOrder: { select: { id: true, acceptedAt: true } } },
+    });
     if (!order) throw new NotFoundException('Order not found');
     if (!VOIDABLE_STATUSES.includes(order.status)) {
       throw new BadRequestException(`Cannot cancel a ${order.status.toLowerCase()} order`);
     }
     const approvedById = await this.resolveApprover(organizationId, actor, approverPin);
+    return this.cancelOrderRecord(organizationId, id, order, actor, approvedById, reason, false);
+  }
 
+  /**
+   * The waiter who punched an order in takes it back, with no PIN, inside the org's undo window —
+   * only while nothing has been paid, the kitchen hasn't started on any line, and every line is
+   * theirs. Anything else needs a supervisor to void it. Not counted as a void in reports.
+   */
+  async undoOrder(organizationId: string, id: string, actor: { id: string; roles: string[] }) {
+    const order = await this.prisma.order.findFirst({
+      where: { id, organizationId },
+      include: { items: true, onlineOrder: { select: { id: true } } },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+    const windowSeconds = await this.itemUndoWindowSeconds(organizationId);
+    const eligible =
+      OPEN_STATUSES.includes(order.status) &&
+      !order.onlineOrder &&
+      toNumber(order.amountPaid) === 0 &&
+      order.createdById === actor.id &&
+      order.items.length > 0 &&
+      order.items.every((i) => i.status === 'PENDING' && i.addedById === actor.id) &&
+      this.withinUndoWindow({ addedById: actor.id, createdAt: order.createdAt }, actor.id, windowSeconds);
+    if (!eligible) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        code: 'UNDO_NOT_AVAILABLE',
+        message: 'This order can no longer be undone here. Ask a supervisor to void it.',
+      });
+    }
+    this.logger.log(`Order undo ${id} by ${actor.id} within ${windowSeconds}s window`);
+    return this.cancelOrderRecord(organizationId, id, order, actor, null, 'Undone within the undo window', true);
+  }
+
+  private async cancelOrderRecord(
+    organizationId: string,
+    id: string,
+    order: { tableId: string | null; onlineOrder?: { id: string; acceptedAt?: Date | null } | null },
+    actor: { id: string },
+    approvedById: string | null,
+    reason: string | undefined,
+    undone: boolean,
+  ) {
     const cancelled = await this.prisma.$transaction(async (tx) => {
       // Conditional update guards against a concurrent close/cancel racing past the check above —
       // only an order still in a voidable status actually transitions.
@@ -1438,6 +1672,7 @@ export class OrdersService {
           cancelledById: actor.id,
           cancelApprovedById: approvedById,
           cancelReason: reason?.trim() || null,
+          ...(undone && { cancelUndone: true }),
         },
       });
       if (result.count === 0) {
@@ -1445,6 +1680,13 @@ export class OrdersService {
       }
       if (order.tableId) {
         await tx.restaurantTable.update({ where: { id: order.tableId }, data: { status: 'AVAILABLE' } });
+      }
+      // Voiding an order the guest already paid for online leaves their money with us.
+      if (order.onlineOrder) {
+        await tx.onlineOrder.update({
+          where: { id: order.onlineOrder.id },
+          data: { status: 'NEEDS_REVIEW', reviewReason: 'Order voided after payment: refund the guest' },
+        });
       }
       // Rewards redeemed on a voided order go back to the member.
       await this.restoreRewards(tx, { orderId: id });
@@ -1454,7 +1696,9 @@ export class OrdersService {
       return tx.order.findUniqueOrThrow({ where: { id }, include: this.orderInclude });
     });
 
-    this.dispatchCancellationDocket(organizationId, cancelled, cancelled.items);
+    // An online order nobody accepted never reached the kitchen, so there is nothing to call off.
+    const neverPrinted = !!order.onlineOrder && !order.onlineOrder.acceptedAt;
+    if (!neverPrinted) this.dispatchCancellationDocket(organizationId, cancelled, cancelled.items);
 
     return { message: 'Order cancelled successfully' };
   }
@@ -1508,16 +1752,38 @@ export class OrdersService {
     if (dto.discountType === 'FIXED' && dto.value > subtotal) {
       throw new BadRequestException('Discount cannot exceed the order subtotal');
     }
+    const organization = await this.prisma.organization.findUniqueOrThrow({ where: { id: organizationId } });
+    const deliveryFee = toNumber(order.deliveryFee ?? 0);
+    // "Charge them exactly X": work out the pre-tax discount that lands on X, then save it as an
+    // ordinary fixed discount so everything downstream (receipts, reports) reads it as before.
+    let discountType: 'PERCENTAGE' | 'FIXED' = dto.discountType === 'PERCENTAGE' ? 'PERCENTAGE' : 'FIXED';
+    let fixedAmount = dto.value;
+    if (dto.discountType === 'TARGET_TOTAL') {
+      discountType = 'FIXED';
+      fixedAmount = 0;
+      if (dto.value > 0) {
+        const full = computeOrderCharges(subtotal, organization, order.vatApplied, order.entertainmentTaxApplied, order.serviceChargeApplied);
+        const fullTotal = subtotal + full.taxAmount + full.serviceChargeAmount + deliveryFee;
+        if (dto.value >= fullTotal) {
+          throw new BadRequestException('The final total must be lower than the bill before any discount');
+        }
+        if (dto.value < deliveryFee) {
+          throw new BadRequestException('The final total cannot be lower than the delivery fee');
+        }
+        fixedAmount = discountForTargetTotal(
+          subtotal, dto.value, deliveryFee, organization, order.vatApplied, order.entertainmentTaxApplied, order.serviceChargeApplied,
+        );
+      }
+    }
     // After validation, so a typo'd amount doesn't burn one of the cashier's PIN attempts.
     const approvedById = await this.resolveApprover(organizationId, actor, dto.approverPin);
 
-    const discountPercent = dto.discountType === 'PERCENTAGE' ? dto.value : 0;
+    const discountPercent = discountType === 'PERCENTAGE' ? dto.value : 0;
     const discountAmount =
-      dto.discountType === 'FIXED' ? dto.value : Math.round(subtotal * (dto.value / 100) * 100) / 100;
+      discountType === 'FIXED' ? fixedAmount : Math.round(subtotal * (dto.value / 100) * 100) / 100;
     const afterDiscount = subtotal - discountAmount;
 
-    const organization = await this.prisma.organization.findUniqueOrThrow({ where: { id: organizationId } });
-    const { vatAmount, entertainmentTaxAmount, serviceChargeAmount, taxAmount } = this.computeOrderCharges(
+    const { vatAmount, entertainmentTaxAmount, serviceChargeAmount, taxAmount } = computeOrderCharges(
       afterDiscount,
       organization,
       order.vatApplied,
@@ -1528,7 +1794,7 @@ export class OrdersService {
     return this.prisma.order.update({
       where: { id },
       data: {
-        discountType: dto.discountType,
+        discountType,
         discountPercent,
         discountAmount,
         discountReason: dto.reason,
@@ -1541,7 +1807,7 @@ export class OrdersService {
         vatAmount,
         entertainmentTaxAmount,
         serviceChargeAmount,
-        total: afterDiscount + taxAmount + serviceChargeAmount,
+        total: Math.round((afterDiscount + taxAmount + serviceChargeAmount + deliveryFee) * 100) / 100,
       },
       include: this.orderInclude,
     });
@@ -1602,7 +1868,7 @@ export class OrdersService {
     const discountAmount = Math.min(subtotal, Math.round((manual + memberAmount) * 100) / 100);
     const memberPart = Math.round((discountAmount - manual) * 100) / 100;
     const afterDiscount = subtotal - discountAmount;
-    const { vatAmount, entertainmentTaxAmount, serviceChargeAmount, taxAmount } = this.computeOrderCharges(
+    const { vatAmount, entertainmentTaxAmount, serviceChargeAmount, taxAmount } = computeOrderCharges(
       afterDiscount,
       organization,
       order.vatApplied,
@@ -1624,7 +1890,7 @@ export class OrdersService {
         vatAmount,
         entertainmentTaxAmount,
         serviceChargeAmount,
-        total: afterDiscount + taxAmount + serviceChargeAmount,
+        total: afterDiscount + taxAmount + serviceChargeAmount + toNumber(order.deliveryFee ?? 0),
       },
       include: this.orderInclude,
     });
@@ -1648,7 +1914,7 @@ export class OrdersService {
     const subtotal = toNumber(order.subtotal);
     const manual = Math.max(0, Math.round((toNumber(order.discountAmount) - toNumber(order.memberDiscountAmount)) * 100) / 100);
     const afterDiscount = subtotal - manual;
-    const { vatAmount, entertainmentTaxAmount, serviceChargeAmount, taxAmount } = this.computeOrderCharges(
+    const { vatAmount, entertainmentTaxAmount, serviceChargeAmount, taxAmount } = computeOrderCharges(
       afterDiscount,
       organization,
       order.vatApplied,
@@ -1669,10 +1935,38 @@ export class OrdersService {
         vatAmount,
         entertainmentTaxAmount,
         serviceChargeAmount,
-        total: afterDiscount + taxAmount + serviceChargeAmount,
+        total: afterDiscount + taxAmount + serviceChargeAmount + toNumber(order.deliveryFee ?? 0),
       },
       include: this.orderInclude,
     });
+  }
+
+  /**
+   * For organisations that want credit sales approved: who is approving this wallet charge, if it
+   * takes the customer into debt. The wallet debit enforces it; this only resolves the person.
+   * No PIN is asked for a charge the credit limit will refuse anyway.
+   */
+  private async creditApproval(
+    organizationId: string,
+    actor: { id: string; roles: string[] },
+    customerId: string,
+    amount: number,
+    approverPin?: string,
+  ): Promise<{ requireCreditApproval?: boolean; approvedById?: string }> {
+    const org = await this.prisma.organization.findUnique({
+      where: { id: organizationId },
+      select: { creditSaleApproval: true },
+    });
+    if (!org?.creditSaleApproval) return {};
+
+    const customer = await this.prisma.customer.findFirst({
+      where: { id: customerId, organizationId },
+      select: { walletBalance: true, creditLimit: true },
+    });
+    const balanceAfter = toNumber(customer?.walletBalance ?? 0) - amount;
+    if (balanceAfter >= 0 || -balanceAfter > toNumber(customer?.creditLimit ?? 0)) return { requireCreditApproval: true };
+
+    return { requireCreditApproval: true, approvedById: await this.resolveApprover(organizationId, actor, approverPin) };
   }
 
   /**
@@ -1691,7 +1985,18 @@ export class OrdersService {
     id: string,
     userId: string,
     dto: ReassignOrderPaymentDto,
+    roles: string[] = [],
   ) {
+    // Resolved before the transaction: comparing PINs is too slow to do while holding one open.
+    const charged = await this.prisma.walletTransaction.findFirst({
+      where: { organizationId, orderId: id, type: 'ORDER_DEBIT' },
+      orderBy: { createdAt: 'desc' },
+      select: { amount: true },
+    });
+    const approval = charged
+      ? await this.creditApproval(organizationId, { id: userId, roles }, dto.toCustomerId, Math.abs(toNumber(charged.amount)), dto.approverPin)
+      : {};
+
     let fromCustomerId: string | null = null;
     const reassigned = await runIdempotent(this.prisma, organizationId, 'ORDER_REASSIGN_PAYMENT', dto.clientRequestId, async (tx) => {
       const order = await tx.order.findFirst({ where: { id, organizationId } });
@@ -1753,6 +2058,7 @@ export class OrdersService {
         orderId: id,
         paymentId: payment.id,
         notes: dto.reason,
+        ...approval,
       });
 
       return tx.order.findUniqueOrThrow({ where: { id }, include: this.orderInclude });
@@ -1784,13 +2090,17 @@ export class OrdersService {
     id: string,
     userId: string,
     dto: CloseOrderDto,
+    roles: string[] = [],
   ) {
     if (!dto.clientRequestId) {
       throw new BadRequestException('clientRequestId is required to close an order');
     }
     const clientRequestId = dto.clientRequestId;
 
-    const order = await this.prisma.order.findFirst({ where: { id, organizationId } });
+    const order = await this.prisma.order.findFirst({
+      where: { id, organizationId },
+      include: { onlineOrder: { select: { id: true } } },
+    });
     if (!order) throw new NotFoundException('Order not found');
     if (!PAYABLE_STATUSES.includes(order.status)) {
       throw new BadRequestException(`Cannot close a ${order.status.toLowerCase()} order`);
@@ -1800,8 +2110,12 @@ export class OrdersService {
     // discounted to zero — has no payment to take, but still has to be closed so stock is
     // deducted and the table freed. It closes with no Payment row; the method sent is ignored.
     const nothingToPay = toNumber(order.total) <= 0;
+    const remaining = Math.round((toNumber(order.total) - toNumber(order.amountPaid)) * 100) / 100;
+    // An online order was paid before it was cooked: closing it takes no further payment.
+    const prepaid = !nothingToPay && !!order.onlineOrder && remaining <= 0;
+    const nothingToCollect = nothingToPay || prepaid;
 
-    if (!nothingToPay) {
+    if (!nothingToCollect) {
       if (dto.paymentMethod === 'PAYSTACK') {
         throw new BadRequestException('Use the Paystack checkout endpoint to close an order with PAYSTACK');
       }
@@ -1813,11 +2127,10 @@ export class OrdersService {
       }
     }
 
-    const remaining = Math.round((toNumber(order.total) - toNumber(order.amountPaid)) * 100) / 100;
-    if (remaining <= 0 && !nothingToPay) {
+    if (remaining <= 0 && !nothingToCollect) {
       throw new BadRequestException('Order is already fully paid');
     }
-    const amount = nothingToPay ? 0 : (dto.amount ?? remaining);
+    const amount = nothingToCollect ? 0 : (dto.amount ?? remaining);
     // Tiny epsilon guards against float/decimal rounding (e.g. three-way splits of an odd total)
     // flagging a final payment as "over" by a fraction of a kobo.
     if (amount > remaining + 0.01) {
@@ -1833,7 +2146,7 @@ export class OrdersService {
     // up front so a rejected tip never leaves a half-recorded payment behind.
     const tipAmount = dto.tipAmount && dto.tipAmount > 0 ? Math.round(dto.tipAmount * 100) / 100 : 0;
     if (tipAmount > 0) {
-      if (nothingToPay) throw new BadRequestException('There is nothing to pay on this order, so no tip can be added');
+      if (nothingToCollect) throw new BadRequestException('There is nothing to pay on this order, so no tip can be added');
       if (!isTipEligibleMethod(dto.paymentMethod)) {
         throw new BadRequestException('Tips can only be added to card or transfer payments');
       }
@@ -1847,6 +2160,11 @@ export class OrdersService {
         });
       }
     }
+
+    const approval =
+      !nothingToCollect && dto.paymentMethod === 'WALLET'
+        ? await this.creditApproval(organizationId, { id: userId, roles }, order.customerId as string, amount, dto.approverPin)
+        : {};
 
     const closed = await runIdempotent(this.prisma, organizationId, 'ORDER_CLOSE', clientRequestId, async (tx) => {
       // Conditional update guards against a concurrent close/cancel racing past the check above —
@@ -1870,7 +2188,7 @@ export class OrdersService {
         throw new BadRequestException('Order was already closed or cancelled');
       }
 
-      const payment = nothingToPay
+      const payment = nothingToCollect
         ? null
         : await tx.payment.create({
             data: {
@@ -1906,6 +2224,7 @@ export class OrdersService {
           type: 'ORDER_DEBIT',
           orderId: id,
           paymentId: payment.id,
+          ...approval,
         });
       }
 
@@ -1940,7 +2259,7 @@ export class OrdersService {
             toNumber(updated.entertainmentTaxAmount),
             toNumber(updated.serviceChargeAmount),
             '',
-            nothingToPay ? 'No charge' : dto.paymentMethod,
+            prepaid ? 'PAYSTACK' : nothingToPay ? 'No charge' : dto.paymentMethod,
           ];
         });
         await this.sheetSync.enqueueMany(tx, organizationId, 'ORDER_ITEMS', sheetRows);
@@ -2042,6 +2361,8 @@ export class OrdersService {
         })),
         subtotal: dto.subtotal,
         total: dto.total,
+        deliveryFee: dto.deliveryFee ?? 0,
+        deliveryAreaName: dto.deliveryAreaName ?? null,
         amountPaid: 0,
         discountType: 'FIXED',
         discountPercent: 0,
@@ -2121,6 +2442,8 @@ export class OrdersService {
       subtotal: toNumber(order.subtotal),
       taxAmount: toNumber(order.taxAmount),
       total: toNumber(order.total),
+      deliveryFee: toNumber(order.deliveryFee ?? 0),
+      deliveryAreaName: order.deliveryAreaName,
       amountPaid: toNumber(order.amountPaid),
       discountType: order.discountType,
       discountPercent: toNumber(order.discountPercent),

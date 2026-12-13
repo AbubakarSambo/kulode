@@ -1,7 +1,7 @@
 import { Header } from '@/components/layout'
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui'
 import { Link } from 'react-router-dom'
-import { Building, CreditCard, Tags, Sparkles, UserCog, Printer, Radio, Gift, BellRing } from 'lucide-react'
+import { Building, CreditCard, Tags, Sparkles, UserCog, Printer, Radio, Gift, BellRing, PartyPopper, ShoppingBag, Truck } from 'lucide-react'
 import { useSubscription } from '@/hooks/useSubscription'
 import { useOverscrollBounce, useOrgModules } from '@/hooks'
 
@@ -54,6 +54,18 @@ export function SettingsPage() {
     ...(hasPos
       ? [
           {
+            title: 'Online ordering',
+            description: 'Let guests order and pay from a link',
+            icon: ShoppingBag,
+            href: '/settings/online-ordering',
+          },
+          {
+            title: 'Delivery areas',
+            description: 'Where you deliver and what you charge',
+            icon: Truck,
+            href: '/settings/delivery-areas',
+          },
+          {
             title: 'Printers',
             description: 'Set up kitchen and bar printers for order dockets',
             icon: Printer,
@@ -70,6 +82,18 @@ export function SettingsPage() {
             description: 'Reward repeat customers with free menu items',
             icon: Gift,
             href: '/settings/loyalty',
+          },
+          {
+            title: 'Your year in review',
+            description: "Your restaurant's own look back: sales, best month, top dishes and team",
+            icon: PartyPopper,
+            href: '/year-in-review',
+          },
+          {
+            title: 'Year in review',
+            description: 'Give each regular a shareable look back at their year',
+            icon: PartyPopper,
+            href: '/settings/year-in-review',
           },
         ]
       : []),

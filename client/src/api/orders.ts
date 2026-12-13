@@ -27,9 +27,12 @@ export interface CreateOrderData {
   applyVat?: boolean
   applyEntertainmentTax?: boolean
   applyServiceCharge?: boolean
+  deliveryAreaId?: string
 }
 
 export interface CloseOrderData {
+  /** Supervisor's or manager's PIN for a credit sale that needs approval */
+  approverPin?: string
   paymentMethod: string
   amount?: number
   customerEmail?: string
@@ -182,7 +185,7 @@ export const ordersApi = {
   updateItem: async (
     orderId: string,
     itemId: string,
-    data: { quantity: number; notes?: string; approverPin?: string },
+    data: { quantity: number; notes?: string; reason?: string; approverPin?: string },
   ): Promise<Order> => {
     const response = await apiClient.patch<ApiResponse<Order>>(`/orders/${orderId}/items/${itemId}`, data)
     return response.data.data
@@ -191,6 +194,12 @@ export const ordersApi = {
   /** On a paid order (loyalty on) the server also needs a reason, and a supervisor PIN from anyone below supervisor. */
   setCustomer: async (id: string, customerId: string | null, approval?: { reason: string; approverPin?: string }): Promise<Order> => {
     const response = await apiClient.patch<ApiResponse<Order>>(`/orders/${id}/customer`, { customerId, ...approval })
+    return response.data.data
+  },
+
+  /** No areaId takes delivery off the order. */
+  setDelivery: async (id: string, body: { areaId?: string; approverPin?: string }): Promise<Order> => {
+    const response = await apiClient.patch<ApiResponse<Order>>(`/orders/${id}/delivery`, body)
     return response.data.data
   },
 
@@ -260,6 +269,12 @@ export const ordersApi = {
     return response.data.data
   },
 
+  /** The waiter who punched the order in takes it back, no PIN, inside the org's undo window. */
+  undo: async (id: string): Promise<{ message: string }> => {
+    const response = await apiClient.post<ApiResponse<{ message: string }>>(`/orders/${id}/undo`)
+    return response.data.data
+  },
+
   /** Marks an order ready for payment without collecting it — for roles that can't accept payment (e.g. waiters). */
   markAwaitingPayment: async (id: string): Promise<Order> => {
     const response = await apiClient.post<ApiResponse<Order>>(`/orders/${id}/mark-awaiting-payment`)
@@ -267,12 +282,13 @@ export const ordersApi = {
   },
 
   /**
-   * Applies (value > 0) or clears (value 0) a pre-tax discount. Requires a reason for audit, and a
+   * Applies (value > 0) or clears (value 0) a pre-tax discount. `TARGET_TOTAL` takes the final amount the
+   * guest should pay (VAT, service charge and delivery included) and saves the matching fixed discount. Requires a reason for audit, and a
    * supervisor's/manager's `approverPin` when a cashier applies it.
    */
   applyDiscount: async (
     id: string,
-    data: { discountType: 'PERCENTAGE' | 'FIXED'; value: number; reason: string; approverPin?: string },
+    data: { discountType: 'PERCENTAGE' | 'FIXED' | 'TARGET_TOTAL'; value: number; reason: string; approverPin?: string },
   ): Promise<Order> => {
     const response = await apiClient.patch<ApiResponse<Order>>(`/orders/${id}/discount`, data)
     return response.data.data
@@ -283,7 +299,7 @@ export const ordersApi = {
    * charge, re-attributes the order, and charges the right customer instead — all atomically.
    * Requires a reason for audit.
    */
-  reassignPayment: async (id: string, data: { toCustomerId: string; reason: string }): Promise<Order> => {
+  reassignPayment: async (id: string, data: { toCustomerId: string; reason: string; approverPin?: string }): Promise<Order> => {
     const clientRequestId = crypto.randomUUID()
     const response = await apiClient.post<ApiResponse<Order>>(`/orders/${id}/reassign-payment`, {
       ...data,
@@ -297,6 +313,11 @@ export const ordersApi = {
     const response = await apiClient.put<ApiResponse<Order>>(`/orders/${id}/pending-tip`, data)
     return response.data.data
   },
+  /** Throws unless the PIN belongs to a supervisor or manager. */
+  verifyApprover: async (approverPin: string): Promise<void> => {
+    await apiClient.post('/orders/verify-approver', { approverPin })
+  },
+
   /**
    * Closes an order against an immediate (non-PAYSTACK) payment method — those queue offline the
    * same way addItems does. PAYSTACK never queues (it needs a live checkout redirect); calling it
@@ -312,7 +333,11 @@ export const ordersApi = {
       return response.data.data
     }
 
+    // A queued payment is stored on the device, and a supervisor's PIN must never be.
+    const offlineWithPin = () => new Error('A sale that needs approval can’t be taken offline')
+
     if (id.startsWith(LOCAL_ORDER_PREFIX) || !navigator.onLine) {
+      if (data.approverPin) throw offlineWithPin()
       await enqueueCloseOrder(id, data)
       return { __offlinePending: true }
     }
@@ -322,6 +347,7 @@ export const ordersApi = {
       return response.data.data
     } catch (err: unknown) {
       if (isNoResponseError(err)) {
+        if (data.approverPin) throw offlineWithPin()
         await enqueueCloseOrder(id, data)
         return { __offlinePending: true }
       }
@@ -411,6 +437,8 @@ export interface BillPreviewData {
   entertainmentTaxAmount?: number
   serviceChargeRate?: number
   serviceChargeAmount?: number
+  deliveryFee?: number
+  deliveryAreaName?: string
 }
 
 export interface ReceiptData {
@@ -451,6 +479,8 @@ export interface ReceiptData {
     receiptBankAccountNumber?: string | null
     receiptBankAccountName?: string | null
   }
+  deliveryFee?: number
+  deliveryAreaName?: string | null
 }
 
 export { flushOfflineQueue }

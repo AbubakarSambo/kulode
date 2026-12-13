@@ -9,7 +9,7 @@ import { Clock, Download } from 'lucide-react'
 import { Header } from '@/components/layout'
 import { Button, Input, Label, Textarea, Card, CardContent, Badge, Select } from '@/components/ui'
 import { shiftsApi, usersApi } from '@/api'
-import { formatCurrency } from '@/lib/utils'
+import { formatCurrency, formatPaymentMethod } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth'
 import { can } from '@/lib/permissions'
 
@@ -269,7 +269,7 @@ export function ShiftPage() {
                       )}
                       {nonCashBreakdown.map((row) => (
                         <div key={row.paymentMethod} className="flex items-center justify-between gap-3">
-                          <Label className="flex-1 text-sm font-normal">{row.paymentMethod}</Label>
+                          <Label className="flex-1 text-sm font-normal">{formatPaymentMethod(row.paymentMethod)}</Label>
                           <Input
                             type="number"
                             step="0.01"
@@ -325,7 +325,7 @@ export function ShiftPage() {
                       <div className="space-y-1 border-t border-border pt-2">
                         {shift.breakdowns.map((row) => (
                           <div key={row.id} className="flex items-center justify-between text-xs">
-                            <span className="text-muted-foreground">{row.paymentMethod}</span>
+                            <span className="text-muted-foreground">{formatPaymentMethod(row.paymentMethod)}</span>
                             <span className="text-foreground">
                               {formatCurrency(row.countedAmount)}
                               {Math.abs(row.variance) >= 1 && (

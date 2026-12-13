@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { OrderStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { applyShiftHours, dateAtTime, DEFAULT_SHIFT_HOURS, ShiftHours } from '../../common';
+import { applyShiftHours, dateAtTime, SHIFT_HOURS_SELECT, ShiftHours, shiftHoursOf } from '../../common';
 
 function toNumber(val: Prisma.Decimal | number): number {
   return typeof val === 'number' ? val : Number(val);
@@ -18,15 +18,17 @@ export class PosReportsService {
   private async getOrgShiftHours(organizationId: string): Promise<ShiftHours> {
     const org = await this.prisma.organization.findUnique({
       where: { id: organizationId },
-      select: { shiftStartTime: true, shiftEndTime: true },
+      select: SHIFT_HOURS_SELECT,
     });
-    return org ?? DEFAULT_SHIFT_HOURS;
+    return shiftHoursOf(org);
   }
 
   /**
    * Mirrors a POS Z-report: sales/quantity by menu category, per-product totals, and
    * order/cashier counts, for an inclusive day (or day range). Only fully paid orders count
-   * as "sales" — CLOSED_UNPAID orders never get a closedAt, so they fall outside any range.
+   * as "sales": the CLOSED_PAID filter below leaves out CLOSED_UNPAID (awaiting payment) orders,
+   * even though they do get a closedAt when marked ready. Paying one later resets closedAt, so it
+   * counts on the day the money came in.
    */
   async getItemSalesReport(organizationId: string, from: string, to?: string, fromTime?: string, toTime?: string, waiterId?: string) {
     const rangeEnd = to ?? from;
@@ -34,9 +36,10 @@ export class PosReportsService {
     // fromTime/toTime let a user drill into a specific window within the range (e.g. "6am-2pm on
     // Sep 3") instead of always getting the org's full shift day — each falls back independently
     // to the shift boundary for that side when not given.
-    const { startDate: shiftStart, endDate: shiftEnd } = applyShiftHours(new Date(from), new Date(rangeEnd), shift);
-    const startDate = fromTime ? dateAtTime(new Date(from), fromTime) : shiftStart;
-    const endDate = toTime ? dateAtTime(new Date(rangeEnd), toTime, true) : shiftEnd;
+    // from/to are the restaurant's calendar dates; times of day are on its own clock.
+    const { startDate: shiftStart, endDate: shiftEnd } = applyShiftHours(from, rangeEnd, shift);
+    const startDate = fromTime ? dateAtTime(from, fromTime, shift.timezone) : shiftStart;
+    const endDate = toTime ? dateAtTime(rangeEnd, toTime, shift.timezone, true) : shiftEnd;
 
     const orders = await this.prisma.order.findMany({
       where: {

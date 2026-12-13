@@ -1,3 +1,4 @@
+import { OwnerOnly } from '../../common/decorators/owner-only.decorator';
 import {
   Controller,
   Get,
@@ -17,6 +18,7 @@ import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagg
 import { Request } from 'express';
 import { PaystackService, PaystackTransaction } from './paystack.service';
 import { SubscriptionService } from '../subscription/subscription.service';
+import { isBankDebitPayment, isMandateAuthorization } from '../subscription/bank-debit';
 import { CreateSubaccountDto, VerifyBankAccountDto } from './dto';
 import { PrismaService } from '../prisma/prisma.service';
 import { CurrentUser, Public, Roles, Role } from '../../common';
@@ -49,6 +51,7 @@ export class PaystackController {
   }
 
   @Post('organizations/setup-paystack')
+  @OwnerOnly()
   @ApiBearerAuth()
   @Roles(Role.SUPER_ADMIN, Role.ADMIN)
   @ApiOperation({ summary: 'Set up Paystack subaccount for organization' })
@@ -114,8 +117,7 @@ export class PaystackController {
     // Route subscription webhooks to SubscriptionService
     if (result.type === 'subscription' && result.metadata) {
       const { organization_id, plan_tier, billing_period } = result.metadata;
-      const isBankDebit =
-        result.authorization?.channel === 'direct_debit' || result.authorization?.card_type === 'mandate';
+      const isBankDebit = isBankDebitPayment(result.authorization, result.metadata);
       if (organization_id && plan_tier && billing_period) {
         await this.subscriptionService.activateSubscription(
           organization_id,
@@ -130,7 +132,7 @@ export class PaystackController {
           isBankDebit ? undefined : result.authorization?.last4,
           { keepPaymentMethod: isBankDebit },
         );
-        if (isBankDebit) {
+        if (isMandateAuthorization(result.authorization)) {
           await this.subscriptionService.saveBankMandateFromCharge(organization_id, result.authorization, result.customerEmail);
         }
       }
@@ -166,6 +168,19 @@ export class PaystackController {
     const { reference } = body;
     if (!reference) {
       throw new BadRequestException('Reference is required');
+    }
+
+    const onlineOrder = await this.prisma.onlineOrder.findUnique({ where: { reference } });
+    if (onlineOrder) {
+      return this.paystackService.handleWebhookEvent('charge.success', {
+        reference,
+        amount: Math.round(Number(onlineOrder.chargeAmount) * 100),
+        currency: 'NGN',
+        channel: 'bank_transfer',
+        paid_at: new Date().toISOString(),
+        fees: 0,
+        metadata: { type: 'online_order' },
+      });
     }
 
     // Try finding installment first
@@ -210,6 +225,7 @@ export class PaystackController {
   }
 
   @Delete('organizations/disconnect-paystack')
+  @OwnerOnly()
   @ApiBearerAuth()
   @Roles(Role.SUPER_ADMIN, Role.ADMIN)
   @ApiOperation({ summary: 'Disconnect Paystack integration' })

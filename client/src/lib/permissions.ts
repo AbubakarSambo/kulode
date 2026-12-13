@@ -33,8 +33,15 @@ const WAITER_UP: RoleName[] = ['WAITER', ...CASHIER_UP]
 export const PERMISSIONS = {
   // Sell: create orders, add/edit items, set customer/waiter/notes/order type
   ORDER_SELL: [...WAITER_UP, ...LEGACY],
-  // Merge orders, move items between them, mark an order ready for payment
+  // Move items between orders (split a bill) and mark an order ready for payment
   ORDER_MERGE_MOVE: WAITER_UP,
+  // Fold another open order into this one. Cashier and up: a waiter could otherwise pull another
+  // waiter's table onto their own bill. Matches the "Merge Another Order In" button.
+  ORDER_MERGE: CASHIER_UP,
+  // When the org turns on "waiters keep to their own tables" (Organization.waitersOwnTablesOnly):
+  // who may still work any waiter's order, move a table and change an order's waiter. Anyone
+  // without it (a waiter-only account) is held to orders they own. No effect while the setting is off.
+  ORDER_ANY_TABLE: [...CASHIER_UP, ...LEGACY],
   // Void an order or apply a discount. Roles below ORDER_APPROVE (i.e. CASHIER) must include an
   // approver's PIN — a cashier voiding/discounting their own sales unsupervised is the classic
   // till-theft pattern.
@@ -44,6 +51,10 @@ export const PERMISSIONS = {
   PAYMENT_TAKE: [...CASHIER_UP, ...LEGACY],
   // Move a payment that landed on the wrong customer — a correction, so it sits above the cashier
   PAYMENT_REASSIGN: [...SUPERVISOR_UP, 'ACCOUNTANT'],
+  // Online orders: see them, accept them, say they're ready. Declining needs ORDER_APPROVE.
+  ONLINE_ORDERS_HANDLE: [...CASHIER_UP, ...LEGACY],
+  // Record that a declined or held payment has been refunded
+  ONLINE_ORDERS_REFUND: MANAGER_UP,
   // POS payments list
   POS_PAYMENTS_VIEW: CASHIER_UP,
   // Unreconciled Moniepoint transfers: list, assign, resolve to wallet, ignore
@@ -95,6 +106,8 @@ export const PERMISSIONS = {
   // Loyalty programme. Anyone on the floor can enrol a member; only an admin changes the programme's rules.
   LOYALTY_ENROL: WAITER_UP,
   LOYALTY_CONFIGURE: ADMINS,
+  // The restaurant's own year in review: sales, best month, top dishes, customers and the team's order counts.
+  YEAR_IN_REVIEW_VIEW: ADMINS,
   // Loyalty reports and the Welcome queue (members whose welcome message failed) — manager and above
   LOYALTY_REPORT: MANAGER_UP,
   // Today's running takings (paid + still-open) for the branch — the strip above the POS pages

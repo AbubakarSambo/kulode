@@ -5,7 +5,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { toast } from 'sonner'
-import { Pencil, Plus, UtensilsCrossed } from 'lucide-react'
+import { Lock, Pencil, Plus, UtensilsCrossed } from 'lucide-react'
 import { DiningTableIcon } from '@hugeicons/core-free-icons'
 import { Header } from '@/components/layout'
 import { Button, Input, Label, Select, EmptyState } from '@/components/ui'
@@ -14,7 +14,9 @@ import { tablesApi, ordersApi, orderTypesApi } from '@/api'
 import { cn, formatCurrency } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth'
 import type { RestaurantTable, TableStatus } from '@/types'
+import type { OrderSummary } from '@/api/orders'
 import { can } from '@/lib/permissions'
+import { useHeldToOwnTables, orderOwnerId } from '@/hooks/useHeldToOwnTables'
 
 // Statuses where a table still has a running, unpaid tab worth showing on its card.
 const ACTIVE_ORDER_STATUSES = ['OPEN', 'IN_KITCHEN', 'READY', 'CLOSED_UNPAID'] as const
@@ -51,9 +53,12 @@ export function TablesFloorPage() {
   const queryClient = useQueryClient()
   const currentUser = useAuthStore((s) => s.user)
   const canManageTables = can(currentUser, 'TABLE_MANAGE')
+  const heldToOwnTables = useHeldToOwnTables()
   const [createOpen, setCreateOpen] = useState(false)
   const [navigatingTableId, setNavigatingTableId] = useState<string | null>(null)
   const [stuckTable, setStuckTable] = useState<RestaurantTable | null>(null)
+  // A table can carry several open bills once a check is split — tapping it then asks which one.
+  const [billPicker, setBillPicker] = useState<{ table: RestaurantTable; orders: OrderSummary[] } | null>(null)
   // '' means the "All" pill — every section shown, grouped with headings. Picking a specific
   // section's pill narrows to just that section's flat grid (no heading needed, the pill itself
   // shows what's selected).
@@ -81,8 +86,19 @@ export function TablesFloorPage() {
     queryFn: () => ordersApi.listSummary({ statuses: [...ACTIVE_ORDER_STATUSES], limit: 100 }),
     refetchInterval: 15_000,
   })
-  // A table has at most one running order at a time in practice — first match is enough.
-  const totalByTableId = new Map((activeOrdersPage?.data ?? []).filter((o) => o.tableId).map((o) => [o.tableId!, o.total]))
+  // Usually one running order per table, but splitting a check leaves two or more open bills on
+  // the same table — the card shows their combined total and how many bills there are.
+  const billsByTableId = useMemo(() => {
+    const map = new Map<string, OrderSummary[]>()
+    for (const o of activeOrdersPage?.data ?? []) {
+      if (o.tableId) map.set(o.tableId, [...(map.get(o.tableId) ?? []), o])
+    }
+    for (const list of map.values()) list.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    return map
+  }, [activeOrdersPage])
+  const totalByTableId = new Map(
+    Array.from(billsByTableId, ([tableId, list]) => [tableId, list.reduce((sum, o) => sum + Number(o.total), 0)]),
+  )
   // Falls back to whoever placed the order when no waiter was explicitly assigned — same
   // convention as the receipt/docket, so the card isn't left blank for a self-served waiter order.
   const waiterByTableId = new Map(
@@ -92,6 +108,16 @@ export function TablesFloorPage() {
         const person = o.waiter ?? o.createdBy!
         return [o.tableId!, `${person.firstName} ${person.lastName}`]
       }),
+  )
+
+  // "Waiters keep to their own tables": another waiter's table shows as taken, with its waiter's
+  // name, and can't be opened. Keyed to who owns the order, same rule as the API.
+  const lockedOwnerByTableId = new Map(
+    heldToOwnTables
+      ? (activeOrdersPage?.data ?? [])
+          .filter((o) => o.tableId && orderOwnerId(o) && orderOwnerId(o) !== currentUser?.id)
+          .map((o) => [o.tableId!, (o.waiter ?? o.createdBy)?.firstName ?? 'another waiter'])
+      : [],
   )
 
   // Groups tables by section, normalizing case/whitespace so "Patio", "patio", and " Patio " land
@@ -232,6 +258,11 @@ export function TablesFloorPage() {
   })
 
   const handleTableClick = async (table: RestaurantTable) => {
+    const lockedOwner = lockedOwnerByTableId.get(table.id)
+    if (lockedOwner) {
+      toast.error(`This is ${lockedOwner}'s table. Ask ${lockedOwner} or a supervisor.`)
+      return
+    }
     if (table.status === 'NEEDS_CLEANING') {
       markCleaned.mutate(table.id)
       return
@@ -246,9 +277,17 @@ export function TablesFloorPage() {
         queryKey: ['orders-for-table', table.id],
         // Only status/id are read below to decide where to navigate — no need for the full order.
         queryFn: () => ordersApi.listSummary({ tableId: table.id, statuses: [...ACTIVE_ORDER_STATUSES] }),
+        // Always ask the server: with the app-wide 5-minute cache a table whose check was just
+        // split would still look like it has one bill.
+        staleTime: 0,
       })
-      const openOrder = orders.find((o) => (ACTIVE_ORDER_STATUSES as readonly string[]).includes(o.status))
-      if (openOrder) {
+      const activeOrders = orders
+        .filter((o) => (ACTIVE_ORDER_STATUSES as readonly string[]).includes(o.status))
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      const openOrder = activeOrders[0]
+      if (activeOrders.length > 1) {
+        setBillPicker({ table, orders: activeOrders })
+      } else if (openOrder) {
         navigate(`/pos/orders/${openOrder.id}`)
       } else if (table.status === 'OCCUPIED') {
         // Table is marked occupied but no active order points back to it (e.g. its order
@@ -356,8 +395,12 @@ export function TablesFloorPage() {
                         'relative flex flex-col items-center justify-center gap-2 rounded-2xl border p-6 text-center transition-all active:scale-95',
                         navigatingTableId === table.id ? 'pointer-events-none opacity-60' : 'cursor-pointer',
                         STATUS_STYLES[table.status],
+                        lockedOwnerByTableId.has(table.id) && 'cursor-not-allowed opacity-40 grayscale',
                       )}
                     >
+                      {lockedOwnerByTableId.has(table.id) && (
+                        <Lock className="absolute left-2 top-2 h-4 w-4" aria-label="Another waiter's table" />
+                      )}
                       {canManageTables && (
                         <button
                           type="button"
@@ -373,7 +416,12 @@ export function TablesFloorPage() {
                       )}
                       <span className="text-2xl font-extrabold">{table.name}</span>
                       <span className="text-sm font-bold uppercase tracking-wide">{STATUS_LABELS[table.status]}</span>
-                      {totalByTableId.has(table.id) && (
+                      {(billsByTableId.get(table.id)?.length ?? 0) > 1 && !lockedOwnerByTableId.has(table.id) && (
+                        <span className="rounded-full bg-background/20 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide">
+                          {billsByTableId.get(table.id)!.length} bills
+                        </span>
+                      )}
+                      {totalByTableId.has(table.id) && !lockedOwnerByTableId.has(table.id) && (
                         <span className="text-base font-bold">{formatCurrency(totalByTableId.get(table.id)!)}</span>
                       )}
                       {waiterByTableId.has(table.id) && (
@@ -502,6 +550,35 @@ export function TablesFloorPage() {
             Save Changes
           </Button>
         </form>
+      </Modal>
+
+      <Modal
+        isOpen={!!billPicker}
+        onClose={() => setBillPicker(null)}
+        title={`${billPicker?.table.name ?? ''} — ${billPicker?.orders.length ?? 0} bills`}
+      >
+        <div className="space-y-2">
+          <p className="text-sm text-muted-foreground">This table's check was split. Pick the bill to open.</p>
+          {billPicker?.orders.map((o, index) => (
+            <button
+              key={o.id}
+              type="button"
+              onClick={() => {
+                navigate(`/pos/orders/${o.id}`)
+                setBillPicker(null)
+              }}
+              className="flex min-h-11 w-full items-center justify-between rounded-xl bg-muted/50 p-3 text-left hover:bg-muted"
+            >
+              <div>
+                <div className="font-semibold text-foreground">Bill {index + 1}</div>
+                <div className="text-xs text-muted-foreground">
+                  {o._count.items} item{o._count.items === 1 ? '' : 's'} · {o.status.replace('_', ' ').toLowerCase()}
+                </div>
+              </div>
+              <span className="font-semibold text-foreground">{formatCurrency(o.total)}</span>
+            </button>
+          ))}
+        </div>
       </Modal>
 
       <Modal isOpen={!!stuckTable} onClose={() => setStuckTable(null)} title="No active order found">

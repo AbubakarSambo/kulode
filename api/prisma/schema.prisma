@@ -333,6 +333,18 @@ model Organization {
   // Shows floor staff (waiter and up) a live strip of today's paid/open takings on the POS pages.
   // Off by default — some owners don't want the floor seeing the branch's money.
   showTakingsStrip        Boolean   @default(false) @map("show_takings_strip")
+  // Waiters keep to their own tables: a waiter-only account sees other waiters' tables locked on
+  // the floor, can't change another waiter's order, and can't move a table or reassign its waiter
+  // (cashier and up still can). Off by default; enforced in OrdersService, not just the client.
+  waitersOwnTablesOnly    Boolean   @default(false) @map("waiters_own_tables_only")
+  // After a Moniepoint POS or transfer closes an order, the waiter gets a few minutes to add the
+  // customer with no reason or supervisor PIN (when loyalty is on), and sees a reminder. Off by default.
+  attachCustomerAfterAutoClose Boolean @default(false) @map("attach_customer_after_auto_close")
+  // A wallet payment that puts the customer into debt needs a supervisor or manager to approve it.
+  creditSaleApproval      Boolean   @default(false) @map("credit_sale_approval")
+  // How long (seconds) after adding an item the same waiter can take it back off without a
+  // supervisor PIN — a wrong-tap correction window. 0 turns it off. Enforced in OrdersService.
+  itemUndoWindowSeconds   Int       @default(20) @map("item_undo_window_seconds")
   // Staff leaderboard settings (metrics offered, roles competing, top N, minimum orders, whether
   // everyone sees everyone's amounts). Null = defaults; see leaderboard.settings.ts.
   leaderboardSettings     Json?     @map("leaderboard_settings")
@@ -347,6 +359,9 @@ model Organization {
   organizationSize        String?   @map("organization_size")
   enabledModules          OrgModule @default(POS) @map("enabled_modules")
   posMode                 PosMode   @default(RESTAURANT) @map("pos_mode")
+  // "Year in review" for the restaurant's regulars: off until the owner switches it on. While off,
+  // no link works (see WrappedService.getPublic), even for ones generated earlier.
+  wrappedEnabled          Boolean   @default(false) @map("wrapped_enabled")
   onboardingDismissedAt   DateTime? @map("onboarding_dismissed_at")
   clientReminderSentAt    DateTime? @map("client_reminder_sent_at")
 
@@ -420,6 +435,9 @@ model Organization {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   // Relations
+  deliveryAreas DeliveryArea[]
+  onlineOrderingSettings OnlineOrderingSettings?
+  onlineOrders           OnlineOrder[]
   users                User[]
   clients              Client[]
   customers            Customer[]
@@ -429,6 +447,8 @@ model Organization {
   loyaltyLedger        LoyaltyLedger[]
   loyaltyRewards       LoyaltyReward[]
   loyaltyMessages      LoyaltyMessage[]
+  customerWrapped      CustomerWrapped[]
+  invoiceWriteOffs     InvoiceWriteOff[]
   memberDiscounts      MemberDiscount[]
   coverageSnapshots    CoverageSnapshot[]
   invoices             Invoice[]
@@ -468,6 +488,9 @@ model Organization {
   userMemberships                 UserOrganization[]
   impersonationSessions           ImpersonationSession[]
 
+  setup OrgSetup?
+
+  customerCreditChanges CustomerCreditChange[]
   @@map("organizations")
 }
 
@@ -491,6 +514,9 @@ model User {
   isActive            Boolean    @default(true) @map("is_active")
   isEmailVerified     Boolean    @default(false) @map("is_email_verified")
   isPlatformAdmin     Boolean    @default(false) @map("is_platform_admin")
+  // Staff who set up new businesses on an owner's behalf (see OrgSetup). Separate from
+  // isPlatformAdmin: no platform dashboard, billing or "View as".
+  isPlatformManager   Boolean    @default(false) @map("is_platform_manager")
   googleId            String?    @unique @map("google_id")
   // Quick-login PIN for shared POS terminals (waiter/pass/runner/cashier) — set by an admin, not
   // the user's own password. Hashed with bcrypt; lookup is a compare-loop over the org's active
@@ -501,6 +527,11 @@ model User {
   // without a real email) rather than one the person actually reads — no invite/verification
   // email is ever sent to it, and the UI shouldn't show it as a real address.
   hasPlaceholderEmail Boolean    @default(false) @map("has_placeholder_email")
+
+  // When they last signed in, and when they last used their own business (written at most every
+  // few minutes). Both are written by raw SQL so they don't move updatedAt. See common/user-activity.
+  lastLoginAt DateTime? @map("last_login_at")
+  lastSeenAt  DateTime? @map("last_seen_at")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -525,13 +556,17 @@ model User {
   heldSales                     HeldSale[]                       @relation("HeldSaleHeldBy")
   recalledHeldSales             HeldSale[]                       @relation("HeldSaleRecalledBy")
   closedShifts                  Shift[]                          @relation("ShiftClosedByUser")
-  walletTransactions            WalletTransaction[]
+  walletTransactions            WalletTransaction[] @relation("WalletTransactionCreatedBy")
+  walletCreditApprovals         WalletTransaction[] @relation("WalletTransactionApprovedBy")
   phoneCredits                  PhoneCredit[]                    @relation("PhoneCreditUser")
   resolvedUnreconciledTransfers MoniepointUnreconciledTransfer[] @relation("ResolvedUnreconciledTransfer")
 
   organizationMemberships UserOrganization[]
   impersonationSessions   ImpersonationSession[]
+  managedSetups           OrgSetup[]             @relation("OrgSetupManager")
+  ownedSetups             OrgSetup[]             @relation("OrgSetupOwner")
 
+  creditLimitChanges            CustomerCreditChange[]           @relation("CustomerCreditChangedBy")
   @@index([organizationId])
   @@map("users")
 }
@@ -559,6 +594,31 @@ model ImpersonationSession {
   @@map("impersonation_sessions")
 }
 
+// A business a platform manager created for an owner. While accessEndedAt is null the manager holds
+// a temporary ADMIN membership there; it ends when the owner removes it, 14 days after the owner is
+// invited, or when the manager role is withdrawn. Money settings are closed to that access.
+model OrgSetup {
+  id              String    @id @default(uuid())
+  organizationId  String    @unique @map("organization_id")
+  managerId       String    @map("manager_id")
+  ownerId         String    @map("owner_id")
+  // True when the owner's account was created by this setup (not an existing Tarione account).
+  ownerCreated    Boolean   @map("owner_created")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  invitedAt       DateTime? @map("invited_at")
+  accessExpiresAt DateTime? @map("access_expires_at")
+  accessEndedAt   DateTime? @map("access_ended_at")
+  accessEndedBy   String?   @map("access_ended_by")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  manager      User         @relation("OrgSetupManager", fields: [managerId], references: [id], onDelete: Cascade)
+  owner        User         @relation("OrgSetupOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([managerId])
+  @@index([ownerId])
+  @@map("org_setups")
+}
+
 // Membership of a user in an organization, beyond their primary `User.organizationId`.
 // Lets one admin account hold access to multiple restaurants/organizations (e.g. a chain
 // owner) with independent roles per org, while `User.organizationId`/`User.roles` keep
@@ -569,6 +629,13 @@ model UserOrganization {
   organizationId String     @map("organization_id")
   roles          UserRole[] @default([STAFF])
   isDefault      Boolean    @default(false) @map("is_default")
+  // Approval PIN for this org, for a member whose home org is another one (home staff keep theirs
+  // on User). Only used to authorise voids/discounts here — it never signs anyone in.
+  pinHash        String?    @map("pin_hash")
+  pinSetAt       DateTime?  @map("pin_set_at")
+
+  // When this member last used this business, where it isn't their own.
+  lastSeenAt DateTime? @map("last_seen_at")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -649,6 +716,13 @@ model Customer {
   enrolSource      LoyaltyEnrolSource? @map("enrol_source")
   // When staff recorded that the customer agreed to receive loyalty messages on WhatsApp/SMS.
   messageConsentAt DateTime?           @map("message_consent_at")
+  // Who recorded it (null once withdrawn). Consent stands on its own: it does not need loyalty.
+  messageConsentById String?           @map("message_consent_by")
+  // Set when the owner confirmed consent for many customers at once (so it can be undone as a batch
+  // and told apart from a customer's own yes). Null for a consent recorded one customer at a time.
+  messageConsentBatchId String?        @map("message_consent_batch_id")
+  // The customer replied STOP. Permanent for bulk: a bulk confirmation never brings them back.
+  messageOptedOutAt DateTime?          @map("message_opted_out_at")
   lifetimeSpend    Decimal             @default(0) @map("lifetime_spend") @db.Decimal(14, 2)
   // Max the wallet may go negative by (on-account credit). 0 = no credit approved.
   // Only an ADMIN/SUPER_ADMIN can raise this; any role can then spend against it.
@@ -666,11 +740,34 @@ model Customer {
   loyaltyLedger             LoyaltyLedger[]
   loyaltyRewards            LoyaltyReward[]
   loyaltyMessages           LoyaltyMessage[]
+  wrapped                   CustomerWrapped[]
+  creditChanges             CustomerCreditChange[]
 
   @@unique([organizationId, phone])
   @@index([organizationId])
   @@index([organizationId, isMember])
+  @@index([messageConsentBatchId])
   @@map("customers")
+}
+
+// Append-only record of who set a customer's credit limit, and when. Limits set before this existed
+// have no row.
+model CustomerCreditChange {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  customerId     String   @map("customer_id")
+  previousLimit  Decimal  @map("previous_limit") @db.Decimal(12, 2)
+  newLimit       Decimal  @map("new_limit") @db.Decimal(12, 2)
+  changedById    String?  @map("changed_by")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  customer     Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  changedBy    User?        @relation("CustomerCreditChangedBy", fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([customerId, createdAt])
+  @@map("customer_credit_changes")
 }
 
 // One row per phone number a staff member captured for a customer who had no number before. The
@@ -802,6 +899,8 @@ model WalletTransaction {
   orderId        String?               @map("order_id")
   paymentId      String?               @map("payment_id")
   createdById    String                @map("created_by")
+  // Who approved putting the customer into debt, for organisations that require it.
+  approvedById   String?               @map("approved_by")
   reference      String?
   notes          String?
   // How a TOPUP was paid (CASH / BANK_TRANSFER / CARD / OTHER), so top-ups land in the right
@@ -816,7 +915,8 @@ model WalletTransaction {
   customer     Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
   order        Order?       @relation(fields: [orderId], references: [id], onDelete: SetNull)
   payment      Payment?     @relation(fields: [paymentId], references: [id], onDelete: SetNull)
-  createdBy    User         @relation(fields: [createdById], references: [id])
+  createdBy    User         @relation("WalletTransactionCreatedBy", fields: [createdById], references: [id])
+  approvedBy   User?        @relation("WalletTransactionApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
 
   @@index([organizationId])
   @@index([customerId])
@@ -891,6 +991,10 @@ model Invoice {
   taxAmount       Decimal @default(0) @map("tax_amount") @db.Decimal(12, 2)
   total           Decimal @db.Decimal(12, 2)
   amountPaid      Decimal @default(0) @map("amount_paid") @db.Decimal(12, 2)
+  // Balance the business has agreed not to collect (a dispute, goodwill, bad debt). `total` is already
+  // reduced by this, so every balance (total - amountPaid) is right everywhere; the amount originally
+  // invoiced is total + writtenOffAmount. The history is in InvoiceWriteOff.
+  writtenOffAmount Decimal @default(0) @map("written_off_amount") @db.Decimal(12, 2)
 
   notes String?
   terms String?
@@ -923,12 +1027,42 @@ model Invoice {
   whatsappMessages WhatsappMessage[]
   collection          InvoiceCollection?
   collectionReminders InvoiceCollectionReminder[]
+  writeOffs           InvoiceWriteOff[]
 
   @@unique([organizationId, invoiceNumber])
   @@index([organizationId])
   @@index([clientId])
   @@index([status])
   @@map("invoices")
+}
+
+enum InvoiceWriteOffReason {
+  DISPUTED
+  GOODWILL
+  BAD_DEBT
+  OTHER
+}
+
+// A balance on an invoice that the business has agreed not to collect. Kept as its own record (who,
+// when, why) and reversible; the invoice itself is never edited behind it.
+model InvoiceWriteOff {
+  id             String                @id @default(uuid())
+  organizationId String                @map("organization_id")
+  invoiceId      String                @map("invoice_id")
+  amount         Decimal               @db.Decimal(12, 2)
+  reason         InvoiceWriteOffReason
+  note           String?
+  createdById    String                @map("created_by")
+  createdAt      DateTime              @default(now()) @map("created_at")
+  reversedAt     DateTime?             @map("reversed_at")
+  reversedById   String?               @map("reversed_by")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invoice      Invoice      @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([invoiceId])
+  @@map("invoice_write_offs")
 }
 
 // Payment installments for staged payments
@@ -967,9 +1101,18 @@ model InvoiceItem {
   invoiceId       String  @map("invoice_id")
   serviceItemId   String? @map("service_item_id")
   inventoryItemId String? @map("inventory_item_id")
+  // A restaurant dish billed on an invoice. inventoryItemId is also set when the dish is linked to
+  // one whole stock item (see InvoicesService.resolveItems); recipe dishes leave it null.
+  menuItemId      String? @map("menu_item_id")
   description     String
   quantity        Decimal @db.Decimal(10, 2)
   unitPrice       Decimal @map("unit_price") @db.Decimal(12, 2)
+  // Optional discount on this line (see invoice-totals.ts). discountType is null when there is none;
+  // discountValue is what was entered (a % or a ₦ amount off the line total), discountAmount the ₦
+  // taken off. amount is quantity × unitPrice − discountAmount, so the invoice subtotal sums lines.
+  discountType    String? @map("discount_type")
+  discountValue   Decimal @default(0) @map("discount_value") @db.Decimal(12, 2)
+  discountAmount  Decimal @default(0) @map("discount_amount") @db.Decimal(12, 2)
   amount          Decimal @db.Decimal(12, 2)
 
   createdAt DateTime @default(now()) @map("created_at")
@@ -979,10 +1122,12 @@ model InvoiceItem {
   invoice       Invoice        @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   serviceItem   ServiceItem?   @relation(fields: [serviceItemId], references: [id], onDelete: SetNull)
   inventoryItem InventoryItem? @relation(fields: [inventoryItemId], references: [id], onDelete: SetNull)
+  menuItem      MenuItem?      @relation(fields: [menuItemId], references: [id], onDelete: SetNull)
 
   @@index([invoiceId])
   @@index([serviceItemId])
   @@index([inventoryItemId])
+  @@index([menuItemId])
   @@map("invoice_items")
 }
 
@@ -1645,6 +1790,80 @@ model PaymentType {
   @@map("payment_types")
 }
 
+enum WrappedSendStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+// One diner's "year in review" at one restaurant, served at a public, unguessable link
+// (/wrapped/<token>). `data` is a frozen snapshot of counts, days and item names; it must never
+// hold a money amount (see wrapped.compute.ts). The token survives regeneration so links already
+// shared keep working; `revokedAt` switches one diner's link off.
+model CustomerWrapped {
+  id             String    @id @default(uuid())
+  organizationId String    @map("organization_id")
+  customerId     String    @map("customer_id")
+  year           Int
+  token          String    @unique
+  data           Json
+  generatedAt    DateTime  @default(now()) @map("generated_at")
+  revokedAt      DateTime? @map("revoked_at")
+
+  // Sending the link on WhatsApp. null = never queued. A message only leaves when the restaurant
+  // pressed Send (to everyone, or to this diner) and the diner agreed to be messaged.
+  sendStatus        WrappedSendStatus? @map("send_status")
+  sendAttempts      Int                @default(0) @map("send_attempts")
+  queuedAt          DateTime?          @map("queued_at")
+  nextAttemptAt     DateTime?          @map("next_attempt_at")
+  sentAt            DateTime?          @map("sent_at")
+  sendError         String?            @map("send_error")
+  providerMessageId String?            @map("provider_message_id")
+
+  // How the diner used the page: counts and times only, set by the page's own signals (see
+  // WrappedAnalyticsService). "Opened" means they reached the second card, so a link preview that
+  // WhatsApp or a browser fetches on its own is not counted.
+  firstOpenedAt   DateTime? @map("first_opened_at")
+  lastOpenedAt    DateTime? @map("last_opened_at")
+  openCount       Int       @default(0) @map("open_count")
+  furthestCard    Int       @default(0) @map("furthest_card") // 0-based index of the furthest card reached
+  finishedAt      DateTime? @map("finished_at")
+  sharedAt        DateTime? @map("shared_at")
+  shareCount      Int       @default(0) @map("share_count")
+  replayCount     Int       @default(0) @map("replay_count")
+  brandClickedAt  DateTime? @map("brand_clicked_at")
+  brandClickCount Int       @default(0) @map("brand_click_count")
+  cardShares      Json      @default("{}") @map("card_shares")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  customer     Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, customerId, year])
+  @@index([organizationId, year])
+  @@index([sendStatus, nextAttemptAt])
+  @@map("customer_wrapped")
+}
+
+// Where a restaurant delivers and what it charges. Orders copy the name and price, so editing or
+// removing an area never changes an order already placed.
+model DeliveryArea {
+  id             String  @id @default(uuid())
+  organizationId String  @map("organization_id")
+  name           String
+  price          Decimal @db.Decimal(12, 2)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, name])
+  @@map("delivery_areas")
+}
+
 model MenuItem {
   id              String  @id @default(uuid())
   organizationId  String  @map("organization_id")
@@ -1656,6 +1875,9 @@ model MenuItem {
   isAvailable     Boolean @default(true) @map("is_available")
   // Expected kitchen prep time in minutes; drives the countdown timer on the kitchen ticket board. Optional — items without one are excluded from that calculation.
   durationMinutes Int?    @map("duration_minutes")
+  // Online orders add one of these (a "Takeout Mid Pack" menu item) per portion of this dish. Null
+  // means no pack, which is right for drinks and for the packs themselves.
+  takeoutPackId   String? @map("takeout_pack_id")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -1663,7 +1885,10 @@ model MenuItem {
   // Relations
   organization     Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   inventoryItem    InventoryItem?          @relation(fields: [inventoryItemId], references: [id], onDelete: SetNull)
+  takeoutPack      MenuItem?               @relation("TakeoutPack", fields: [takeoutPackId], references: [id], onDelete: SetNull)
+  packedItems      MenuItem[]              @relation("TakeoutPack")
   orderItems       OrderItem[]
+  invoiceItems     InvoiceItem[]
   categories       MenuItemCategory[]
   ingredients      MenuItemIngredient[]
   loyaltyRuleItems LoyaltyRewardRuleItem[]
@@ -1809,6 +2034,9 @@ model Order {
   total      Decimal @db.Decimal(12, 2)
   amountPaid Decimal @default(0) @map("amount_paid") @db.Decimal(12, 2)
   notes      String?
+  // Flat delivery charge on an online order, included in total and never taxed. 0 everywhere else.
+  deliveryFee Decimal @default(0) @map("delivery_fee") @db.Decimal(12, 2)
+  deliveryAreaName String? @map("delivery_area_name")
 
   // Per-order tax breakdown — decided once at order creation (not re-derived from the org's
   // current settings on every read) so a later settings change never retroactively alters an
@@ -1848,6 +2076,9 @@ model Order {
   // Why it was voided — required at the till like a discount reason, since a void with no record
   // of why is the same fraud vector. Null on orders voided before this was captured.
   cancelReason         String? @map("cancel_reason")
+  // Cancelled by its own waiter inside the org's undo window: a correction, not a void, so the
+  // voids report leaves it out.
+  cancelUndone         Boolean @default(false) @map("cancel_undone")
 
   closedAt        DateTime? @map("closed_at")
   // Set only when a waiter adds/edits/removes an item on an order already sent to the kitchen —
@@ -1872,6 +2103,7 @@ model Order {
   printJobs                       PrintJob[]
   moniepointUnreconciledTransfers MoniepointUnreconciledTransfer[]
   tips                            Tip[]
+  onlineOrder                     OnlineOrder?
 
   @@index([organizationId])
   @@index([tableId])
@@ -1884,6 +2116,114 @@ model Order {
   @@index([organizationId, status, createdAt])
   @@index([organizationId, tableId, createdAt])
   @@map("orders")
+}
+
+enum OnlineOrderStatus {
+  // Checkout started; no money confirmed. Nothing about it is visible to the kitchen.
+  AWAITING_PAYMENT
+  // Money confirmed and a real Order exists (orderId).
+  PAID
+  // The payment window passed with no payment.
+  EXPIRED
+  // Money arrived that the restaurant is not fulfilling as ordered (late or short payment, or the
+  // order was voided). Someone has to refund or sort it out; see reviewReason.
+  NEEDS_REVIEW
+}
+
+enum OnlineFulfilment {
+  PICKUP
+  DELIVERY
+}
+
+// A restaurant's switch and rules for taking orders from guests online.
+model OnlineOrderingSettings {
+  organizationId     String   @id @map("organization_id")
+  enabled            Boolean  @default(false)
+  // The staff member who switched it on: online orders are recorded under them, since every Order
+  // needs a creator and the guest has no login.
+  actorUserId        String   @map("actor_user_id")
+  pickupEnabled      Boolean  @default(true) @map("pickup_enabled")
+  deliveryEnabled    Boolean  @default(false) @map("delivery_enabled")
+  deliveryFee        Decimal  @default(0) @map("delivery_fee") @db.Decimal(12, 2)
+  // "HH:MM" in the organization's timezone; closesAt before opensAt means it runs past midnight.
+  opensAt            String   @default("00:00") @map("opens_at")
+  closesAt           String   @default("23:59") @map("closes_at")
+  applyServiceCharge Boolean  @default(false) @map("apply_service_charge")
+  // WhatsApp number told about an order nobody has accepted; the owner's number when empty.
+  alertPhone         String?  @map("alert_phone")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("online_ordering_settings")
+}
+
+// A guest's checkout. Deliberately not an Order: unpaid carts must never reach the kitchen board,
+// shift reports or dashboards. The Order is created only once the payment is confirmed.
+model OnlineOrder {
+  id              String            @id @default(uuid())
+  organizationId  String            @map("organization_id")
+  // Sent to Paystack as the transaction reference; long and random, so it also keys the guest's
+  // status lookup.
+  reference       String            @unique
+  clientRequestId String            @map("client_request_id")
+  status          OnlineOrderStatus @default(AWAITING_PAYMENT)
+  fulfilment      OnlineFulfilment
+  customerName    String            @map("customer_name")
+  customerPhone   String            @map("customer_phone")
+  address         String?
+  notes           String?
+  // Where the guest came from (a tag on the menu link, e.g. "instagram").
+  source          String?
+  // Priced lines as they were at checkout.
+  items           Json
+
+  subtotal                Decimal @db.Decimal(12, 2)
+  vatAmount               Decimal @default(0) @map("vat_amount") @db.Decimal(12, 2)
+  entertainmentTaxAmount  Decimal @default(0) @map("entertainment_tax_amount") @db.Decimal(12, 2)
+  serviceChargeAmount     Decimal @default(0) @map("service_charge_amount") @db.Decimal(12, 2)
+  vatApplied              Boolean @default(false) @map("vat_applied")
+  entertainmentTaxApplied Boolean @default(false) @map("entertainment_tax_applied")
+  serviceChargeApplied    Boolean @default(false) @map("service_charge_applied")
+  deliveryFee             Decimal @default(0) @map("delivery_fee") @db.Decimal(12, 2)
+  deliveryAreaName String? @map("delivery_area_name")
+  // What the order is worth to the restaurant.
+  total                   Decimal @db.Decimal(12, 2)
+  // What the guest is asked to pay: total plus the payment processing fee.
+  chargeAmount            Decimal @map("charge_amount") @db.Decimal(12, 2)
+
+  paymentUrl    String?   @map("payment_url")
+  expiresAt     DateTime  @map("expires_at")
+  lastCheckedAt DateTime? @map("last_checked_at")
+  paidAt        DateTime? @map("paid_at")
+  paidAmount    Decimal?  @map("paid_amount") @db.Decimal(12, 2)
+  reviewReason  String?   @map("review_reason")
+  orderId       String?   @unique @map("order_id")
+
+  // What staff did with it once paid.
+  acceptedAt       DateTime? @map("accepted_at")
+  acceptedById     String?   @map("accepted_by_id")
+  readyAt          DateTime? @map("ready_at")
+  managerAlertedAt DateTime? @map("manager_alerted_at")
+  // Set once the money has been given back (the refund itself is made in Paystack).
+  refundedAt       DateTime? @map("refunded_at")
+  refundedById     String?   @map("refunded_by_id")
+  // Set when Paystack is asked for the refund, so it is only ever asked once.
+  refundRequestedAt DateTime? @map("refund_requested_at")
+  // Why the automatic refund needs a person; null while all is well.
+  refundError       String?   @map("refund_error")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  order        Order?       @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, clientRequestId])
+  @@index([organizationId, createdAt])
+  @@index([status, createdAt])
+  @@map("online_orders")
 }
 
 model Shift {
@@ -1970,6 +2310,9 @@ model OrderItem {
   assignedToId    String?         @map("assigned_to_id")
   // Set when this line is a redeemed loyalty reward (priced at ₦0). Cleared if the reward is given back.
   loyaltyRewardId String?         @unique @map("loyalty_reward_id")
+  // Who punched this line in. Lets the same person undo it inside the org's undo window without
+  // a supervisor PIN. Null for lines added before this existed or by the system.
+  addedById       String?         @map("added_by")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")

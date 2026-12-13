@@ -1,0 +1,50 @@
+name: Support knowledge base
+
+# The code-derived half of the support knowledge base (docs/kb/generated/) is built from the API,
+# the schema and the client routes by scripts/kb/generate-kb.mjs. This fails a PR whose code change
+# would alter those files without them being regenerated, so the support agent never answers from
+# an out-of-date picture of the product.
+#
+# It also fails when a number the hand-written articles quote (docs/kb/facts.json) changes in the
+# code, when an article's sources list points at a file that no longer exists, and when a PR changes
+# code an article describes without touching that article (unless the PR description says why not:
+# see scripts/kb/article-impact.mjs).
+#
+# This is a required check on staging, so it runs on every PR: with a paths filter, a PR that
+# matched nothing would wait for it forever.
+
+on:
+  pull_request:
+    # "edited" so that adding the "KB: no change needed" line re-runs the check.
+    types: [opened, synchronize, reopened, edited]
+  workflow_dispatch:
+
+jobs:
+  check:
+    name: Support docs check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the article warning compares this branch with the base branch
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+
+      # Only the TypeScript compiler is needed; skip install scripts (Prisma generate etc.).
+      - name: Install API dependencies
+        working-directory: api
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Check the generated knowledge base is up to date
+        run: node scripts/kb/generate-kb.mjs --check
+
+      # Not on the staging -> main promotion: each change in it already passed on its way into staging.
+      - name: Check support articles were updated with the code
+        if: github.event_name == 'pull_request' && !(github.base_ref == 'main' && github.head_ref == 'staging')
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node scripts/kb/article-impact.mjs --base origin/${{ github.base_ref }}

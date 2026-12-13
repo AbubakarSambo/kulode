@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { OrderStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { applyShiftHours, dateAtTime, DEFAULT_SHIFT_HOURS } from '../../common';
+import { applyShiftHours, dateAtTime, minuteOfDayInZone, SHIFT_HOURS_SELECT, shiftHoursOf } from '../../common';
 import { buildCustomerDebt, buildSalesReport, CatalogItem, daypartsForShift, DEPARTMENT_NAMES, DepartmentKey, ReportLine } from './sales-report.builder';
 
 const num = (v: Prisma.Decimal | number | null | undefined) => (v == null ? 0 : Number(v));
@@ -70,14 +70,15 @@ export class SalesReportService {
     const to = query.to ?? query.from;
     const org = await this.prisma.organization.findUnique({
       where: { id: organizationId },
-      select: { name: true, posMode: true, shiftStartTime: true, shiftEndTime: true },
+      select: { name: true, posMode: true, ...SHIFT_HOURS_SELECT },
     });
-    const shift = org ?? DEFAULT_SHIFT_HOURS;
+    const shift = shiftHoursOf(org);
+    // from/to are the restaurant's calendar dates; times of day are on its own clock.
     const window = (from: string, until: string) => {
-      const base = applyShiftHours(new Date(from), new Date(until), shift);
+      const base = applyShiftHours(from, until, shift);
       return {
-        startDate: query.fromTime ? dateAtTime(new Date(from), query.fromTime) : base.startDate,
-        endDate: query.toTime ? dateAtTime(new Date(until), query.toTime, true) : base.endDate,
+        startDate: query.fromTime ? dateAtTime(from, query.fromTime, shift.timezone) : base.startDate,
+        endDate: query.toTime ? dateAtTime(until, query.toTime, shift.timezone, true) : base.endDate,
       };
     };
     const period = window(query.from, to);
@@ -97,12 +98,14 @@ export class SalesReportService {
           vatAmount: true,
           entertainmentTaxAmount: true,
           serviceChargeAmount: true,
+          deliveryFee: true,
+          deliveryAreaName: true,
           items: { select: { menuItemId: true, inventoryItemId: true, itemName: true, quantity: true, amount: true } },
           payments: { select: { paymentMethod: true, amount: true } },
         },
       }),
       this.prisma.order.findMany({
-        where: { organizationId, status: OrderStatus.CANCELLED, createdAt: { gte: period.startDate, lte: period.endDate }, ...staffFilter },
+        where: { organizationId, status: OrderStatus.CANCELLED, cancelUndone: false, createdAt: { gte: period.startDate, lte: period.endDate }, ...staffFilter },
         select: { waiterId: true, createdById: true, items: { select: { amount: true } } },
       }),
       this.prisma.menuCategory.findMany({
@@ -117,7 +120,11 @@ export class SalesReportService {
         where: { organizationId, sellPrice: { not: null } },
         select: { id: true, department: true, isActive: true },
       }),
-      this.prisma.user.findMany({ where: { organizationId }, select: { id: true, firstName: true, lastName: true } }),
+      // Includes members from other orgs, who can sell and approve here too.
+      this.prisma.user.findMany({
+        where: { OR: [{ organizationId }, { organizationMemberships: { some: { organizationId } } }] },
+        select: { id: true, firstName: true, lastName: true },
+      }),
       this.prisma.orderItem.aggregate({
         _sum: { amount: true },
         where: { order: { organizationId, status: OrderStatus.CLOSED_PAID, closedAt: { gte: cmpPeriod.startDate, lte: cmpPeriod.endDate }, ...staffFilter } },
@@ -177,13 +184,15 @@ export class SalesReportService {
 
     const body = buildSalesReport({
       orders: orders.map((o) => ({
-        placedAt: o.createdAt,
+        placedMinute: minuteOfDayInZone(o.createdAt, shift.timezone),
         orderType: o.source,
         staffId: o.waiterId ?? o.createdById,
         discountAmount: num(o.discountAmount),
         vatAmount: num(o.vatAmount),
         entertainmentTaxAmount: num(o.entertainmentTaxAmount),
         serviceChargeAmount: num(o.serviceChargeAmount),
+        deliveryFee: num(o.deliveryFee),
+        deliveryAreaName: o.deliveryAreaName,
         lines: o.items.map(resolveLine),
         payments: o.payments.map((p) => ({ method: p.paymentMethod, amount: num(p.amount) })),
       })),

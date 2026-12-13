@@ -280,6 +280,23 @@ export class EmailService {
     });
   }
 
+  /** An owner who already has a login, told that a business set up for them is ready. */
+  async sendBusinessReadyEmail(email: string, firstName: string, orgName: string): Promise<void> {
+    const html = this.buildEmailHtml({
+      contextLabel: 'Your business',
+      headline: `${orgName} is ready on Tari1`,
+      bodyHtml: `
+        <p>Hi ${firstName},</p>
+        <p>We have set up <strong>${orgName}</strong> for you. Sign in with your usual login, then switch to it from the menu under your name.</p>
+      `,
+      ctaText: 'Sign In',
+      ctaUrl: `${this.frontendUrl}/login`,
+      footerNote: 'If you did not expect this, reply to this email and we will look into it.',
+    });
+
+    await this.sendEmail({ to: email, subject: `${orgName} is ready - Tari1`, html });
+  }
+
   async sendMagicLinkEmail(email: string, firstName: string, token: string): Promise<void> {
     const verifyUrl = `${this.frontendUrl}/verify-email?token=${token}`;
 

@@ -32,6 +32,8 @@ interface InvoiceData {
   taxAmount: number;
   total: number;
   amountPaid: number;
+  /** Balance the business agreed not to collect; `total` is already reduced by it. */
+  writtenOffAmount?: number;
   notes?: string | null;
   terms?: string | null;
   paymentUrl?: string | null;
@@ -64,6 +66,9 @@ interface InvoiceData {
     description: string;
     quantity: number;
     unitPrice: number;
+    discountType?: string | null;
+    discountValue?: number;
+    discountAmount?: number;
     amount: number;
   }>;
   installments?: Installment[];
@@ -232,6 +237,9 @@ export class InvoicePdfService {
         description: item.description,
         quantity: item.quantity,
         unitPriceLabel: this.formatCurrency(item.unitPrice),
+        discountLabel: Number(item.discountAmount) > 0
+          ? `-${this.formatCurrency(item.discountAmount!)}${item.discountType === 'PERCENTAGE' ? ` (${Number(item.discountValue)}%)` : ''}`
+          : null,
         amountLabel: this.formatCurrency(item.amount),
       })),
       subtotalLabel: this.formatCurrency(invoice.subtotal),
@@ -244,6 +252,7 @@ export class InvoicePdfService {
       tax: Number(invoice.taxAmount) > 0
         ? { label: `VAT (${invoice.taxRate ?? 7.5}%)`, amountLabel: this.formatCurrency(invoice.taxAmount) }
         : null,
+      writtenOff: Number(invoice.writtenOffAmount ?? 0) > 0 ? { amountLabel: this.formatCurrency(invoice.writtenOffAmount!) } : null,
       totalLabel: this.formatCurrency(invoice.total),
       amountPaidLabel: Number(invoice.amountPaid) > 0 ? this.formatCurrency(invoice.amountPaid) : null,
       balanceDueLabel: Number(invoice.amountPaid) > 0 ? this.formatCurrency(balanceDue) : null,

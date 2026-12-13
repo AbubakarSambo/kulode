@@ -11,7 +11,7 @@ const line = (itemKey: string, category: string, department: ReportLine['departm
 });
 
 const order = (hour: number, lines: ReportLine[], extra: Partial<ReportOrder> = {}): ReportOrder => ({
-  placedAt: new Date(2026, 10, 1, hour, 30),
+  placedMinute: hour * 60 + 30,
   orderType: 'Dine In',
   staffId: 'u1',
   discountAmount: 0,

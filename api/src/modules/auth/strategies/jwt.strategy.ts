@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { PrismaService } from '../../prisma/prisma.service';
+import { recordSeen } from '../../../common/user-activity';
 
 export interface JwtPayload {
   sub: string;
@@ -22,6 +23,8 @@ interface ValidatedUser {
   lastName: string;
   isPlatformAdmin: boolean;
   impersonationSessionId?: string;
+  isPlatformManager?: boolean;
+  viaSetupAccess?: boolean;
 }
 
 @Injectable()
@@ -76,7 +79,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         firstName: true,
         lastName: true,
         isPlatformAdmin: true,
+        isPlatformManager: true,
         isActive: true,
+        lastSeenAt: true,
       },
     });
 
@@ -85,11 +90,20 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       if (activeOrganizationId && activeOrganizationId !== row.organizationId) {
         const membership = await this.prisma.userOrganization.findUnique({
           where: { userId_organizationId: { userId, organizationId: activeOrganizationId } },
-          select: { roles: true },
+          select: { roles: true, lastSeenAt: true },
         });
         // No membership (revoked since the token was issued, or a forged claim) — fail closed
         // rather than silently falling back to the user's default org.
-        user = membership
+        // A platform manager's setup membership stops working the moment it expires, ahead of the
+        // sweep that removes the row.
+        const setup = membership
+          ? await this.prisma.orgSetup.findFirst({
+              where: { organizationId: activeOrganizationId, managerId: userId, accessEndedAt: null },
+              select: { accessExpiresAt: true },
+            })
+          : null;
+        const setupExpired = !!setup?.accessExpiresAt && setup.accessExpiresAt <= new Date();
+        user = membership && !setupExpired
           ? {
               id: row.id,
               email: row.email,
@@ -98,9 +112,25 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
               firstName: row.firstName,
               lastName: row.lastName,
               isPlatformAdmin: row.isPlatformAdmin,
+              isPlatformManager: row.isPlatformManager,
+              viaSetupAccess: !!setup,
             }
           : null;
+        if (user) {
+          void recordSeen(this.prisma, {
+            userId,
+            organizationId: activeOrganizationId,
+            isHomeOrganization: false,
+            lastSeenAt: membership?.lastSeenAt,
+          });
+        }
       } else {
+        void recordSeen(this.prisma, {
+          userId,
+          organizationId: row.organizationId,
+          isHomeOrganization: true,
+          lastSeenAt: row.lastSeenAt,
+        });
         user = {
           id: row.id,
           email: row.email,
@@ -109,6 +139,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
           firstName: row.firstName,
           lastName: row.lastName,
           isPlatformAdmin: row.isPlatformAdmin,
+          isPlatformManager: row.isPlatformManager,
         };
       }
     }

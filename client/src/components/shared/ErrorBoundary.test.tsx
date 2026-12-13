@@ -47,6 +47,21 @@ describe('ErrorBoundary', () => {
     expect(posthog.captureException).toHaveBeenCalledWith(expect.any(Error))
   })
 
+  it('asks to check the connection when part of the app did not download', () => {
+    function Missing(): never {
+      throw new TypeError('Failed to fetch dynamically imported module: https://example.com/a.js')
+    }
+
+    render(
+      <ErrorBoundary>
+        <Missing />
+      </ErrorBoundary>,
+    )
+
+    expect(screen.getByText("Couldn't load this page")).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+  })
+
   it('reloads the page when Reload is clicked', async () => {
     const user = userEvent.setup()
     const reload = vi.fn()

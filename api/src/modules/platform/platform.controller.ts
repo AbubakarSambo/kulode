@@ -1,4 +1,4 @@
-import { Controller, Get, Patch, Post, Param, Query, Body, UseGuards, NotFoundException } from '@nestjs/common';
+import { Controller, Get, Patch, Post, Delete, Param, Query, Body, UseGuards, NotFoundException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { PlatformService } from './platform.service';
 import { PlatformAdminGuard } from '../../common/guards/platform-admin.guard';
@@ -10,6 +10,8 @@ import { RecordSubscriptionPaymentDto } from './dto/record-subscription-payment.
 import { SubscriptionService } from '../subscription/subscription.service';
 import { GoLiveDto } from './dto/go-live.dto';
 import { OrgGoLiveService } from './org-go-live.service';
+import { WarRoomService } from './war-room.service';
+import { AdminActivityService } from './admin-activity.service';
 import { CurrentUser, CurrentUserData } from '../../common/decorators/current-user.decorator';
 import { PlanTier, SubscriptionStatus } from '@prisma/client';
 
@@ -22,28 +24,48 @@ export class PlatformController {
     private readonly platformService: PlatformService,
     private readonly orgGoLiveService: OrgGoLiveService,
     private readonly subscriptionService: SubscriptionService,
+    private readonly warRoomService: WarRoomService,
+    private readonly adminActivityService: AdminActivityService,
   ) {}
+
+  @Get('war-room')
+  @ApiOperation({ summary: 'What is happening across the platform right now, and what needs action' })
+  @ApiResponse({ status: 200, description: 'Live totals, a ranked list of problems, and one row per venue' })
+  @ApiResponse({ status: 403, description: 'Not a platform admin' })
+  async getWarRoom() {
+    return this.warRoomService.getWarRoom();
+  }
+
+  @Get('admin-activity')
+  @ApiOperation({ summary: "When each organization's admins and super admins last signed in and were last active" })
+  @ApiResponse({ status: 200, description: 'Organizations with their admins, most recently active first' })
+  @ApiResponse({ status: 403, description: 'Not a platform admin' })
+  async getAdminActivity() {
+    return this.adminActivityService.getAdminActivity();
+  }
 
   @Get('dashboard')
   @ApiOperation({ summary: 'Get platform admin dashboard data' })
   @ApiResponse({ status: 200, description: 'Platform dashboard data' })
   @ApiResponse({ status: 403, description: 'Not a platform admin' })
-  async getDashboard(
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
-  ) {
-    return this.platformService.getDashboard(startDate, endDate);
+  async getDashboard(@Query('period') period?: string) {
+    return this.platformService.getDashboard(period);
   }
 
   @Get('pos-dashboard')
   @ApiOperation({ summary: 'Get platform admin dashboard data for POS-enabled organizations' })
   @ApiResponse({ status: 200, description: 'Platform POS dashboard data' })
   @ApiResponse({ status: 403, description: 'Not a platform admin' })
-  async getPosDashboard(
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
-  ) {
-    return this.platformService.getPosDashboard(startDate, endDate);
+  async getPosDashboard(@Query('period') period?: string) {
+    return this.platformService.getPosDashboard(period);
+  }
+
+  @Get('daily-orders')
+  @ApiOperation({ summary: 'New orders per POS organization per business day (5am to 5am Lagos)' })
+  @ApiResponse({ status: 200, description: 'Daily order counts, oldest day first; the last day is today' })
+  @ApiResponse({ status: 403, description: 'Not a platform admin' })
+  async getDailyOrders(@Query('days') days?: string) {
+    return this.platformService.getDailyOrders(days);
   }
 
   @Get('organizations')
@@ -180,5 +202,13 @@ export class PlatformController {
   ) {
     return this.platformService.updateMembershipRoles(userId, organizationId, dto.roles);
   }
-}
 
+  @Delete('users/:userId/organizations/:organizationId')
+  @ApiOperation({ summary: "Remove a user's access to an organization that isn't their primary one" })
+  @ApiResponse({ status: 200, description: 'Membership removed' })
+  @ApiResponse({ status: 400, description: "That is the user's primary organization" })
+  @ApiResponse({ status: 404, description: 'User, organization, or membership not found' })
+  async removeOrganizationAccess(@Param('userId') userId: string, @Param('organizationId') organizationId: string) {
+    return this.platformService.removeOrganizationAccess(userId, organizationId);
+  }
+}

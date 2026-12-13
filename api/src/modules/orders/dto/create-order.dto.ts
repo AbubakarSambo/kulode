@@ -69,6 +69,11 @@ export class CreateOrderDto {
   @IsString()
   notes?: string;
 
+  @ApiPropertyOptional({ description: 'Adds that delivery area\'s fee to the order' })
+  @IsOptional()
+  @IsUUID()
+  deliveryAreaId?: string;
+
   @ApiPropertyOptional({ description: 'Apply VAT to this order. Defaults to the org setting when omitted; has no effect if the org hasn\'t enabled VAT.' })
   @IsOptional()
   @IsBoolean()

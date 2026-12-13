@@ -524,6 +524,41 @@ function Taxes({ report }: { report: SalesReport }) {
   )
 }
 
+function Delivery({ report }: { report: SalesReport }) {
+  const delivery = report.delivery
+  if (!delivery || delivery.orders === 0) return null
+  return (
+    <section>
+      <SectionTitle title="Delivery fees" note="On closed, paid orders. Not part of item sales or tax" />
+      <Table>
+        <thead className="bg-foreground [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
+          <tr>
+            <th className={th}>Area</th>
+            <th className={cn(th, 'text-right')}>Orders</th>
+            <th className={cn(th, 'text-right')}>Fees</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border/40">
+          {delivery.areas.map((area) => (
+            <tr key={area.name}>
+              <td className={cn(td, 'font-medium')}>{area.name}</td>
+              <td className={cn(td, 'text-right')}>{area.orders.toLocaleString()}</td>
+              <td className={cn(td, 'text-right')}>{formatCurrency(area.amount)}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr className="border-t-2 border-border font-bold">
+            <td className={td}>Total</td>
+            <td className={cn(td, 'text-right')}>{delivery.orders.toLocaleString()}</td>
+            <td className={cn(td, 'text-right')}>{formatCurrency(delivery.total)}</td>
+          </tr>
+        </tfoot>
+      </Table>
+    </section>
+  )
+}
+
 function CustomerDebt({ report }: { report: SalesReport }) {
   const d = report.customerDebt
   if (d.customers.length === 0) return null
@@ -624,6 +659,7 @@ export function SalesReportView({ report }: { report: SalesReport }) {
       <OrderTypesAndPayments report={report} />
       <Staff report={report} />
       <Taxes report={report} />
+      <Delivery report={report} />
       <CustomerDebt report={report} />
       <Controls report={report} />
     </div>

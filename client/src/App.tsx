@@ -96,6 +96,16 @@ const PosAiChatPage = lazyPage(() => import('@/pages/pos/PosAiChatPage'), 'PosAi
 const PrintersPage = lazyPage(() => import('@/pages/settings/PrintersPage'), 'PrintersPage')
 const CollectionsPage = lazyPage(() => import('@/pages/settings/CollectionsPage'), 'CollectionsPage')
 const LoyaltyPage = lazyPage(() => import('@/pages/settings/LoyaltyPage'), 'LoyaltyPage')
+const OwnerYearReviewPage = lazyPage(() => import('@/pages/year-review/OwnerYearReviewPage'), 'OwnerYearReviewPage')
+const WrappedSettingsPage = lazyPage(() => import('@/pages/settings/WrappedSettingsPage'), 'WrappedSettingsPage')
+const OrderPage = lazyPage(() => import('@/pages/order/OrderPage'), 'OrderPage')
+const OrderStatusPage = lazyPage(() => import('@/pages/order/OrderStatusPage'), 'OrderStatusPage')
+const OnlineOrdersPage = lazyPage(() => import('@/pages/pos/OnlineOrdersPage'), 'OnlineOrdersPage')
+const OnlineOrderingPage = lazyPage(() => import('@/pages/settings/OnlineOrderingPage'), 'OnlineOrderingPage')
+const DeliveryAreasPage = lazyPage(() => import('@/pages/settings/DeliveryAreasPage'), 'DeliveryAreasPage')
+const WrappedStoryPage = lazyPage(() => import('@/pages/wrapped/WrappedStoryPage'), 'WrappedStoryPage')
+const BusinessSetupsPage = lazyPage(() => import('@/pages/setups/BusinessSetupsPage'), 'BusinessSetupsPage')
+const AllBusinessesPage = lazyPage(() => import('@/pages/group/AllBusinessesPage'), 'AllBusinessesPage')
 const LoyaltyReportPage = lazyPage(() => import('@/pages/pos/LoyaltyReportPage'), 'LoyaltyReportPage')
 
 // Same URL for both posModes so nav links, role allow-lists (WAITER/CASHIER_ALLOWED_HREFS in
@@ -143,6 +153,12 @@ function AppVersionManager() {
     setLastSeenVersion(localVersion)
   }
 
+  // A diner opening their year-in-review link, or a guest ordering food, isn't a Tarione user: no
+  // release notes or reload banner over their page. Paystack returns a guest to /payment/callback,
+  // which then moves them on to their order.
+  const guestPaying = window.location.pathname === '/payment/callback' && window.location.search.includes('=ONL-')
+  if (guestPaying || ['/wrapped/', '/order/', '/order-status/'].some((p) => window.location.pathname.startsWith(p))) return null
+
   return (
     <>
       <ReloadBanner isVisible={isUpdateAvailable} latestVersion={serverVersion} />
@@ -182,6 +198,9 @@ function App() {
           <Route path="/auth/google/callback" element={<GoogleCallbackPage />} />
           <Route path="/payment/callback" element={<PaymentCallbackPage />} />
           <Route path="/i/:token" element={<PublicInvoicePage />} />
+          <Route path="/wrapped/:token" element={<WrappedStoryPage />} />
+          <Route path="/order/:slug" element={<OrderPage />} />
+          <Route path="/order-status/:reference" element={<OrderStatusPage />} />
           <Route path="/p/:slug" element={<ShortLinkRedirectPage />} />
           <Route path="/debug-sentry" element={<DebugSentryPage />} />
 
@@ -273,6 +292,9 @@ function App() {
                 <Route path="/pos/order/new" element={<PosCheckoutRoute />} />
                 <Route path="/pos/orders" element={<OrdersListPage />} />
                 <Route path="/pos/orders/:id" element={<OrderDetailPage />} />
+                <Route element={<ProtectedRoute allowedRoles={PERMISSIONS.ONLINE_ORDERS_HANDLE} />}>
+                  <Route path="/pos/online-orders" element={<OnlineOrdersPage />} />
+                </Route>
                 <Route path="/pos/shift" element={<ShiftPage />} />
                 <Route path="/pos/customers" element={<CustomersListPage />} />
                 <Route path="/pos/customers/:id" element={<CustomerDetailPage />} />
@@ -323,6 +345,10 @@ function App() {
 
               {/* Platform Admin */}
               <Route path="/admin" element={<AdminDashboardPage />} />
+              <Route path="/setups" element={<BusinessSetupsPage />} />
+
+              {/* Across all the user's businesses, so not gated by the current one's modules or role */}
+              <Route path="/businesses" element={<AllBusinessesPage />} />
 
               {/* Settings */}
               <Route path="/settings" element={<SettingsPage />} />
@@ -342,6 +368,10 @@ function App() {
                 <Route path="/settings/printers" element={<PrintersPage />} />
                 <Route path="/settings/moniepoint" element={<MoniepointPage />} />
                 <Route path="/settings/loyalty" element={<LoyaltyPage />} />
+                <Route path="/settings/online-ordering" element={<OnlineOrderingPage />} />
+                <Route path="/settings/delivery-areas" element={<DeliveryAreasPage />} />
+                <Route path="/settings/year-in-review" element={<WrappedSettingsPage />} />
+                <Route path="/year-in-review" element={<OwnerYearReviewPage />} />
               </Route>
               <Route path="/settings/changelog" element={<ChangelogPage />} />
             </Route>

@@ -12,6 +12,12 @@ export function formatCurrency(amount: number): string {
   }).format(amount)}`
 }
 
+/** For totals a guest pays: kobo always shows as two digits ("₦1,162.50"), whole amounts stay bare. */
+export function formatPrice(amount: number): string {
+  const digits = Number.isInteger(amount) ? 0 : 2
+  return `₦${new Intl.NumberFormat('en-NG', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(amount)}`
+}
+
 // Compact form for tight list rows — "₦310.9K" / "₦1.2M" instead of formatCurrency's full "₦310,900".
 export function formatCompactCurrency(amount: number): string {
   return `₦${new Intl.NumberFormat('en-NG', {

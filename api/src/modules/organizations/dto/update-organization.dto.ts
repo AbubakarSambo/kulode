@@ -7,6 +7,7 @@ import {
   MaxLength,
   IsNumber,
   IsBoolean,
+  IsInt,
   IsEnum,
   Matches,
   Validate,
@@ -103,6 +104,28 @@ export class UpdateOrganizationDto {
   @IsOptional()
   @IsBoolean()
   showTakingsStrip?: boolean;
+
+  @ApiPropertyOptional({ example: false, description: "Waiters can only work their own tables; moving a table or changing its waiter is cashier and up" })
+  @IsOptional()
+  @IsBoolean()
+  waitersOwnTablesOnly?: boolean;
+
+  @ApiPropertyOptional({ example: false, description: 'After a POS or transfer closes an order, give the waiter a few minutes to add the customer without a supervisor' })
+  @IsOptional()
+  @IsBoolean()
+  attachCustomerAfterAutoClose?: boolean;
+
+  @ApiPropertyOptional({ description: 'Need a supervisor or manager to approve wallet payments that put a customer into debt' })
+  @IsOptional()
+  @IsBoolean()
+  creditSaleApproval?: boolean;
+
+  @ApiPropertyOptional({ example: 60, description: 'Seconds after adding an item that the same waiter can remove it without a PIN (0 = off)' })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(600)
+  itemUndoWindowSeconds?: number;
 
   @ApiPropertyOptional({
     example: '06:00',

@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Patch,
+  Put,
   Delete,
   Body,
   Param,
@@ -11,7 +12,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { CustomersService } from './customers.service';
-import { CreateCustomerDto, UpdateCustomerDto, UpdateCustomerCreditDto, CustomerFilterDto, QuickAddCustomerDto, CapturePhoneDto, LookupPhoneQueryDto } from './dto';
+import { CreateCustomerDto, UpdateCustomerDto, UpdateCustomerCreditDto, CustomerFilterDto, QuickAddCustomerDto, CapturePhoneDto, LookupPhoneQueryDto, MessageConsentDto, BulkConsentDto } from './dto';
 import { PhoneCaptureService } from './phone-capture.service';
 import { PhoneCreditSource } from '@prisma/client';
 import { CurrentUser, CurrentUserData, Can } from '../../common';
@@ -129,6 +130,38 @@ export class CustomersController {
     return this.customersService.update(id, user.organizationId, user.id, dto);
   }
 
+  @Get('message-consent/preview')
+  @ApiOperation({ summary: 'Who a bulk WhatsApp-consent confirmation would cover, and recent batches' })
+  @Can('LOYALTY_CONFIGURE')
+  bulkConsentPreview(@CurrentUser() user: CurrentUserData) {
+    return this.customersService.bulkConsentPreview(user.organizationId);
+  }
+
+  @Post('message-consent/bulk')
+  @ApiOperation({ summary: 'Owner confirms customers agreed to WhatsApp messages (skips anyone who said STOP)' })
+  @Can('LOYALTY_CONFIGURE')
+  bulkRecordConsent(@Body() dto: BulkConsentDto, @CurrentUser() user: CurrentUserData) {
+    return this.customersService.bulkRecordConsent(user.organizationId, user.id, dto.scope);
+  }
+
+  @Post('message-consent/bulk/:batchId/undo')
+  @ApiOperation({ summary: 'Take back one bulk consent confirmation' })
+  @Can('LOYALTY_CONFIGURE')
+  undoBulkConsent(@Param('batchId', ParseUUIDPipe) batchId: string, @CurrentUser() user: CurrentUserData) {
+    return this.customersService.undoBulkConsent(user.organizationId, batchId);
+  }
+
+  @Put(':id/message-consent')
+  @ApiOperation({ summary: 'Record or withdraw the customer\'s agreement to receive WhatsApp messages (independent of loyalty)' })
+  @Can('PHONE_CAPTURE')
+  async setMessageConsent(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: MessageConsentDto,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    return this.customersService.setMessageConsent(id, user.organizationId, user.id, dto.consent);
+  }
+
   @Patch(':id/credit')
   @ApiOperation({ summary: 'Set a customer credit limit (how far their wallet may go negative)' })
   @ApiResponse({ status: 200, description: 'Credit limit updated' })
@@ -137,9 +170,9 @@ export class CustomersController {
   async updateCredit(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateCustomerCreditDto,
-    @CurrentUser('organizationId') organizationId: string,
+    @CurrentUser() user: CurrentUserData,
   ) {
-    return this.customersService.updateCreditLimit(id, organizationId, dto);
+    return this.customersService.updateCreditLimit(id, user.organizationId, user.id, dto);
   }
 
   @Delete(':id')

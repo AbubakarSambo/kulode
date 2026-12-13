@@ -231,6 +231,14 @@ export class PaymentsService {
     return result;
   }
 
+  // A write-off was agreed on top of the payments received. Changing those payments would leave it
+  // describing a balance that no longer exists, so it has to be reversed first.
+  private assertNoWriteOff(invoice: { writtenOffAmount?: unknown }) {
+    if (Number(invoice.writtenOffAmount ?? 0) > 0) {
+      throw new BadRequestException('This invoice has a write-off. Reverse the write-off before changing its payments.');
+    }
+  }
+
   async update(id: string, organizationId: string, dto: UpdatePaymentDto) {
     const payment = await this.prisma.payment.findFirst({
       where: { id, organizationId },
@@ -247,6 +255,7 @@ export class PaymentsService {
 
     // If amount is changing, update invoice transactionally
     if (dto.amount !== undefined && dto.amount !== Number(payment.amount)) {
+      this.assertNoWriteOff(payment.invoice);
       const oldAmount = Number(payment.amount);
       const newAmount = dto.amount;
       const invoice = payment.invoice;
@@ -329,6 +338,7 @@ export class PaymentsService {
     }
     const invoiceId = payment.invoiceId;
     const invoice = payment.invoice;
+    this.assertNoWriteOff(invoice);
 
     // Update invoice and delete payment in transaction
     await this.prisma.$transaction(async (tx) => {

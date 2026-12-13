@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { OWNER_ONLY_MESSAGE } from '../../common/guards/setup-access.guard';
+import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { assertNotBecomingInvoicingOnly } from '../../common/org-modules';
 import { parseEmailList } from '../../common/email-list';
 import { PrismaService } from '../prisma/prisma.service';
@@ -31,6 +32,10 @@ export class OrganizationsService {
         serviceChargeEnabled: true,
         showQrCode: true,
         showTakingsStrip: true,
+        waitersOwnTablesOnly: true,
+        attachCustomerAfterAutoClose: true,
+        creditSaleApproval: true,
+        itemUndoWindowSeconds: true,
         shiftStartTime: true,
         shiftEndTime: true,
         paymentTerms: true,
@@ -65,6 +70,17 @@ export class OrganizationsService {
     return { ...organization, isDemo: demoOrgIds.includes(organization.id) };
   }
 
+  async assertReceiptBankUnchanged(organizationId: string, dto: UpdateOrganizationDto) {
+    const current = await this.prisma.organization.findUnique({
+      where: { id: organizationId },
+      select: { receiptBankName: true, receiptBankAccountNumber: true, receiptBankAccountName: true },
+    });
+    const fields = ['receiptBankName', 'receiptBankAccountNumber', 'receiptBankAccountName'] as const;
+    if (fields.some((f) => dto[f] !== undefined && (dto[f] || '') !== (current?.[f] || ''))) {
+      throw new ForbiddenException({ statusCode: 403, code: 'OWNER_ONLY', message: OWNER_ONLY_MESSAGE });
+    }
+  }
+
   async update(id: string, dto: UpdateOrganizationDto) {
     const organization = await this.prisma.organization.findUnique({
       where: { id },
@@ -91,6 +107,10 @@ export class OrganizationsService {
         ...(typeof dto.serviceChargeEnabled === 'boolean' && { serviceChargeEnabled: dto.serviceChargeEnabled }),
         ...(typeof dto.showQrCode === 'boolean' && { showQrCode: dto.showQrCode }),
         ...(typeof dto.showTakingsStrip === 'boolean' && { showTakingsStrip: dto.showTakingsStrip }),
+        ...(typeof dto.waitersOwnTablesOnly === 'boolean' && { waitersOwnTablesOnly: dto.waitersOwnTablesOnly }),
+        ...(typeof dto.attachCustomerAfterAutoClose === 'boolean' && { attachCustomerAfterAutoClose: dto.attachCustomerAfterAutoClose }),
+        ...(typeof dto.creditSaleApproval === 'boolean' && { creditSaleApproval: dto.creditSaleApproval }),
+        ...(typeof dto.itemUndoWindowSeconds === 'number' && { itemUndoWindowSeconds: dto.itemUndoWindowSeconds }),
         ...(dto.shiftStartTime !== undefined && { shiftStartTime: dto.shiftStartTime }),
         ...(dto.shiftEndTime !== undefined && { shiftEndTime: dto.shiftEndTime }),
         ...(dto.paymentTerms !== undefined && { paymentTerms: dto.paymentTerms }),
@@ -129,6 +149,10 @@ export class OrganizationsService {
         serviceChargeEnabled: true,
         showQrCode: true,
         showTakingsStrip: true,
+        waitersOwnTablesOnly: true,
+        attachCustomerAfterAutoClose: true,
+        creditSaleApproval: true,
+        itemUndoWindowSeconds: true,
         shiftStartTime: true,
         shiftEndTime: true,
         paymentTerms: true,

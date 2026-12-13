@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { OrderStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { applyShiftHours, businessDateFor, DEFAULT_SHIFT_HOURS, ShiftHours } from '../../common';
+import { applyShiftHours, businessDateFor, periodDates, SHIFT_HOURS_SELECT, ShiftHours, shiftHoursOf } from '../../common';
 import { ReportFilterDto, ReportPeriod } from '../reports/dto';
 import { splitWalletDebit } from '../shifts/shift-report-figures';
 import { classifyPaymentMethod } from '../../common/payment-method-kind';
@@ -27,6 +27,11 @@ export function previousComparableRange(startDate: Date, endDate: Date, now: Dat
   };
 }
 
+export function percentageChange(current: number, previous: number): number {
+  if (previous === 0) return current > 0 ? 100 : 0;
+  return Number((((current - previous) / previous) * 100).toFixed(2));
+}
+
 @Injectable()
 export class PosDashboardService {
   constructor(private prisma: PrismaService) {}
@@ -34,79 +39,18 @@ export class PosDashboardService {
   private async getOrgShiftHours(organizationId: string): Promise<ShiftHours> {
     const org = await this.prisma.organization.findUnique({
       where: { id: organizationId },
-      select: { shiftStartTime: true, shiftEndTime: true },
+      select: SHIFT_HOURS_SELECT,
     });
-    return org ?? DEFAULT_SHIFT_HOURS;
+    return shiftHoursOf(org);
   }
 
   private async getDateRange(organizationId: string, filter: ReportFilterDto): Promise<{ startDate: Date; endDate: Date }> {
-    const now = new Date();
     const shift = await this.getOrgShiftHours(organizationId);
-    let startDate: Date;
-    let endDate: Date = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
-
-    switch (filter.period) {
-      case ReportPeriod.TODAY: {
-        const businessToday = businessDateFor(now, shift);
-        startDate = businessToday;
-        endDate = businessToday;
-        break;
-      }
-      case ReportPeriod.YESTERDAY: {
-        const businessToday = businessDateFor(now, shift);
-        const yesterday = new Date(businessToday.getFullYear(), businessToday.getMonth(), businessToday.getDate() - 1);
-        startDate = yesterday;
-        endDate = new Date(yesterday.getFullYear(), yesterday.getMonth(), yesterday.getDate(), 23, 59, 59);
-        break;
-      }
-      case ReportPeriod.LAST_WEEK: {
-        // Sunday-start weeks, matching the convention used elsewhere in this app.
-        const startOfThisWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
-        startDate = new Date(startOfThisWeek.getFullYear(), startOfThisWeek.getMonth(), startOfThisWeek.getDate() - 7);
-        endDate = new Date(startOfThisWeek.getFullYear(), startOfThisWeek.getMonth(), startOfThisWeek.getDate() - 1, 23, 59, 59);
-        break;
-      }
-      case ReportPeriod.LAST_MONTH:
-        startDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-        endDate = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59);
-        break;
-      case ReportPeriod.THIS_QUARTER: {
-        const currentQuarter = Math.floor(now.getMonth() / 3);
-        startDate = new Date(now.getFullYear(), currentQuarter * 3, 1);
-        break;
-      }
-      case ReportPeriod.LAST_QUARTER: {
-        const lastQuarter = Math.floor(now.getMonth() / 3) - 1;
-        const year = lastQuarter < 0 ? now.getFullYear() - 1 : now.getFullYear();
-        const quarter = lastQuarter < 0 ? 3 : lastQuarter;
-        startDate = new Date(year, quarter * 3, 1);
-        endDate = new Date(year, (quarter + 1) * 3, 0, 23, 59, 59);
-        break;
-      }
-      case ReportPeriod.THIS_YEAR:
-        startDate = new Date(now.getFullYear(), 0, 1);
-        break;
-      case ReportPeriod.LAST_YEAR:
-        startDate = new Date(now.getFullYear() - 1, 0, 1);
-        endDate = new Date(now.getFullYear() - 1, 11, 31, 23, 59, 59);
-        break;
-      case ReportPeriod.CUSTOM: {
-        // Normalize to local calendar-day bounds — filter.startDate/endDate come from a
-        // date-only picker, so they parse to midnight. Using them as-is would make a
-        // "today to today" range a near-zero-width [midnight, midnight] window instead of
-        // covering the whole day.
-        const customStart = filter.startDate ?? new Date(now.getFullYear(), now.getMonth(), now.getDate());
-        const customEnd = filter.endDate ?? now;
-        startDate = new Date(customStart.getFullYear(), customStart.getMonth(), customStart.getDate());
-        endDate = new Date(customEnd.getFullYear(), customEnd.getMonth(), customEnd.getDate(), 23, 59, 59);
-        break;
-      }
-      case ReportPeriod.THIS_MONTH:
-      default:
-        startDate = new Date(now.getFullYear(), now.getMonth(), 1);
-    }
-
-    return applyShiftHours(startDate, endDate, shift);
+    // Counted from the business day the restaurant is in now (in its own timezone), so at 3am
+    // under a 06:00 start "today" is still last night's trading.
+    const today = businessDateFor(new Date(), shift);
+    const { from, to } = periodDates(filter.period, today, { startDate: filter.startDate, endDate: filter.endDate });
+    return applyShiftHours(from, to, shift);
   }
 
 
@@ -138,11 +82,6 @@ export class PosDashboardService {
       .reduce((sum, d) => sum + splitWalletDebit(Number(d.amount), Number(d.balanceBefore)).onCredit, 0);
   }
 
-  private calculatePercentageChange(current: number, previous: number): number {
-    if (previous === 0) return current > 0 ? 100 : 0;
-    return Number((((current - previous) / previous) * 100).toFixed(2));
-  }
-
   /**
    * The live "where are we today" figures for the strip above the POS pages: what's been paid
    * and what's still open, for the current business day of this branch (org). Both are order
@@ -158,10 +97,10 @@ export class PosDashboardService {
   async getTodayTakings(organizationId: string) {
     const org = await this.prisma.organization.findUnique({
       where: { id: organizationId },
-      select: { shiftStartTime: true, shiftEndTime: true, showTakingsStrip: true },
+      select: { ...SHIFT_HOURS_SELECT, showTakingsStrip: true },
     });
     if (!org?.showTakingsStrip) return { enabled: false as const };
-    const shift: ShiftHours = org;
+    const shift = shiftHoursOf(org);
     const businessToday = businessDateFor(new Date(), shift);
     const { startDate, endDate } = applyShiftHours(businessToday, businessToday, shift);
 
@@ -194,13 +133,18 @@ export class PosDashboardService {
     };
   }
 
-  async getSummary(organizationId: string, filter: ReportFilterDto) {
+  /**
+   * The Sales card's figures for one org: money received, the change on the previous period, and
+   * the paid/owed/open breakdown. The single source for both the POS dashboard and the
+   * "All businesses" view, so the two can't disagree.
+   */
+  async getSalesBox(organizationId: string, filter: ReportFilterDto) {
     const { startDate, endDate } = await this.getDateRange(organizationId, filter);
     const prevRange = previousComparableRange(startDate, endDate, new Date());
 
     // Sales/byPaymentMethod are keyed off the *order's* closedAt (not the payment's own
     // paymentDate) and restricted to actually-closed orders — the same universe orderCount,
-    // topItems and topStaff use below. Otherwise a partial payment recorded against an order
+    // topItems and topStaff use. Otherwise a partial payment recorded against an order
     // that's still OPEN (or was later reopened, clearing closedAt) would inflate "Sales" for a
     // period that shows 0 orders, since payment.paymentDate and order.closedAt can diverge.
     const closedOrderFilter = {
@@ -214,7 +158,7 @@ export class PosDashboardService {
     ).map((p) => p.name);
     const notComplimentary = complimentaryNames.length > 0 ? { paymentMethod: { notIn: complimentaryNames } } : {};
 
-    const [sales, prevSales, orderCount, closedPaidAgg, closedUnpaidAgg, openAgg, byMethod, bySource, topItems, topStaff] = await Promise.all([
+    const [sales, prevSales, closedPaidAgg, closedUnpaidAgg, openAgg, byMethod] = await Promise.all([
       this.prisma.payment.aggregate({
         where: {
           organizationId,
@@ -233,13 +177,6 @@ export class PosDashboardService {
           order: { ...closedOrderFilter, closedAt: { gte: prevRange.startDate, lte: prevRange.endDate } },
         },
         _sum: { amount: true },
-      }),
-      this.prisma.order.count({
-        where: {
-          organizationId,
-          status: { in: ['CLOSED_PAID', 'CLOSED_UNPAID'] },
-          closedAt: { gte: startDate, lte: endDate },
-        },
       }),
       this.prisma.order.aggregate({
         where: { organizationId, status: OrderStatus.CLOSED_PAID, closedAt: { gte: startDate, lte: endDate } },
@@ -271,11 +208,84 @@ export class PosDashboardService {
         // Descending by total — the client reads index 0 as "Top Method", so order matters here.
         orderBy: { _sum: { amount: 'desc' } },
       }),
+    ]);
+
+    const [walletCredit, prevWalletCredit] = await Promise.all([
+      this.walletCreditForOrdersClosed(organizationId, startDate, endDate),
+      this.walletCreditForOrdersClosed(organizationId, prevRange.startDate, prevRange.endDate),
+    ]);
+
+    // "Sales" is money actually received. A wallet charge past the customer's balance is recorded
+    // as a full payment (the order closes paid), but the over-balance part is credit the customer
+    // still owes — so it comes out of Sales, in both periods so the % change compares like with like.
+    const complimentaryAgg =
+      complimentaryNames.length > 0
+        ? await this.prisma.payment.aggregate({
+            where: {
+              organizationId,
+              orderId: { not: null },
+              paymentMethod: { in: complimentaryNames },
+              order: { ...closedOrderFilter, closedAt: { gte: startDate, lte: endDate } },
+            },
+            _sum: { amount: true },
+            _count: true,
+          })
+        : null;
+
+    const totalSales = Number(sales._sum.amount || 0) - walletCredit;
+    const prevTotalSales = Number(prevSales._sum.amount || 0) - prevWalletCredit;
+
+    const closedPaidTotal = Number(closedPaidAgg._sum.total || 0);
+    const closedUnpaidTotal = Number(closedUnpaidAgg._sum.total || 0);
+    const closedUnpaidCollected = Number(closedUnpaidAgg._sum.amountPaid || 0);
+    const openTotal = Number(openAgg._sum.total || 0);
+
+    return {
+      period: { startDate, endDate },
+      sales: {
+        total: totalSales,
+        change: percentageChange(totalSales, prevTotalSales),
+        paymentCount: sales._count,
+      },
+      previousSalesTotal: prevTotalSales,
+      orderCount: closedPaidAgg._count + closedUnpaidAgg._count,
+      // Powers the composite Orders card: Total = closed (paid + unpaid) + currently-open, so a
+      // period with a lot of unpaid or still-open orders doesn't just look like "low sales."
+      orderBreakdown: {
+        total: closedPaidAgg._count + closedUnpaidAgg._count + openAgg._count,
+        closedPaid: { count: closedPaidAgg._count, amount: closedPaidTotal },
+        closedUnpaid: {
+          count: closedUnpaidAgg._count,
+          amount: closedUnpaidTotal,
+          outstanding: closedUnpaidTotal - closedUnpaidCollected,
+        },
+        // Paid orders that were charged to a wallet past its balance: they close as paid, but the
+        // customer still owes that part. Shown alongside "owed" so it isn't hidden.
+        walletCredit,
+        // Live snapshot, not period-scoped — see the query above.
+        open: { count: openAgg._count, amount: openTotal },
+      },
+      byPaymentMethod: byMethod.map((m) => ({
+        method: m.paymentMethod,
+        total: Number(m._sum.amount || 0),
+        count: m._count,
+      })),
+      // The Sales card's lines. Sales = paid + other: money actually received, so complimentary
+      // payments and the wallet-credit part of wallet charges are outside it. Counts are payments.
+      paymentBreakdown: this.buildPaymentBreakdown(byMethod, walletCredit, complimentaryAgg, closedUnpaidTotal - closedUnpaidCollected),
+    };
+  }
+
+  async getSummary(organizationId: string, filter: ReportFilterDto) {
+    const { previousSalesTotal: _previous, ...box } = await this.getSalesBox(organizationId, filter);
+    const { startDate, endDate } = box.period;
+
+    const [bySource, topItems, topStaff] = await Promise.all([
       // order.source, not payment.paymentMethod — a sale's "source" (dine-in/takeaway/delivery/
       // etc.) is an attribute of the order itself, not of how it was paid for.
       this.prisma.order.groupBy({
         by: ['source'],
-        where: { organizationId, ...closedOrderFilter, closedAt: { gte: startDate, lte: endDate } },
+        where: { organizationId, status: { in: [OrderStatus.CLOSED_PAID, OrderStatus.CLOSED_UNPAID] }, closedAt: { gte: startDate, lte: endDate } },
         _sum: { total: true },
         _count: true,
         orderBy: { _sum: { total: 'desc' } },
@@ -319,69 +329,9 @@ export class PosDashboardService {
       `,
     ]);
 
-    const [walletCredit, prevWalletCredit] = await Promise.all([
-      this.walletCreditForOrdersClosed(organizationId, startDate, endDate),
-      this.walletCreditForOrdersClosed(organizationId, prevRange.startDate, prevRange.endDate),
-    ]);
-
-    // "Sales" is money actually received. A wallet charge past the customer's balance is recorded
-    // as a full payment (the order closes paid), but the over-balance part is credit the customer
-    // still owes — so it comes out of Sales, in both periods so the % change compares like with like.
-    const complimentaryAgg =
-      complimentaryNames.length > 0
-        ? await this.prisma.payment.aggregate({
-            where: {
-              organizationId,
-              orderId: { not: null },
-              paymentMethod: { in: complimentaryNames },
-              order: { ...closedOrderFilter, closedAt: { gte: startDate, lte: endDate } },
-            },
-            _sum: { amount: true },
-            _count: true,
-          })
-        : null;
-
-    const totalSales = Number(sales._sum.amount || 0) - walletCredit;
-    const prevTotalSales = Number(prevSales._sum.amount || 0) - prevWalletCredit;
-
-    const closedPaidTotal = Number(closedPaidAgg._sum.total || 0);
-    const closedUnpaidTotal = Number(closedUnpaidAgg._sum.total || 0);
-    const closedUnpaidCollected = Number(closedUnpaidAgg._sum.amountPaid || 0);
-    const openTotal = Number(openAgg._sum.total || 0);
-
     return {
-      period: { startDate, endDate },
-      sales: {
-        total: totalSales,
-        change: this.calculatePercentageChange(totalSales, prevTotalSales),
-        paymentCount: sales._count,
-      },
-      orderCount,
-      avgOrderValue: orderCount > 0 ? totalSales / orderCount : 0,
-      // Powers the composite Orders card: Total = closed (paid + unpaid) + currently-open, so a
-      // period with a lot of unpaid or still-open orders doesn't just look like "low sales."
-      orderBreakdown: {
-        total: closedPaidAgg._count + closedUnpaidAgg._count + openAgg._count,
-        closedPaid: { count: closedPaidAgg._count, amount: closedPaidTotal },
-        closedUnpaid: {
-          count: closedUnpaidAgg._count,
-          amount: closedUnpaidTotal,
-          outstanding: closedUnpaidTotal - closedUnpaidCollected,
-        },
-        // Paid orders that were charged to a wallet past its balance: they close as paid, but the
-        // customer still owes that part. Shown alongside "owed" so it isn't hidden.
-        walletCredit,
-        // Live snapshot, not period-scoped — see the query above.
-        open: { count: openAgg._count, amount: openTotal },
-      },
-      byPaymentMethod: byMethod.map((m) => ({
-        method: m.paymentMethod,
-        total: Number(m._sum.amount || 0),
-        count: m._count,
-      })),
-      // The Sales card's lines. Sales = paid + other: money actually received, so complimentary
-      // payments and the wallet-credit part of wallet charges are outside it. Counts are payments.
-      paymentBreakdown: this.buildPaymentBreakdown(byMethod, walletCredit, complimentaryAgg, closedUnpaidTotal - closedUnpaidCollected),
+      ...box,
+      avgOrderValue: box.orderCount > 0 ? box.sales.total / box.orderCount : 0,
       byOrderType: bySource.map((s) => ({
         type: s.source,
         total: Number(s._sum.total || 0),
@@ -429,6 +379,7 @@ export class PosDashboardService {
 
   async getTrend(organizationId: string, filter: ReportFilterDto) {
     const { startDate, endDate } = await this.getDateRange(organizationId, filter);
+    const shift = await this.getOrgShiftHours(organizationId);
 
     // A single business day (Today/Yesterday, or a one-day Custom range) has nothing to show a
     // day-over-day trend across — bucketing it by day would always collapse to one point, and
@@ -440,7 +391,7 @@ export class PosDashboardService {
     if (isSingleBusinessDay) {
       const hourly = await this.prisma.$queryRaw<{ bucket: Date; total: number; count: number }[]>`
         SELECT
-          DATE_TRUNC('hour', o.closed_at) as bucket,
+          DATE_TRUNC('hour', o.closed_at AT TIME ZONE 'UTC' AT TIME ZONE ${shift.timezone}) as bucket,
           SUM(p.amount)::numeric as total,
           COUNT(*)::integer as count
         FROM payments p
@@ -455,11 +406,11 @@ export class PosDashboardService {
 
       return {
         period: { startDate, endDate },
-        // Sorted by the real timestamp above (correct even across a midnight-crossing shift),
-        // then rendered here as a bare "HH:00" label — the date part would just repeat/flip
-        // partway through and add nothing useful within a single shift. UTC hours specifically:
-        // this reads back whatever absolute instant DATE_TRUNC produced, independent of the
-        // Node process's local TZ setting.
+        // Bucketed on the restaurant's own clock (closed_at is stored as UTC), sorted in time
+        // order (correct across a midnight-crossing shift), then rendered as a bare "HH:00" label —
+        // the date part would just repeat/flip partway through a single shift. The bucket comes
+        // back as a zone-less timestamp, which the driver reads as UTC, so its UTC hour IS the
+        // restaurant's local hour, independent of the Node process's own TZ.
         daily: hourly.map((h) => ({
           day: `${String(new Date(h.bucket).getUTCHours()).padStart(2, '0')}:00`,
           total: Number(h.total),
@@ -468,14 +419,14 @@ export class PosDashboardService {
       };
     }
 
-    const shift = await this.getOrgShiftHours(organizationId);
     // "HH:mm" -> "HH:mm:00", a valid Postgres interval literal.
     const shiftStartInterval = `${shift.shiftStartTime}:00`;
 
     // Bucketed by the order's closed_at (not the payment's own payment_date) so the trend line
     // sums to the same totals getSummary reports for the same range — see the comment there.
     //
-    // Bucketed by *business* day, not literal calendar date: this org's day is anchored on its
+    // Bucketed by *business* day in the org's own timezone (closed_at is stored as UTC), not
+    // literal calendar date: this org's day is anchored on its
     // shift hours (e.g. 05:00 -> 04:59 the next calendar date), same convention as
     // applyShiftHours/getDateRange above. Grouping by the raw date instead would split one
     // overnight shift's sales across the midnight boundary into two lopsided buckets — for a
@@ -489,7 +440,7 @@ export class PosDashboardService {
     // sidesteps the issue rather than fighting it.
     const daily = await this.prisma.$queryRaw<{ day: string; total: number; count: number }[]>`
       SELECT
-        TO_CHAR(o.closed_at - ${shiftStartInterval}::interval, 'YYYY-MM-DD') as day,
+        TO_CHAR((o.closed_at AT TIME ZONE 'UTC' AT TIME ZONE ${shift.timezone}) - ${shiftStartInterval}::interval, 'YYYY-MM-DD') as day,
         SUM(p.amount)::numeric as total,
         COUNT(*)::integer as count
       FROM payments p

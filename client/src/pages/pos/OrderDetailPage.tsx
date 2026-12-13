@@ -5,6 +5,9 @@ import { posthog } from '@/lib/posthog'
 import { toast } from 'sonner'
 import { ArrowLeft, Download, Plus, X, UserPlus, Pencil, Search } from 'lucide-react'
 import { Header } from '@/components/layout'
+import { DeliveryRow } from '@/components/pos/DeliveryRow'
+import { DeliveryTiles } from '@/components/pos/DeliveryTiles'
+import { deliveryAreasApi, type DeliveryArea } from '@/api/deliveryAreas'
 import { Button, Card, CardContent, Badge, Input, Label, SearchableSelect, Textarea } from '@/components/ui'
 import { Modal } from '@/components/shared/Modal'
 import { CustomerPhoneCapture } from '@/components/pos/CustomerPhoneCapture'
@@ -15,13 +18,20 @@ import { ConfirmDialog } from '@/components/ui/dialog'
 import { isTipEligibleMethod, tipNeedsConfirmation } from '@/lib/tips'
 import { ordersApi, menuCategoriesApi, menuItemsApi, customersApi, walletApi, usersApi, tablesApi, orderTypesApi, paymentTypesApi, organizationsApi, tipsApi } from '@/api'
 import { moniepointApi } from '@/api/moniepoint'
+import { ApproverPinField, APPROVER_PIN } from '@/components/pos/ApproverPinField'
 import { getQueuedActionsForLocalOrder, discardFailedAction, LOCAL_ORDER_PREFIX } from '@/lib/offlineOrderQueue'
 import { formatCurrency, formatPaymentMethod, normalizePhoneForWhatsApp, cn } from '@/lib/utils'
+import { moveLines } from '@/lib/moveLines'
 import { printOrderBill } from '@/lib/sendBill'
+import { previewDiscountToTotal } from '@/lib/discountToTotal'
 import { useAuthStore } from '@/stores/auth'
 import { can } from '@/lib/permissions'
+import { useHeldToOwnTables, orderOwnerId } from '@/hooks/useHeldToOwnTables'
 import type { OrderItemStatus, MenuItem, OrderSource, LoyaltyEarned } from '@/types'
 import type { CreateOrderItemData } from '@/api/orders'
+
+// Keep in step with AUTO_CLOSE_ATTACH_WINDOW_MS in api/src/modules/orders/orders.service.ts.
+const AUTO_CLOSE_ATTACH_WINDOW_MS = 5 * 60 * 1000
 
 const ITEM_STATUS_FLOW: OrderItemStatus[] = ['PENDING', 'ON_IT', 'PASS', 'SERVED']
 const ITEM_STATUS_LABELS: Record<OrderItemStatus, string> = {
@@ -47,16 +57,25 @@ const OFFLINE_PAYMENT_METHODS = PAYMENT_METHODS.filter(
 interface AddItemsModalProps {
   isOpen: boolean
   onClose: () => void
-  onSubmit: (items: CreateOrderItemData[]) => void
+  onSubmit: (items: CreateOrderItemData[], area?: DeliveryArea) => void
   isSubmitting: boolean
+  /** Offer delivery areas too: only for an order that has no delivery yet (changing it is done from the totals) */
+  offerDelivery?: boolean
 }
 
-function AddItemsModal({ isOpen, onClose, onSubmit, isSubmitting }: AddItemsModalProps) {
+function AddItemsModal({ isOpen, onClose, onSubmit, isSubmitting, offerDelivery }: AddItemsModalProps) {
   const [cart, setCart] = useState<Record<string, { menuItem: MenuItem; quantity: number; notes?: string }>>({})
   const { data: categories } = useQuery({ queryKey: ['menu-categories'], queryFn: () => menuCategoriesApi.list(), enabled: isOpen })
   const { data: items } = useQuery({ queryKey: ['menu-items'], queryFn: () => menuItemsApi.list(), enabled: isOpen })
   const [activeCategory, setActiveCategory] = useState<string | 'all'>('all')
   const [search, setSearch] = useState('')
+  const { data: allAreas } = useQuery({ queryKey: ['delivery-areas'], queryFn: deliveryAreasApi.list, enabled: isOpen && !!offerDelivery })
+  const areas = offerDelivery ? (allAreas ?? []) : []
+  const [area, setArea] = useState<DeliveryArea | undefined>()
+  const areaTiles =
+    activeCategory === 'all' || activeCategory === 'delivery'
+      ? areas.filter((a) => `${a.name} delivery`.toLowerCase().includes(search.trim().toLowerCase()))
+      : []
 
   const visibleItems = useMemo(() => {
     if (!items) return []
@@ -100,7 +119,8 @@ function AddItemsModal({ isOpen, onClose, onSubmit, isSubmitting }: AddItemsModa
   }
 
   const handleSubmit = () => {
-    onSubmit(lines.map((l) => ({ menuItemId: l.menuItem.id, quantity: l.quantity, notes: l.notes || undefined })))
+    onSubmit(lines.map((l) => ({ menuItemId: l.menuItem.id, quantity: l.quantity, notes: l.notes || undefined })), area)
+    setArea(undefined)
     setCart({})
     setSearch('')
   }
@@ -140,9 +160,20 @@ function AddItemsModal({ isOpen, onClose, onSubmit, isSubmitting }: AddItemsModa
               {cat.name}
             </button>
           ))}
+          {areas.length > 0 && (
+            <button
+              onClick={() => setActiveCategory('delivery')}
+              className={cn(
+                'shrink-0 rounded-full px-3 py-1.5 text-xs font-medium',
+                activeCategory === 'delivery' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground',
+              )}
+            >
+              Delivery
+            </button>
+          )}
         </div>
 
-        {visibleItems.length === 0 ? (
+        {visibleItems.length === 0 && areaTiles.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted-foreground">No menu items match your search.</p>
         ) : (
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -162,6 +193,7 @@ function AddItemsModal({ isOpen, onClose, onSubmit, isSubmitting }: AddItemsModa
                 </button>
               )
             })}
+            <DeliveryTiles areas={areaTiles} selectedId={area?.id} onToggle={(a) => setArea(a.id === area?.id ? undefined : a)} className="rounded-xl p-3" />
           </div>
         )}
 
@@ -192,8 +224,13 @@ function AddItemsModal({ isOpen, onClose, onSubmit, isSubmitting }: AddItemsModa
           </div>
         )}
 
-        <Button className="w-full" disabled={lines.length === 0} isLoading={isSubmitting} onClick={handleSubmit}>
-          Add {lines.length > 0 ? `${lines.reduce((n, l) => n + l.quantity, 0)} item(s)` : 'items'} to order
+        {area && (
+          <p className="text-sm text-muted-foreground">
+            Delivery – {area.name}: {formatCurrency(area.price)}
+          </p>
+        )}
+        <Button className="w-full" disabled={lines.length === 0 && !area} isLoading={isSubmitting} onClick={handleSubmit}>
+          {lines.length > 0 ? `Add ${lines.reduce((n, l) => n + l.quantity, 0)} item(s) to order` : area ? 'Add delivery to order' : 'Add items to order'}
         </Button>
       </div>
     </Modal>
@@ -230,7 +267,10 @@ function PendingOrderView({ localOrderId }: { localOrderId: string }) {
     ]
   }, [queuedActions])
 
-  const estimatedTotal = allItems.reduce((sum, i) => sum + (menuItemById.get(i.menuItemId ?? '')?.price ?? 0) * i.quantity, 0)
+  const { data: deliveryAreas } = useQuery({ queryKey: ['delivery-areas'], queryFn: deliveryAreasApi.list })
+  const queuedArea = createAction?.type === 'CREATE_ORDER' ? deliveryAreas?.find((x) => x.id === createAction.payload.deliveryAreaId) : undefined
+  const estimatedTotal =
+    allItems.reduce((sum, i) => sum + (menuItemById.get(i.menuItemId ?? '')?.price ?? 0) * i.quantity, 0) + (queuedArea?.price ?? 0)
 
   const addItems = useMutation({
     mutationFn: (items: CreateOrderItemData[]) => ordersApi.addItems(localOrderId, items),
@@ -384,6 +424,9 @@ function SyncedOrderView({ id }: { id: string }) {
   const queryClient = useQueryClient()
   const currentUser = useAuthStore((s) => s.user)
   const canAcceptPayment = can(currentUser, 'PAYMENT_TAKE')
+  // "Waiters keep to their own tables": another waiter's order is view-only, and table moves and
+  // waiter changes are for cashier and up (the API refuses them either way).
+  const heldToOwnTables = useHeldToOwnTables()
   const canVoid = can(currentUser, 'ORDER_VOID_DISCOUNT')
   const canApplyDiscount = canVoid
   // A cashier can void/discount, but only with a supervisor's or manager's PIN typed in at the till.
@@ -413,6 +456,7 @@ function SyncedOrderView({ id }: { id: string }) {
   const [notesModalOpen, setNotesModalOpen] = useState(false)
   const [selectedNotes, setSelectedNotes] = useState('')
   const [mergeModalOpen, setMergeModalOpen] = useState(false)
+  const [mergeBackBill, setMergeBackBill] = useState<{ id: string; label: string; total: number } | null>(null)
   const [emailReceiptOpen, setEmailReceiptOpen] = useState(false)
   const [receiptEmail, setReceiptEmail] = useState('')
   const [sourceModalOpen, setSourceModalOpen] = useState(false)
@@ -427,16 +471,17 @@ function SyncedOrderView({ id }: { id: string }) {
   const [moveTableId, setMoveTableId] = useState('')
   const [moveDestinationOrderId, setMoveDestinationOrderId] = useState('')
   const [discountModalOpen, setDiscountModalOpen] = useState(false)
-  const [discountType, setDiscountType] = useState<'PERCENTAGE' | 'FIXED'>('PERCENTAGE')
+  const [discountType, setDiscountType] = useState<'PERCENTAGE' | 'FIXED' | 'TARGET_TOTAL'>('PERCENTAGE')
   const [discountValue, setDiscountValue] = useState('')
   const [discountReason, setDiscountReason] = useState('')
   const [discountApproverPin, setDiscountApproverPin] = useState('')
   const [voidModalOpen, setVoidModalOpen] = useState(false)
   const [voidApproverPin, setVoidApproverPin] = useState('')
   const [voidReason, setVoidReason] = useState('')
-  // An item reduction waiting on a supervisor's PIN (only for roles that need approval).
+  // An item reduction waiting on a reason (and, for roles that need approval, a supervisor's PIN).
   const [pendingReduction, setPendingReduction] = useState<{ itemId: string; itemName: string; quantity: number } | null>(null)
   const [reductionApproverPin, setReductionApproverPin] = useState('')
+  const [reductionReason, setReductionReason] = useState('')
   const [reassignModalOpen, setReassignModalOpen] = useState(false)
   const [reassignCustomerId, setReassignCustomerId] = useState('')
   const [reassignReason, setReassignReason] = useState('')
@@ -446,6 +491,20 @@ function SyncedOrderView({ id }: { id: string }) {
     queryFn: () => ordersApi.get(id),
     refetchInterval: 10_000,
   })
+
+  const discountToTotal =
+    order && discountType === 'TARGET_TOTAL' ? previewDiscountToTotal(order, Number(discountValue)) : null
+
+  // Other open bills on the same table (a split check), so the waiter can hop between them.
+  const orderTableId = order?.tableId
+  const { data: tableBillsPage } = useQuery({
+    queryKey: ['orders-for-table', orderTableId],
+    queryFn: () => ordersApi.listSummary({ tableId: orderTableId, statuses: ['OPEN', 'IN_KITCHEN', 'READY', 'CLOSED_UNPAID'] }),
+    enabled: !!orderTableId && !!order && ['OPEN', 'IN_KITCHEN', 'READY', 'CLOSED_UNPAID'].includes(order.status),
+    // The app-wide 5-minute cache would hide a bill that was just split off.
+    staleTime: 0,
+  })
+  const tableBills = (tableBillsPage?.data ?? []).slice().sort((a, b) => a.createdAt.localeCompare(b.createdAt))
 
   const { data: organization } = useQuery({
     queryKey: ['organization'],
@@ -526,7 +585,23 @@ function SyncedOrderView({ id }: { id: string }) {
   // Changing who a PAID order belongs to moves loyalty spend, so the server wants a reason and a
   // supervisor's authority (their PIN, from anyone below supervisor).
   const loyaltyOn = useLoyaltyOn()
-  const paidGate = loyaltyOn && order?.status === 'CLOSED_PAID'
+  // A POS or transfer closes the order the instant it lands, before the waiter can name the guest.
+  // For a few minutes after that, we remind the waiter to name the guest, and with loyalty on that
+  // needs no reason or PIN (the server enforces the same window, so a skewed clock here only means
+  // the form shows). With loyalty off a paid order was never gated, but the reminder still helps.
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  const closedAtMs = order?.closedAt ? new Date(order.closedAt).getTime() : null
+  const autoCloseWindowLeftMs =
+    order?.status === 'CLOSED_PAID' && !order.customerId && closedAtMs && order.payments.some((p) => p.isAutoRecorded)
+      ? closedAtMs + AUTO_CLOSE_ATTACH_WINDOW_MS - nowMs
+      : 0
+  const autoCloseWindowOpen = !!organization?.attachCustomerAfterAutoClose && autoCloseWindowLeftMs > 0
+  useEffect(() => {
+    if (!autoCloseWindowOpen) return
+    const timer = setInterval(() => setNowMs(Date.now()), 15_000)
+    return () => clearInterval(timer)
+  }, [autoCloseWindowOpen])
+  const paidGate = loyaltyOn && order?.status === 'CLOSED_PAID' && !autoCloseWindowOpen
   const [attachReason, setAttachReason] = useState('')
   const [attachPin, setAttachPin] = useState('')
   const attachReady = !paidGate || (attachReason.trim() !== '' && (!needsApproval || attachPin.trim() !== ''))
@@ -553,9 +628,11 @@ function SyncedOrderView({ id }: { id: string }) {
     },
   })
 
+  const [reassignPin, setReassignPin] = useState('')
   const reassignPayment = useMutation({
-    mutationFn: (data: { toCustomerId: string; reason: string }) => ordersApi.reassignPayment(id, data),
+    mutationFn: (data: { toCustomerId: string; reason: string; approverPin?: string }) => ordersApi.reassignPayment(id, data),
     onSuccess: (updated) => {
+      setReassignPin('')
       toast.success('Payment reassigned')
       setReassignModalOpen(false)
       setReassignCustomerId('')
@@ -646,19 +723,24 @@ function SyncedOrderView({ id }: { id: string }) {
     enabled: sourceModalOpen || (moveModalOpen && moveMode === 'new'),
   })
   const availableTableOptions = (tables ?? [])
-    .filter((t) => t.status === 'AVAILABLE' || t.id === order?.tableId)
+    .filter((t) => (heldToOwnTables ? t.id === order?.tableId : t.status === 'AVAILABLE' || t.id === order?.tableId))
     .map((t) => ({ id: t.id, label: t.name }))
 
+  const linesToMove = moveLines(order?.items ?? [], selectedItemIds, moveQuantities)
+
+  // A split is "move to a new order": with no table given the API keeps it on this order's own
+  // table, so the second bill sits next to the first instead of tying up a spare table.
   const moveItems = useMutation({
-    mutationFn: () =>
+    mutationFn: (target: { mode: 'new' | 'existing'; tableId?: string; destinationOrderId?: string }) =>
       ordersApi.moveItems(id, {
-        items: Array.from(selectedItemIds).map((itemId) => ({ itemId, quantity: moveQuantities[itemId] })),
-        destinationOrderId: moveMode === 'existing' ? moveDestinationOrderId : undefined,
-        tableId: moveMode === 'new' && moveTableId ? moveTableId : undefined,
+        items: linesToMove,
+        destinationOrderId: target.mode === 'existing' ? target.destinationOrderId : undefined,
+        tableId: target.mode === 'new' && target.tableId ? target.tableId : undefined,
       }),
-    onSuccess: (destination) => {
-      posthog.capture('pos_items_moved', { to: moveMode, line_count: selectedItemIds.size })
-      toast.success('Items moved')
+    onSuccess: (destination, target) => {
+      const sameTable = target.mode === 'new' && (!target.tableId || target.tableId === order?.tableId)
+      posthog.capture('pos_items_moved', { to: target.mode, same_table: sameTable, line_count: linesToMove.length })
+      toast.success(sameTable ? 'Bill split — opened the new bill' : 'Items moved')
       setMoveModalOpen(false)
       setSelectedItemIds(new Set())
       setMoveQuantities({})
@@ -666,12 +748,40 @@ function SyncedOrderView({ id }: { id: string }) {
       setMoveDestinationOrderId('')
       queryClient.invalidateQueries({ queryKey: ['order', id] })
       queryClient.invalidateQueries({ queryKey: ['orders'] })
+      queryClient.invalidateQueries({ queryKey: ['orders-summary'] })
+      queryClient.invalidateQueries({ queryKey: ['orders-for-table'] })
       queryClient.invalidateQueries({ queryKey: ['restaurant-tables'] })
       if (destination.id !== id) navigate(`/pos/orders/${destination.id}`)
     },
     onError: (err: unknown) => {
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
       toast.error(message || 'Failed to move items')
+    },
+  })
+
+  // Undoes a split: everything on the other bill moves onto this one and the emptied bill is
+  // cancelled by the API. Uses the same move the waiter already has, so no extra permission.
+  const mergeBack = useMutation({
+    mutationFn: async (otherId: string) => {
+      const other = await ordersApi.get(otherId)
+      return ordersApi.moveItems(otherId, {
+        items: other.items.map((item) => ({ itemId: item.id })),
+        destinationOrderId: id,
+      })
+    },
+    onSuccess: () => {
+      posthog.capture('pos_bills_merged_back')
+      toast.success('Bills merged back into one')
+      setMergeBackBill(null)
+      queryClient.invalidateQueries({ queryKey: ['order', id] })
+      queryClient.invalidateQueries({ queryKey: ['orders'] })
+      queryClient.invalidateQueries({ queryKey: ['orders-summary'] })
+      queryClient.invalidateQueries({ queryKey: ['orders-for-table'] })
+      queryClient.invalidateQueries({ queryKey: ['restaurant-tables'] })
+    },
+    onError: (err: unknown) => {
+      const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
+      toast.error(message || 'Could not merge the bills')
     },
   })
 
@@ -691,7 +801,7 @@ function SyncedOrderView({ id }: { id: string }) {
   })
 
   const applyDiscount = useMutation({
-    mutationFn: (data: { discountType: 'PERCENTAGE' | 'FIXED'; value: number; reason: string; approverPin?: string }) =>
+    mutationFn: (data: { discountType: 'PERCENTAGE' | 'FIXED' | 'TARGET_TOTAL'; value: number; reason: string; approverPin?: string }) =>
       ordersApi.applyDiscount(id, data),
     onSuccess: (_result, variables) => {
       posthog.capture('pos_discount_applied', {
@@ -723,18 +833,30 @@ function SyncedOrderView({ id }: { id: string }) {
     onError: () => toast.error('Failed to update item status'),
   })
 
+  const canUndoItem = (item: { addedById?: string | null; createdAt?: string }) =>
+    isInUndoWindow(item, currentUser?.id, organization?.itemUndoWindowSeconds)
+
   const updateItemQuantity = useMutation({
-    mutationFn: ({ itemId, quantity, approverPin }: { itemId: string; quantity: number; approverPin?: string }) =>
-      ordersApi.updateItem(id, itemId, { quantity, ...(approverPin && { approverPin }) }),
+    mutationFn: ({ itemId, quantity, reason, approverPin }: { itemId: string; quantity: number; reason?: string; approverPin?: string; undo?: boolean }) =>
+      ordersApi.updateItem(id, itemId, { quantity, ...(reason && { reason }), ...(approverPin && { approverPin }) }),
     onSuccess: () => {
       setPendingReduction(null)
       setReductionApproverPin('')
+      setReductionReason('')
       queryClient.invalidateQueries({ queryKey: ['order', id] })
       queryClient.invalidateQueries({ queryKey: ['orders'] })
     },
-    onError: (err: unknown) => {
-      const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
-      toast.error(message || 'Failed to update quantity')
+    onError: (err: unknown, vars) => {
+      const data = (err as { response?: { data?: { message?: string; code?: string } } })?.response?.data
+      if (vars.undo && data?.code === 'APPROVAL_REQUIRED') {
+        // The undo window had just closed: fall back to the normal reason + PIN prompt.
+        const item = order?.items.find((i) => i.id === vars.itemId)
+        setReductionReason('')
+        setReductionApproverPin('')
+        setPendingReduction({ itemId: vars.itemId, itemName: item?.itemName ?? 'this item', quantity: vars.quantity })
+        return
+      }
+      toast.error(data?.message || 'Failed to update quantity')
     },
   })
 
@@ -757,16 +879,21 @@ function SyncedOrderView({ id }: { id: string }) {
   })
 
   const addItems = useMutation({
-    mutationFn: (items: CreateOrderItemData[]) => ordersApi.addItems(id, items),
-    onSuccess: (result, items) => {
+    mutationFn: async ({ items, area }: { items: CreateOrderItemData[]; area?: DeliveryArea }) => {
+      const result = items.length ? await ordersApi.addItems(id, items) : undefined
+      if (area && !(result && '__offlinePending' in result)) await ordersApi.setDelivery(id, { areaId: area.id })
+      return result
+    },
+    onSuccess: (result, { items, area }) => {
       posthog.capture('pos_items_added', {
         item_count: items.reduce((n, i) => n + i.quantity, 0),
-        offline: '__offlinePending' in result,
+        offline: !!result && '__offlinePending' in result,
       })
-      if ('__offlinePending' in result) {
+      if (result && '__offlinePending' in result) {
         toast.success('No connection — items queued and will sync automatically')
+        if (area) toast.error('Add the delivery once you are back online')
       } else {
-        toast.success('Items added')
+        toast.success(items.length ? 'Items added' : 'Delivery added')
       }
       setAddItemsOpen(false)
       queryClient.invalidateQueries({ queryKey: ['order', id] })
@@ -776,6 +903,27 @@ function SyncedOrderView({ id }: { id: string }) {
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
       posthog.capture('pos_items_add_failed', { status: (err as { response?: { status?: number } })?.response?.status })
       toast.error(message || 'Failed to add items')
+    },
+  })
+
+  // Ticks once a second so the "Undo Order" button disappears when the window closes.
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [])
+
+  const undoOrder = useMutation({
+    mutationFn: () => ordersApi.undo(id),
+    onSuccess: () => {
+      toast.success('Order undone')
+      queryClient.invalidateQueries({ queryKey: ['orders'] })
+      navigate('/pos/tables')
+    },
+    onError: (err: unknown) => {
+      const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
+      toast.error(message || 'Failed to undo order')
+      queryClient.invalidateQueries({ queryKey: ['order', id] })
     },
   })
 
@@ -846,6 +994,9 @@ function SyncedOrderView({ id }: { id: string }) {
           ? [`Tax: ${formatCurrency(order.taxAmount)}`]
           : []),
       ...(order.serviceChargeAmount > 0 ? [`Service Charge: ${formatCurrency(order.serviceChargeAmount)}`] : []),
+      ...(Number(order.deliveryFee) > 0
+        ? [`Delivery${order.deliveryAreaName ? ` (${order.deliveryAreaName})` : ''}: ${formatCurrency(Number(order.deliveryFee))}`]
+        : []),
       ``,
       `Total Bill = ${formatCurrency(order.total)}`,
       ...(organization?.receiptBankName
@@ -893,17 +1044,32 @@ function SyncedOrderView({ id }: { id: string }) {
   // An order of only zero-priced items (e.g. a partner-covered meal) has nothing to collect, but
   // still has to be closed. The server ignores the payment method for these.
   const nothingToPay = !!order && orderTotal <= 0
+  // An order the guest paid for online is still open while it's cooked: closing it takes nothing more.
+  const alreadyPaid = !!order && orderTotal > 0 && amountPaidSoFar > 0 && remainingBalance <= 0
+  const nothingToCollect = nothingToPay || alreadyPaid
   // Tips are card/transfer only, and only when the org has switched them on. Switching to a method
   // that can't take one drops any tip already chosen, so it can never ride along on a cash tender.
-  const tipAvailable = !!tipSettings?.enabled && !nothingToPay && paymentMethod !== 'PAYSTACK' && isTipEligibleMethod(paymentMethod)
+  const tipAvailable = !!tipSettings?.enabled && !nothingToCollect && paymentMethod !== 'PAYSTACK' && isTipEligibleMethod(paymentMethod)
   const effectiveTip = tipAvailable ? tipAmount : 0
   const tipWaiterName = order?.waiter ? `${order.waiter.firstName} ${order.waiter.lastName}`.trim() : null
 
   const [rewardEarned, setRewardEarned] = useState<LoyaltyEarned | null>(null)
 
+  // Organisations can require a supervisor's PIN for a sale on credit; supervisors approve their own.
+  const [creditPin, setCreditPin] = useState('')
+  const onCredit = walletBalance ? Math.min(paymentAmount, walletBalance.creditLimit, Math.max(0, paymentAmount - walletBalance.balance)) : 0
+  const needsCreditPin =
+    !!organization?.creditSaleApproval &&
+    needsApproval &&
+    !nothingToCollect &&
+    paymentMethod === 'WALLET' &&
+    onCredit > 0 &&
+    !!walletBalance &&
+    walletBalance.balance - paymentAmount >= -walletBalance.creditLimit
+
   const closeOrder = useMutation({
     mutationFn: async (opts?: { tipConfirmed?: boolean }) => {
-      if (nothingToPay) {
+      if (nothingToCollect) {
         return ordersApi.close(id, { paymentMethod: 'NO_CHARGE' })
       }
       if (paymentMethod === 'PAYSTACK') {
@@ -914,14 +1080,17 @@ function SyncedOrderView({ id }: { id: string }) {
         amount: paymentAmount,
         notes: paymentMethod === 'OTHER' ? otherPaymentNote : undefined,
         ...(effectiveTip > 0 && { tipAmount: effectiveTip, tipConfirmed: opts?.tipConfirmed }),
+        ...(needsCreditPin && { approverPin: creditPin }),
       })
     },
     onSuccess: (result) => {
+      // Each credit sale is approved on its own, including each part of a split bill
+      setCreditPin('')
       const closeProps = {
-        payment_method: nothingToPay ? 'NO_CHARGE' : paymentMethod,
+        payment_method: nothingToCollect ? 'NO_CHARGE' : paymentMethod,
         no_charge: nothingToPay,
         split_mode: splitMode,
-        amount: nothingToPay ? 0 : paymentAmount,
+        amount: nothingToCollect ? 0 : paymentAmount,
         tip_amount: effectiveTip,
         order_total: orderTotal,
         has_customer: !!order?.customerId,
@@ -970,8 +1139,9 @@ function SyncedOrderView({ id }: { id: string }) {
     },
     onError: (err: unknown) => {
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
-      posthog.capture('pos_order_close_failed', { payment_method: nothingToPay ? 'NO_CHARGE' : paymentMethod })
-      toast.error(message || 'Failed to close order')
+      posthog.capture('pos_order_close_failed', { payment_method: nothingToCollect ? 'NO_CHARGE' : paymentMethod })
+      setCreditPin('')
+      toast.error(message || (err as Error).message || 'Failed to close order')
     },
   })
 
@@ -1014,12 +1184,16 @@ function SyncedOrderView({ id }: { id: string }) {
     )
   }
 
-  const isOpenStatus = ['OPEN', 'IN_KITCHEN', 'READY'].includes(order.status)
+  const lockedOwner =
+    heldToOwnTables && orderOwnerId(order) !== currentUser?.id
+      ? ((order.waiterId ? order.waiter : order.createdBy)?.firstName ?? 'another waiter')
+      : null
+  const isOpenStatus = !lockedOwner && ['OPEN', 'IN_KITCHEN', 'READY'].includes(order.status)
   // Adding items also pulls the order back out of "awaiting payment" (see addItems on the API
   // side), so it stays available on CLOSED_UNPAID too — e.g. a guest orders dessert while waiting
   // to settle up.
-  const canAddItems = isOpenStatus || order.status === 'CLOSED_UNPAID'
-  const canEditCustomerOrWaiter = order.status !== 'CANCELLED' && order.status !== 'MERGED'
+  const canAddItems = !lockedOwner && (isOpenStatus || order.status === 'CLOSED_UNPAID')
+  const canEditCustomerOrWaiter = !lockedOwner && order.status !== 'CANCELLED' && order.status !== 'MERGED'
   // Once a WALLET payment has actually moved money, plain "Change customer" would silently
   // re-attribute the order without touching either wallet — the wrong customer stays charged
   // and the right one never gets billed. Route through reassign-payment instead in that case.
@@ -1040,6 +1214,11 @@ function SyncedOrderView({ id }: { id: string }) {
       />
 
       <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+        {lockedOwner && (
+          <div className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+            This is {lockedOwner}'s table. You can see it, but only {lockedOwner} or a supervisor can change it.
+          </div>
+        )}
         <div className="mb-4 flex items-center gap-2">
           <Badge variant={order.status === 'CLOSED_PAID' ? 'success' : order.status === 'CANCELLED' ? 'destructive' : 'default'}>
             {order.status.replace('_', ' ')}
@@ -1065,11 +1244,63 @@ function SyncedOrderView({ id }: { id: string }) {
           </div>
         )}
 
+        {tableBills.length > 1 && (
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Bills on {order.table?.name ?? 'this table'}</span>
+            {tableBills.map((b, index) => (
+              <Link
+                key={b.id}
+                to={`/pos/orders/${b.id}`}
+                aria-current={b.id === order.id ? 'page' : undefined}
+                className={cn(
+                  'flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-medium',
+                  b.id === order.id ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:bg-muted/70',
+                )}
+              >
+                Bill {index + 1} · {formatCurrency(b.total)}
+              </Link>
+            ))}
+            {isOpenStatus && can(currentUser, 'ORDER_MERGE_MOVE') && (
+              <div className="flex w-full flex-wrap gap-2">
+                {tableBills.map((b, index) =>
+                  b.id === order.id ? null : (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => setMergeBackBill({ id: b.id, label: `Bill ${index + 1}`, total: Number(b.total) })}
+                      className="min-h-11 cursor-pointer rounded-full px-4 text-sm font-medium text-primary hover:bg-primary/5"
+                    >
+                      Merge Bill {index + 1} back in
+                    </button>
+                  ),
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {autoCloseWindowOpen && canEditCustomerOrWaiter && (
+          <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 p-3">
+            <p className="text-sm text-foreground">
+              Payment received. Add the customer within {Math.max(1, Math.ceil(autoCloseWindowLeftMs / 60_000))} min{loyaltyOn ? ' so they earn loyalty' : ''}.
+            </p>
+            <Button
+              size="sm"
+              onClick={() => {
+                setSelectedCustomerId('')
+                setCustomerModalOpen(true)
+              }}
+            >
+              Add customer
+            </Button>
+          </div>
+        )}
+
         <div className="mb-4 flex items-center justify-between rounded-xl border border-border p-3">
           <span className="text-sm font-medium text-foreground">
             {order.source}{order.table ? ` · ${order.table.name}` : ''}
           </span>
-          {isOpenStatus && (
+          {isOpenStatus && !heldToOwnTables && (
             <button
               type="button"
               onClick={() => {
@@ -1138,6 +1369,16 @@ function SyncedOrderView({ id }: { id: string }) {
               )}
         </div>
 
+        {order.payments
+          .flatMap((p) => p.walletTransactions ?? [])
+          .map((t, index) =>
+            t.approvedBy ? (
+              <p key={index} className="mb-2 text-sm text-muted-foreground">
+                Credit sale approved by <span className="font-medium text-foreground">{t.approvedBy.firstName} {t.approvedBy.lastName}</span>
+              </p>
+            ) : null,
+          )}
+
         <div className="mb-4 flex items-center justify-between rounded-xl border border-border p-3">
           {order.waiter ? (
             <span className="text-sm font-medium text-foreground">{order.waiter.firstName} {order.waiter.lastName}</span>
@@ -1149,7 +1390,7 @@ function SyncedOrderView({ id }: { id: string }) {
               )}
             </span>
           )}
-          {canEditCustomerOrWaiter && (
+          {canEditCustomerOrWaiter && !heldToOwnTables && (
             <button
               type="button"
               onClick={() => {
@@ -1187,9 +1428,9 @@ function SyncedOrderView({ id }: { id: string }) {
           )}
         </div>
 
-        {isOpenStatus && selectedItemIds.size > 0 && (
-          <div className="mb-3 flex items-center justify-between rounded-xl border border-border bg-muted/50 px-4 py-2.5">
-            <span className="text-sm font-medium text-foreground">{selectedItemIds.size} item{selectedItemIds.size === 1 ? '' : 's'} selected</span>
+        {isOpenStatus && linesToMove.length > 0 && (
+          <div className="sticky top-0 z-10 mb-3 flex items-center justify-between rounded-xl border border-border bg-muted px-4 py-2.5 shadow-[0px_12px_32px_rgba(0,55,176,0.08)]">
+            <span className="text-sm font-medium text-foreground">{linesToMove.length} item{linesToMove.length === 1 ? '' : 's'} selected</span>
             <div className="flex gap-2">
               <Button
                 variant="outline"
@@ -1201,8 +1442,11 @@ function SyncedOrderView({ id }: { id: string }) {
               >
                 Cancel
               </Button>
-              <Button size="sm" onClick={() => { setMoveMode('new'); setMoveTableId(order.tableId ?? ''); setMoveDestinationOrderId(''); setMoveModalOpen(true) }}>
-                Move Selected Items
+              <Button variant="outline" size="sm" onClick={() => { setMoveMode('new'); setMoveTableId(order.tableId ?? ''); setMoveDestinationOrderId(''); setMoveModalOpen(true) }}>
+                Move to Another Order
+              </Button>
+              <Button size="sm" isLoading={moveItems.isPending} onClick={() => moveItems.mutate({ mode: 'new' })}>
+                Split to New Bill
               </Button>
             </div>
           </div>
@@ -1238,7 +1482,7 @@ function SyncedOrderView({ id }: { id: string }) {
                     )}
                     <div>
                       <div className="font-semibold text-foreground">
-                        {isOpenStatus && item.status === 'PENDING' ? '' : `${item.quantity}x `}
+                        {isOpenStatus && item.status === 'PENDING' && !selectedItemIds.has(item.id) ? '' : `${item.quantity}x `}
                         {item.menuItem?.name ?? item.itemName}
                         {item.loyaltyRewardId && (
                           <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">Loyalty reward</span>
@@ -1262,19 +1506,24 @@ function SyncedOrderView({ id }: { id: string }) {
                           )}
                         </div>
                       )}
-                      {isOpenStatus && item.status === 'PENDING' && (
+                      {/* Hidden while the line is ticked: its − changes the order, and was taken for the "Move" − below. */}
+                      {isOpenStatus && item.status === 'PENDING' && !selectedItemIds.has(item.id) && (
                         <div className="mt-1.5 flex items-center gap-3">
                           <button
                             type="button"
                             disabled={updateItemQuantity.isPending}
                             onClick={() => {
                               const quantity = Number(item.quantity) <= 1 ? 0 : Number(item.quantity) - 1
-                              if (needsApproval) {
-                                // Already on a kitchen docket — a reduction is a partial void.
-                                setPendingReduction({ itemId: item.id, itemName: item.itemName, quantity })
-                              } else if (quantity > 0 || window.confirm('Remove this item from the order?')) {
-                                updateItemQuantity.mutate({ itemId: item.id, quantity })
+                              // The waiter's own wrong tap, inside the org's undo window: no questions asked.
+                              // The server makes the same call, so a skewed clock just falls through to the modal.
+                              if (canUndoItem(item)) {
+                                updateItemQuantity.mutate({ itemId: item.id, quantity, undo: true })
+                                return
                               }
+                              // Already on a kitchen docket — a reduction is a partial void.
+                              setReductionReason('')
+                              setReductionApproverPin('')
+                              setPendingReduction({ itemId: item.id, itemName: item.itemName, quantity })
                             }}
                             className="flex h-7 w-7 items-center justify-center rounded-full bg-muted font-bold text-foreground disabled:opacity-50"
                           >
@@ -1297,14 +1546,17 @@ function SyncedOrderView({ id }: { id: string }) {
                           <button
                             type="button"
                             onClick={() =>
-                              setMoveQuantities((prev) => ({ ...prev, [item.id]: Math.max(1, (prev[item.id] ?? 1) - 1) }))
+                              setMoveQuantities((prev) => ({
+                                ...prev,
+                                [item.id]: Math.max(1, Math.min(prev[item.id] ?? Number(item.quantity), Number(item.quantity)) - 1),
+                              }))
                             }
                             className="flex h-6 w-6 items-center justify-center rounded-full bg-muted text-xs font-bold text-foreground"
                           >
                             −
                           </button>
                           <span className="w-5 text-center text-xs font-semibold text-foreground">
-                            {moveQuantities[item.id] ?? Number(item.quantity)}
+                            {Math.min(moveQuantities[item.id] ?? Number(item.quantity), Number(item.quantity))}
                           </span>
                           <button
                             type="button"
@@ -1390,6 +1642,13 @@ function SyncedOrderView({ id }: { id: string }) {
                 <span>{formatCurrency(order.serviceChargeAmount)}</span>
               </div>
             )}
+            <DeliveryRow
+              orderId={order.id}
+              fee={Number(order.deliveryFee ?? 0)}
+              areaName={order.deliveryAreaName}
+              editable={canAddItems && can(currentUser, 'ORDER_SELL') && Number(order.amountPaid) === 0}
+              needsApproval={needsApproval}
+            />
             <div className="flex justify-between text-lg font-bold text-foreground">
               <span>Total</span>
               <span>{formatCurrency(order.total)}</span>
@@ -1418,6 +1677,11 @@ function SyncedOrderView({ id }: { id: string }) {
 
         {isOpenStatus && (
           <div className="mt-4 flex gap-3">
+            {canUndoWholeOrder(order, currentUser?.id, organization?.itemUndoWindowSeconds, now) && (
+              <Button variant="outline" className="flex-1" isLoading={undoOrder.isPending} onClick={() => undoOrder.mutate()}>
+                Undo Order
+              </Button>
+            )}
             {canVoid && (
               <Button variant="outline" className="flex-1" onClick={() => setVoidModalOpen(true)}>
                 <X className="mr-1.5 h-4 w-4" /> Void Order
@@ -1439,7 +1703,7 @@ function SyncedOrderView({ id }: { id: string }) {
           </div>
         )}
 
-        {isOpenStatus && (canVoid || canAcceptPayment) && (
+        {isOpenStatus && can(currentUser, 'ORDER_MERGE') && (
           <div className="mt-3">
             <Button variant="outline" className="w-full" onClick={() => setMergeModalOpen(true)}>
               Merge Another Order In
@@ -1502,7 +1766,8 @@ function SyncedOrderView({ id }: { id: string }) {
       <AddItemsModal
         isOpen={addItemsOpen}
         onClose={() => setAddItemsOpen(false)}
-        onSubmit={(items) => addItems.mutate(items)}
+        onSubmit={(items, area) => addItems.mutate({ items, area })}
+        offerDelivery={Number(order.deliveryFee ?? 0) === 0 && Number(order.amountPaid) === 0}
         isSubmitting={addItems.isPending}
       />
 
@@ -1545,6 +1810,8 @@ function SyncedOrderView({ id }: { id: string }) {
               </div>
             </div>
           )}
+          {!alreadyPaid && (
+            <>
           <div>
             <Label>Payment Method</Label>
             <div className="mt-1 flex flex-wrap gap-2">
@@ -1607,6 +1874,12 @@ function SyncedOrderView({ id }: { id: string }) {
                       ? `This exceeds the customer's approved credit limit of ${formatCurrency(walletBalance?.creditLimit ?? 0)}.`
                       : 'This will put the customer on account (approved credit).'}
                   </p>
+                )}
+                {needsCreditPin && (
+                  <div className="mt-3">
+                    <p className="mb-1 font-semibold text-foreground">{formatCurrency(onCredit)} on credit</p>
+                    <ApproverPinField value={creditPin} onChange={setCreditPin} />
+                  </div>
                 )}
               </div>
             )
@@ -1671,6 +1944,9 @@ function SyncedOrderView({ id }: { id: string }) {
             </div>
           )}
 
+            </>
+          )}
+
           {tipAvailable && (
             <TipSection
               presets={tipSettings?.presets ?? []}
@@ -1698,6 +1974,11 @@ function SyncedOrderView({ id }: { id: string }) {
               There is nothing to pay on this order. Closing it records the items as served; no payment is taken.
             </p>
           )}
+          {alreadyPaid && (
+            <p className="text-sm text-muted-foreground">
+              This order is already paid. Close it once the guest has their food; no payment is taken.
+            </p>
+          )}
           <div className="rounded-xl bg-muted p-4 text-center">
             {amountPaidSoFar > 0 && (
               <div className="mb-2 flex justify-between border-b border-border pb-2 text-sm text-muted-foreground">
@@ -1712,7 +1993,9 @@ function SyncedOrderView({ id }: { id: string }) {
             {splitMode !== 'full' && paymentAmount < remainingBalance - 0.01 && (
               <div className="mt-1 text-xs text-muted-foreground">
                 {formatCurrency(remainingBalance - paymentAmount)} will remain after this
-                {effectiveTip > 0 && (
+              </div>
+            )}
+            {effectiveTip > 0 && (
               <div className="mt-3 border-t border-border pt-3 text-sm">
                 <div className="flex justify-between text-muted-foreground">
                   <span>Tip</span>
@@ -1723,15 +2006,14 @@ function SyncedOrderView({ id }: { id: string }) {
               </div>
             )}
           </div>
-            )}
-          </div>
           <Button
             className="w-full"
             isLoading={closeOrder.isPending}
             disabled={
-              !nothingToPay &&
+              !nothingToCollect &&
               ((paymentMethod === 'PAYSTACK' && !customerEmail) ||
               (paymentMethod === 'OTHER' && !otherPaymentNote.trim()) ||
+              (needsCreditPin && !APPROVER_PIN.test(creditPin)) ||
               (paymentMethod === 'WALLET' &&
                 !!walletBalance &&
                 walletBalance.balance - paymentAmount < -walletBalance.creditLimit) ||
@@ -1745,6 +2027,8 @@ function SyncedOrderView({ id }: { id: string }) {
           >
             {nothingToPay
               ? 'Close Order (No Charge)'
+              : alreadyPaid
+              ? 'Close Order (Paid)'
               : paymentMethod === 'PAYSTACK'
               ? 'Generate Checkout Link'
               : paymentAmount >= remainingBalance - 0.01
@@ -1890,11 +2174,23 @@ function SyncedOrderView({ id }: { id: string }) {
               placeholder="e.g. Wrong customer selected at checkout"
             />
           </div>
+          {organization?.creditSaleApproval && needsApproval && (
+            <div>
+              <ApproverPinField value={reassignPin} onChange={setReassignPin} />
+              <p className="text-xs text-muted-foreground">Only needed if this puts the customer into debt.</p>
+            </div>
+          )}
           <Button
             className="w-full"
             isLoading={reassignPayment.isPending}
             disabled={!reassignCustomerId || !reassignReason.trim()}
-            onClick={() => reassignPayment.mutate({ toCustomerId: reassignCustomerId, reason: reassignReason.trim() })}
+            onClick={() =>
+              reassignPayment.mutate({
+                toCustomerId: reassignCustomerId,
+                reason: reassignReason.trim(),
+                ...(reassignPin && { approverPin: reassignPin }),
+              })
+            }
           >
             Reassign Payment
           </Button>
@@ -2011,6 +2307,7 @@ function SyncedOrderView({ id }: { id: string }) {
                 [
                   { value: 'PERCENTAGE', label: 'Percentage' },
                   { value: 'FIXED', label: 'Fixed Amount' },
+                  { value: 'TARGET_TOTAL', label: 'Final Total' },
                 ] as const
               ).map((t) => (
                 <button
@@ -2028,15 +2325,50 @@ function SyncedOrderView({ id }: { id: string }) {
             </div>
           </div>
           <div>
-            <Label>{discountType === 'PERCENTAGE' ? 'Percentage (%)' : `Amount (up to ${formatCurrency(order.subtotal)})`}</Label>
+            <Label>
+              {discountType === 'PERCENTAGE'
+                ? 'Percentage (%)'
+                : discountType === 'TARGET_TOTAL'
+                  ? 'Final total the guest pays'
+                  : `Amount off the subtotal (up to ${formatCurrency(order.subtotal)})`}
+            </Label>
             <Input
               type="number"
               step="0.01"
               min="0"
-              max={discountType === 'PERCENTAGE' ? 100 : order.subtotal}
+              max={discountType === 'PERCENTAGE' ? 100 : discountType === 'FIXED' ? order.subtotal : undefined}
               value={discountValue}
               onChange={(e) => setDiscountValue(e.target.value)}
             />
+            {discountType === 'TARGET_TOTAL' && (
+              <div className="mt-2 rounded-xl bg-muted p-3 text-sm" aria-live="polite">
+                {discountToTotal ? (
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-muted-foreground">
+                      <span>Subtotal</span>
+                      <span>{formatCurrency(order.subtotal)}</span>
+                    </div>
+                    <div className="flex justify-between text-destructive">
+                      <span>Discount</span>
+                      <span>−{formatCurrency(discountToTotal.discount)}</span>
+                    </div>
+                    <div className="flex justify-between text-muted-foreground">
+                      <span>VAT and service charge</span>
+                      <span>{formatCurrency(discountToTotal.charges)}</span>
+                    </div>
+                    <div className="flex justify-between font-semibold text-foreground">
+                      <span>Guest pays</span>
+                      <span>{formatCurrency(discountToTotal.total)}</span>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-muted-foreground">
+                    Type the all-in amount the guest will pay, tax and service charge included. We work out the
+                    discount so the bill comes to exactly that.
+                  </p>
+                )}
+              </div>
+            )}
           </div>
           <div>
             <Label>Reason (required)</Label>
@@ -2055,6 +2387,7 @@ function SyncedOrderView({ id }: { id: string }) {
             disabled={
               !discountValue ||
               Number(discountValue) < 0 ||
+              (discountType === 'TARGET_TOTAL' && !discountToTotal) ||
               !discountReason.trim() ||
               (needsApproval && !PIN_PATTERN.test(discountApproverPin))
             }
@@ -2084,15 +2417,28 @@ function SyncedOrderView({ id }: { id: string }) {
               : `Reduce ${pendingReduction?.itemName} to ${pendingReduction?.quantity}?`}{' '}
             The kitchen has already been sent this item.
           </p>
-          <ApproverPinField value={reductionApproverPin} onChange={setReductionApproverPin} />
+          <div>
+            <Label>Reason (required)</Label>
+            <Input
+              value={reductionReason}
+              onChange={(e) => setReductionReason(e.target.value)}
+              placeholder="e.g. Customer changed their mind, entered by mistake"
+              maxLength={500}
+            />
+          </div>
+          {needsApproval && <ApproverPinField value={reductionApproverPin} onChange={setReductionApproverPin} />}
           <Button
             variant="destructive"
             className="w-full"
             isLoading={updateItemQuantity.isPending}
-            disabled={!PIN_PATTERN.test(reductionApproverPin)}
+            disabled={!reductionReason.trim() || (needsApproval && !PIN_PATTERN.test(reductionApproverPin))}
             onClick={() =>
               pendingReduction &&
-              updateItemQuantity.mutate({ ...pendingReduction, approverPin: reductionApproverPin })
+              updateItemQuantity.mutate({
+                ...pendingReduction,
+                reason: reductionReason.trim(),
+                ...(needsApproval && { approverPin: reductionApproverPin }),
+              })
             }
           >
             {pendingReduction?.quantity === 0 ? 'Remove Item' : 'Reduce Item'}
@@ -2209,6 +2555,23 @@ function SyncedOrderView({ id }: { id: string }) {
         </form>
       </Modal>
 
+      <Modal isOpen={!!mergeBackBill} onClose={() => setMergeBackBill(null)} title="Merge Bills Back Together">
+        <div className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            Everything on {mergeBackBill?.label} ({mergeBackBill ? formatCurrency(mergeBackBill.total) : ''}) moves onto this bill,
+            and {mergeBackBill?.label} is closed. A bill with a payment, a discount or a delivery fee can't be merged
+            until that is cleared.
+          </p>
+          <Button
+            className="w-full"
+            isLoading={mergeBack.isPending}
+            onClick={() => mergeBackBill && mergeBack.mutate(mergeBackBill.id)}
+          >
+            Merge into this bill
+          </Button>
+        </div>
+      </Modal>
+
       <Modal isOpen={mergeModalOpen} onClose={() => setMergeModalOpen(false)} title="Merge Another Order In">
         <div className="space-y-3">
           <p className="text-sm text-muted-foreground">
@@ -2239,17 +2602,15 @@ function SyncedOrderView({ id }: { id: string }) {
         </div>
       </Modal>
 
-      <Modal isOpen={moveModalOpen} onClose={() => setMoveModalOpen(false)} title="Move Selected Items">
+      <Modal isOpen={moveModalOpen} onClose={() => setMoveModalOpen(false)} title="Move to Another Order">
         <div className="space-y-4">
           <p className="text-sm text-muted-foreground">
-            Moving {selectedItemIds.size} item{selectedItemIds.size === 1 ? '' : 's'} off this order
-            {Array.from(selectedItemIds).some((itemId) => {
-              const full = Number(order.items.find((it) => it.id === itemId)?.quantity ?? 0)
-              return (moveQuantities[itemId] ?? full) < full
-            })
+            Moving {linesToMove.length} item{linesToMove.length === 1 ? '' : 's'} off this order
+            {linesToMove.some((line) => line.quantity < Number(order.items.find((it) => it.id === line.itemId)?.quantity))
               ? ' (a partial quantity splits into the destination — the rest stays here)'
               : ''}
-            . The rest of this order is untouched — if you move everything, this order is cancelled.
+            . The rest of this order is untouched — if you move everything, this order is cancelled. To split this
+            table's check into two bills, use "Split to New Bill" instead — it stays on this table.
           </p>
           <div className="flex flex-wrap gap-2">
             {(
@@ -2310,7 +2671,7 @@ function SyncedOrderView({ id }: { id: string }) {
             className="w-full"
             isLoading={moveItems.isPending}
             disabled={moveMode === 'existing' && !moveDestinationOrderId}
-            onClick={() => moveItems.mutate()}
+            onClick={() => moveItems.mutate({ mode: moveMode, tableId: moveTableId, destinationOrderId: moveDestinationOrderId })}
           >
             Move Items
           </Button>
@@ -2318,6 +2679,44 @@ function SyncedOrderView({ id }: { id: string }) {
       </Modal>
     </div>
   )
+}
+
+
+/** Is this line the user's own, and still inside the org's undo window? The server makes the same call. */
+function canUndoWholeOrder(
+  order: {
+    createdById: string
+    createdAt: string
+    amountPaid: number | string
+    status: string
+    items: Array<{ addedById?: string | null; status: string }>
+  },
+  userId: string | undefined,
+  windowSeconds: number | undefined,
+  now: number,
+) {
+  const windowMs = (windowSeconds ?? 0) * 1000
+  return (
+    windowMs > 0 &&
+    !!userId &&
+    order.createdById === userId &&
+    ['OPEN', 'IN_KITCHEN', 'READY'].includes(order.status) &&
+    Number(order.amountPaid) === 0 &&
+    order.items.length > 0 &&
+    order.items.every((i) => i.status === 'PENDING' && i.addedById === userId) &&
+    now - new Date(order.createdAt).getTime() < windowMs - 2000
+  )
+}
+
+function isInUndoWindow(
+  item: { addedById?: string | null; createdAt?: string },
+  userId: string | undefined,
+  windowSeconds: number | undefined,
+) {
+  const windowMs = (windowSeconds ?? 0) * 1000
+  if (windowMs <= 0 || !userId || item.addedById !== userId || !item.createdAt) return false
+  // A couple of seconds shy of the server's window, so we never promise an undo it then refuses.
+  return Date.now() - new Date(item.createdAt).getTime() < windowMs - 2000
 }
 
 export function OrderDetailPage() {
@@ -2332,20 +2731,3 @@ export function OrderDetailPage() {
 const PIN_PATTERN = /^\d{4}$/
 
 // The supervisor/manager types their own PIN on the cashier's screen to authorise a void/discount.
-function ApproverPinField({ value, onChange }: { value: string; onChange: (pin: string) => void }) {
-  return (
-    <div>
-      <Label>Supervisor or manager PIN</Label>
-      <Input
-        type="password"
-        inputMode="numeric"
-        autoComplete="off"
-        maxLength={4}
-        value={value}
-        onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 4))}
-        placeholder="••••"
-      />
-      <p className="mt-1 text-xs text-muted-foreground">A supervisor or manager needs to approve this.</p>
-    </div>
-  )
-}

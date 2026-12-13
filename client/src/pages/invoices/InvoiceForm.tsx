@@ -26,11 +26,14 @@ import {
 import { Header } from '@/components/layout'
 import { Button, Input, Label, Textarea, Card, CardContent, CardHeader, CardTitle, DatePicker } from '@/components/ui'
 import { PhoneInput } from '@/components/ui/phone-input'
-import { clientsApi, invoicesApi, organizationsApi, inventoryApi } from '@/api'
+import { clientsApi, invoicesApi, organizationsApi, inventoryApi, menuItemsApi } from '@/api'
 import type { CreateInventoryItemData } from '@/api/inventory'
 import { cn, formatCurrency } from '@/lib/utils'
 import { posthog } from '@/lib/posthog'
-import type { Client, ServiceItem, InventoryItem, Organization } from '@/types'
+import { invoiceTotals } from '@/lib/invoiceTotals'
+import { hasLineDiscounts, lineDiscountLabel } from '@/lib/invoiceLineDiscount'
+import type { Client, ServiceItem, InventoryItem, MenuItem, Organization } from '@/types'
+import { useOrgModules, usePosMode } from '@/hooks/useOrgModules'
 
 function CreateClientModal({
   isOpen,
@@ -427,19 +430,21 @@ function InvoicePreviewModal({
 
   const client = clients.find(c => c.id === formData.clientId)
   
-  // Calculate Totals
-  const subtotal = (formData.items || []).reduce((sum: number, item) => {
-    return sum + (Number(item?.quantity) || 0) * (Number(item?.unitPrice) || 0)
-  }, 0)
-  
-  const discountAmount = formData.discountType === 'FIXED'
-    ? Math.min(Number(formData.discountPercent) || 0, subtotal)
-    : subtotal * ((Number(formData.discountPercent) || 0) / 100)
-    
-  const afterDiscount = subtotal - discountAmount
+  // Calculate Totals (same maths as the server)
   const invoiceTaxRate = formData.taxRate ?? 0
-  const vat = invoiceTaxRate > 0 ? afterDiscount * (invoiceTaxRate / 100) : 0
-  const total = afterDiscount + vat
+  const totals = invoiceTotals(
+    (formData.items || []).map((item) => ({
+      quantity: Number(item?.quantity) || 0,
+      unitPrice: Number(item?.unitPrice) || 0,
+      discountType: item?.discountType,
+      discountValue: item?.discountValue,
+    })),
+    { type: formData.discountType, value: Number(formData.discountPercent) || 0 },
+    invoiceTaxRate,
+  )
+  const { subtotal, discountAmount, total } = totals
+  const vat = totals.taxAmount
+  const showLineDiscounts = hasLineDiscounts(totals.lines)
 
   const displayDate = (dateStr: string) => {
     if (!dateStr) return ''
@@ -541,6 +546,7 @@ function InvoicePreviewModal({
                       <th className="pb-3 text-left font-bold">Description</th>
                       <th className="pb-3 text-right font-bold w-16">Qty</th>
                       <th className="pb-3 text-right font-bold w-32">Price</th>
+                      {showLineDiscounts && <th className="pb-3 text-right font-bold w-32">Discount</th>}
                       <th className="pb-3 text-right font-bold w-32">Amount</th>
                     </tr>
                   </thead>
@@ -548,7 +554,8 @@ function InvoicePreviewModal({
                     {(formData.items || []).map((item, index: number) => {
                       const qty = Number(item.quantity) || 0
                       const price = Number(item.unitPrice) || 0
-                      const amount = qty * price
+                      const line = totals.lines[index]
+                      const amount = line?.amount ?? qty * price
 
                       return (
                         <tr 
@@ -561,6 +568,9 @@ function InvoicePreviewModal({
                           <td className="py-4 text-sm font-medium text-slate-800 max-w-[200px] truncate">{item.description || 'No description'}</td>
                           <td className="py-4 text-right text-sm font-medium text-slate-650 tabular-nums">{qty}</td>
                           <td className="py-4 text-right text-sm font-medium text-slate-650 tabular-nums">{formatCurrency(price)}</td>
+                          {showLineDiscounts && (
+                            <td className="py-4 text-right text-sm font-medium text-emerald-600 tabular-nums">{line ? lineDiscountLabel(line) : ''}</td>
+                          )}
                           <td className="py-4 text-right text-sm font-bold text-slate-900 tabular-nums">{formatCurrency(amount)}</td>
                         </tr>
                       )
@@ -575,7 +585,8 @@ function InvoicePreviewModal({
                 {(formData.items || []).map((item, index: number) => {
                   const qty = Number(item.quantity) || 0
                   const price = Number(item.unitPrice) || 0
-                  const amount = qty * price
+                  const line = totals.lines[index]
+                  const amount = line?.amount ?? qty * price
 
                   return (
                     <div 
@@ -588,6 +599,9 @@ function InvoicePreviewModal({
                       <div className="flex justify-between items-center text-xs">
                         <span className="text-slate-455 font-semibold">
                           {qty} x {formatCurrency(price)}
+                          {line && line.discountAmount > 0 && (
+                            <span className="text-emerald-600"> · {lineDiscountLabel(line)}</span>
+                          )}
                         </span>
                         <span className="font-bold text-slate-850 tabular-nums">
                           {formatCurrency(amount)}
@@ -797,17 +811,25 @@ function ClientCombobox({
   )
 }
 
+type ItemSelection =
+  | { kind: 'service'; id: string; item?: ServiceItem }
+  | { kind: 'inventory'; id: string; item?: InventoryItem }
+  | { kind: 'menu'; id: string; item: MenuItem }
+  | { kind: 'custom' }
+
 function ItemCombobox({
   serviceItems,
   inventoryItems,
+  menuItems,
   onSelect,
   value,
   onCreateItemClick,
 }: {
   serviceItems: ServiceItem[]
   inventoryItems: InventoryItem[]
-  onSelect: (selection: { kind: 'service'; id: string; item?: ServiceItem } | { kind: 'inventory'; id: string; item?: InventoryItem } | { kind: 'custom' }) => void
-  value?: { serviceItemId?: string; inventoryItemId?: string }
+  menuItems: MenuItem[]
+  onSelect: (selection: ItemSelection) => void
+  value?: { serviceItemId?: string; inventoryItemId?: string; menuItemId?: string }
   onCreateItemClick: (kind: 'service' | 'inventory', initialName: string) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -826,6 +848,11 @@ function ItemCombobox({
 
   const selected = (() => {
     if (!value) return null
+    // First: a dish linked to a stock item carries both ids once saved
+    if (value.menuItemId) {
+      const item = menuItems.find(i => i.id === value.menuItemId)
+      return item ? { kind: 'menu' as const, item } : null
+    }
     if (value.serviceItemId) {
       const item = serviceItems.find(i => i.id === value.serviceItemId)
       return item ? { kind: 'service' as const, item } : null
@@ -840,12 +867,12 @@ function ItemCombobox({
   const q = query.toLowerCase()
   const filteredServices = serviceItems.filter((i) => i.name.toLowerCase().includes(q))
   const filteredInventory = inventoryItems.filter((i) => i.name.toLowerCase().includes(q))
-  const hasResults = filteredServices.length > 0 || filteredInventory.length > 0
+  // Dishes off today's menu are left out
+  const filteredMenu = menuItems.filter((i) => i.isAvailable && i.name.toLowerCase().includes(q))
+  const hasResults = filteredServices.length > 0 || filteredInventory.length > 0 || filteredMenu.length > 0
 
   const selectedLabel = selected
-    ? selected.kind === 'service'
-      ? `${selected.item.name} — ${formatCurrency(selected.item.unitPrice)}`
-      : `${selected.item.name} — ${formatCurrency((selected.item as InventoryItem).unitPrice)}`
+    ? `${selected.item.name} — ${formatCurrency(selected.kind === 'menu' ? selected.item.price : selected.item.unitPrice)}`
     : null
 
   function startCreating(kind: 'service' | 'inventory') {
@@ -881,6 +908,34 @@ function ItemCombobox({
             />
           </div>
           <div className="max-h-64 overflow-y-auto p-1.5 space-y-0.5">
+            {filteredMenu.length > 0 && (
+              <>
+                <p className="px-3.5 py-1.5 text-[10px] font-bold text-slate-450 uppercase tracking-widest select-none text-left">
+                  Menu
+                </p>
+                {filteredMenu.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      onSelect({ kind: 'menu', id: item.id, item })
+                      setOpen(false)
+                      setQuery('')
+                    }}
+                    className={cn(
+                      "flex w-full items-center justify-between rounded-lg px-3.5 py-2.5 text-xs transition-colors hover:bg-slate-50 cursor-pointer text-left border-0 bg-transparent",
+                      value?.menuItemId === item.id && "bg-[#0037b0]/5 text-[#0037b0] font-semibold"
+                    )}
+                  >
+                    <span className="font-bold text-slate-800 truncate max-w-[200px]">{item.name}</span>
+                    <span className="text-[#0037b0] font-bold bg-[#eef4ff] px-2.5 py-1 rounded-full text-[10px] tabular-nums shrink-0 ml-2">
+                      {formatCurrency(item.price)}
+                    </span>
+                  </button>
+                ))}
+              </>
+            )}
+
             {filteredServices.length > 0 && (
               <>
                 <p className="px-3.5 py-1.5 text-[10px] font-bold text-slate-450 uppercase tracking-widest flex items-center gap-1.5 select-none text-left">
@@ -994,12 +1049,93 @@ function ItemCombobox({
   )
 }
 
+/**
+ * Optional discount on one line: a % or a ₦ amount off the line total. Shows as a small "Add
+ * discount" link until used, so invoices without line discounts look the same as before.
+ */
+function LineDiscountField({
+  type,
+  value,
+  discountAmount,
+  open,
+  onOpen,
+  onTypeChange,
+  onValueChange,
+  onClear,
+}: {
+  type: 'PERCENTAGE' | 'FIXED'
+  value: number | undefined
+  discountAmount: number
+  open: boolean
+  onOpen: () => void
+  onTypeChange: (type: 'PERCENTAGE' | 'FIXED') => void
+  onValueChange: (value: number | undefined) => void
+  onClear: () => void
+}) {
+  if (!open && !(value && value > 0)) {
+    return (
+      <button
+        type="button"
+        onClick={onOpen}
+        className="self-start text-xs font-semibold text-[#0037b0] hover:underline"
+      >
+        + Add discount
+      </button>
+    )
+  }
+  return (
+    <div className="flex items-center gap-2">
+      <span className="text-xs font-semibold text-slate-500 shrink-0">Discount</span>
+      <Input
+        type="number"
+        step={type === 'PERCENTAGE' ? '1' : '0.01'}
+        min="0"
+        max={type === 'PERCENTAGE' ? '100' : undefined}
+        aria-label="Line discount"
+        autoFocus={open && !value}
+        className="w-24 text-right h-9 rounded-xl"
+        value={value ?? ''}
+        onChange={(e) => onValueChange(e.target.value === '' ? undefined : Number(e.target.value))}
+      />
+      <div className="flex rounded-xl bg-slate-100 p-0.5 border border-slate-200/60 shrink-0">
+        {(['PERCENTAGE', 'FIXED'] as const).map((t) => (
+          <button
+            key={t}
+            type="button"
+            onClick={() => onTypeChange(t)}
+            className={cn(
+              'px-2.5 py-1 text-xs font-bold rounded-lg transition-all',
+              type === t ? 'bg-white text-[#0037b0] shadow-sm' : 'text-slate-400 hover:text-[#0037b0]',
+            )}
+          >
+            {t === 'PERCENTAGE' ? '%' : '₦'}
+          </button>
+        ))}
+      </div>
+      {discountAmount > 0 && (
+        <span className="text-xs font-semibold text-emerald-600 tabular-nums whitespace-nowrap">-{formatCurrency(discountAmount)}</span>
+      )}
+      <button
+        type="button"
+        aria-label="Remove line discount"
+        onClick={onClear}
+        className="p-1 text-slate-400 hover:text-rose-600 rounded-lg"
+      >
+        <HugeiconsIcon icon={Cancel01Icon} size={14} />
+      </button>
+    </div>
+  )
+}
+
 const invoiceItemSchema = z.object({
   serviceItemId: z.string().optional(),
   inventoryItemId: z.string().optional(),
+  menuItemId: z.string().optional(),
   description: z.string(),
   quantity: z.number().min(0.01, 'Quantity must be greater than 0'),
   unitPrice: z.number().min(0, 'Price must be 0 or greater'),
+  discountType: z.enum(['PERCENTAGE', 'FIXED']).optional(),
+  discountValue: z.number().min(0, 'Discount must be 0 or more').optional(),
 })
 
 const installmentSchema = z.object({
@@ -1059,6 +1195,15 @@ export function NewInvoicePage() {
     queryFn: () => inventoryApi.list(),
   })
 
+  // Restaurants can bill their dishes, e.g. for a catering job
+  const { hasPos } = useOrgModules()
+  const { isRestaurant } = usePosMode()
+  const { data: menuItems } = useQuery({
+    queryKey: ['menu-items', 'all'],
+    queryFn: () => menuItemsApi.list(),
+    enabled: hasPos && isRestaurant,
+  })
+
   const { data: organization } = useQuery({
     queryKey: ['organization'],
     queryFn: () => organizationsApi.getCurrent(),
@@ -1084,7 +1229,7 @@ export function NewInvoicePage() {
       clientId: preselectedClientId,
       issueDate: new Date().toISOString().split('T')[0],
       dueDate: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-      items: [{ serviceItemId: undefined, inventoryItemId: undefined, description: '', quantity: 1, unitPrice: 0 }],
+      items: [{ serviceItemId: undefined, inventoryItemId: undefined, menuItemId: undefined, description: '', quantity: 1, unitPrice: 0 }],
       discountType: 'PERCENTAGE',
       discountPercent: 0,
       installments: [],
@@ -1135,8 +1280,18 @@ export function NewInvoicePage() {
 
   const handleItemSelect = (
     index: number,
-    selection: { kind: 'service'; id: string; item?: ServiceItem } | { kind: 'inventory'; id: string; item?: InventoryItem } | { kind: 'custom' },
+    selection: ItemSelection,
   ) => {
+    if (selection.kind === 'menu') {
+      setValue(`items.${index}.menuItemId`, selection.item.id)
+      setValue(`items.${index}.serviceItemId`, undefined)
+      setValue(`items.${index}.inventoryItemId`, undefined)
+      setValue(`items.${index}.description`, selection.item.name)
+      setValue(`items.${index}.unitPrice`, selection.item.price)
+      if (!getValues(`items.${index}.quantity`)) setValue(`items.${index}.quantity`, 1)
+      return
+    }
+    setValue(`items.${index}.menuItemId`, undefined)
     if (selection.kind === 'custom') {
       setValue(`items.${index}.serviceItemId`, undefined)
       setValue(`items.${index}.inventoryItemId`, undefined)
@@ -1179,16 +1334,47 @@ export function NewInvoicePage() {
   const watchItems = watch('items') || []
   const watchDiscountType = watch('discountType') || 'PERCENTAGE'
   const watchDiscount = watch('discountPercent') || 0
-  const subtotal = watchItems.reduce((sum, item) => {
-    return sum + (item?.quantity || 0) * (item?.unitPrice || 0)
-  }, 0)
-  const discountAmount = watchDiscountType === 'FIXED'
-    ? Math.min(watchDiscount, subtotal)
-    : subtotal * (watchDiscount / 100)
-  const afterDiscount = subtotal - discountAmount
   const watchTaxRate = watch('taxRate') ?? 0
-  const vat = watchTaxRate > 0 ? afterDiscount * (watchTaxRate / 100) : 0
-  const total = afterDiscount + vat
+  // Same maths as the server (lib/invoiceTotals.ts mirrors it), so the form shows what gets saved
+  const totals = invoiceTotals(
+    watchItems.map((item) => ({
+      quantity: item?.quantity || 0,
+      unitPrice: item?.unitPrice || 0,
+      discountType: item?.discountType,
+      discountValue: item?.discountValue,
+    })),
+    { type: watchDiscountType, value: watchDiscount },
+    watchTaxRate,
+  )
+  const { subtotal, discountAmount, total } = totals
+  const vat = totals.taxAmount
+
+  // Which lines have their discount field open (by field id), before a value is typed
+  const [openLineDiscounts, setOpenLineDiscounts] = useState<Set<string>>(new Set())
+  const lineDiscountProps = (index: number, fieldId: string) => {
+    const item = watchItems[index]
+    return {
+      type: item?.discountType ?? 'PERCENTAGE',
+      value: item?.discountValue,
+      discountAmount: totals.lines[index]?.discountAmount ?? 0,
+      open: openLineDiscounts.has(fieldId),
+      onOpen: () => setOpenLineDiscounts((prev) => new Set(prev).add(fieldId)),
+      onTypeChange: (type: 'PERCENTAGE' | 'FIXED') => setValue(`items.${index}.discountType`, type),
+      onValueChange: (value: number | undefined) => {
+        if (!item?.discountType) setValue(`items.${index}.discountType`, 'PERCENTAGE')
+        setValue(`items.${index}.discountValue`, value, { shouldValidate: true })
+      },
+      onClear: () => {
+        setValue(`items.${index}.discountValue`, undefined)
+        setValue(`items.${index}.discountType`, undefined)
+        setOpenLineDiscounts((prev) => {
+          const next = new Set(prev)
+          next.delete(fieldId)
+          return next
+        })
+      },
+    }
+  }
 
   const createMutation = useMutation({
     mutationFn: (data: InvoiceFormData) => {
@@ -1206,9 +1392,13 @@ export function NewInvoicePage() {
         items: data.items.map(item => ({
           serviceItemId: item.serviceItemId,
           inventoryItemId: item.inventoryItemId,
+          menuItemId: item.menuItemId,
           description: item.description,
           quantity: Number(item.quantity),
           unitPrice: Number(item.unitPrice),
+          ...(item.discountValue && item.discountValue > 0
+            ? { discountType: item.discountType ?? 'PERCENTAGE', discountValue: Number(item.discountValue) }
+            : {}),
         })),
         installments: enableInstallments && data.installments && data.installments.length > 0
           ? data.installments.map(inst => ({
@@ -1428,7 +1618,7 @@ export function NewInvoicePage() {
                     variant="outline"
                     size="sm"
                     className="h-10 rounded-xl"
-                    onClick={() => append({ serviceItemId: undefined, inventoryItemId: undefined, description: '', quantity: 1, unitPrice: 0 })}
+                    onClick={() => append({ serviceItemId: undefined, inventoryItemId: undefined, menuItemId: undefined, description: '', quantity: 1, unitPrice: 0 })}
                   >
                     <HugeiconsIcon icon={PlusSignIcon} size={16} strokeWidth={1.5} className="mr-2" />
                     Add Item
@@ -1449,7 +1639,8 @@ export function NewInvoicePage() {
                     {fields.map((field, index) => {
                       const quantity = watchItems[index]?.quantity || 0
                       const unitPrice = watchItems[index]?.unitPrice || 0
-                      const amount = quantity * unitPrice
+                      const amount = totals.lines[index]?.amount ?? quantity * unitPrice
+                      const lineDiscount = totals.lines[index]?.discountAmount ?? 0
                       const invItemId = watchItems[index]?.inventoryItemId
                       const invItem = invItemId ? inventoryItems?.find((i) => i.id === invItemId) : null
                       const stockWarning = invItem && quantity > invItem.availableQuantity
@@ -1462,10 +1653,12 @@ export function NewInvoicePage() {
                             <ItemCombobox
                               serviceItems={serviceItems || []}
                               inventoryItems={inventoryItems || []}
+                              menuItems={menuItems || []}
                               onSelect={(sel) => handleItemSelect(index, sel)}
                               value={{
                                 serviceItemId: watchItems[index]?.serviceItemId,
-                                inventoryItemId: watchItems[index]?.inventoryItemId
+                                inventoryItemId: watchItems[index]?.inventoryItemId,
+                                menuItemId: watchItems[index]?.menuItemId
                               }}
                               onCreateItemClick={(kind, name) => {
                                 setModalItemInitialKind(kind)
@@ -1480,6 +1673,10 @@ export function NewInvoicePage() {
                               {...register(`items.${index}.description`)}
                               error={errors.items?.[index]?.description?.message}
                             />
+                            <LineDiscountField {...lineDiscountProps(index, field.id)} />
+                            {errors.items?.[index]?.discountValue?.message && (
+                              <p className="text-xs text-rose-600">{errors.items[index]?.discountValue?.message}</p>
+                            )}
                           </div>
                           
                           <div className="col-span-2 flex flex-col gap-2">
@@ -1510,7 +1707,10 @@ export function NewInvoicePage() {
                             />
                           </div>
 
-                          <div className="col-span-2 flex items-center justify-end h-11">
+                          <div className="col-span-2 flex flex-col items-end justify-center min-h-11">
+                            {lineDiscount > 0 && (
+                              <span className="text-xs text-slate-400 line-through tabular-nums">{formatCurrency(amount + lineDiscount)}</span>
+                            )}
                             <span className="font-semibold text-slate-800 tabular-nums">{formatCurrency(amount)}</span>
                           </div>
 
@@ -1919,7 +2119,7 @@ export function NewInvoicePage() {
                     className="h-9 text-xs rounded-xl"
                     onClick={() => {
                       const newIdx = fields.length
-                      append({ serviceItemId: undefined, inventoryItemId: undefined, description: '', quantity: 1, unitPrice: 0 })
+                      append({ serviceItemId: undefined, inventoryItemId: undefined, menuItemId: undefined, description: '', quantity: 1, unitPrice: 0 })
                       setActiveItemIndex(newIdx)
                       setIsItemDrawerOpen(true)
                     }}
@@ -1938,7 +2138,8 @@ export function NewInvoicePage() {
                       {fields.map((field, index) => {
                         const quantity = watchItems[index]?.quantity || 0
                         const unitPrice = watchItems[index]?.unitPrice || 0
-                        const amount = quantity * unitPrice
+                        const amount = totals.lines[index]?.amount ?? quantity * unitPrice
+                        const lineDiscount = totals.lines[index]?.discountAmount ?? 0
                         const desc = watchItems[index]?.description || 'No description'
                         const invItemId = watchItems[index]?.inventoryItemId
                         const invItem = invItemId ? inventoryItems?.find((i) => i.id === invItemId) : null
@@ -1961,6 +2162,9 @@ export function NewInvoicePage() {
                               <p className="text-xs text-slate-400 font-medium">
                                 {quantity} × {formatCurrency(unitPrice)}
                               </p>
+                              {lineDiscount > 0 && (
+                                <p className="text-xs text-emerald-600 font-semibold">-{formatCurrency(lineDiscount)} discount</p>
+                              )}
                               {stockWarning && (
                                 <p className="text-[10px] text-amber-600 font-semibold flex items-center gap-1">
                                   <HugeiconsIcon icon={AlertCircleIcon} size={10} className="shrink-0" />
@@ -2397,10 +2601,12 @@ export function NewInvoicePage() {
               <ItemCombobox
                 serviceItems={serviceItems || []}
                 inventoryItems={inventoryItems || []}
+                menuItems={menuItems || []}
                 onSelect={(sel) => handleItemSelect(activeItemIndex, sel)}
                 value={{
                   serviceItemId: watchItems[activeItemIndex]?.serviceItemId,
-                  inventoryItemId: watchItems[activeItemIndex]?.inventoryItemId
+                  inventoryItemId: watchItems[activeItemIndex]?.inventoryItemId,
+                  menuItemId: watchItems[activeItemIndex]?.menuItemId
                 }}
                 onCreateItemClick={(kind, name) => {
                   setModalItemInitialKind(kind)
@@ -2461,10 +2667,12 @@ export function NewInvoicePage() {
               </div>
             </div>
 
+            <LineDiscountField {...lineDiscountProps(activeItemIndex, fields[activeItemIndex]?.id ?? String(activeItemIndex))} />
+
             <div className="border-t border-slate-100 pt-4 flex items-center justify-between">
               <span className="text-sm font-semibold text-slate-500">Amount:</span>
               <span className="text-lg font-black text-slate-800 tabular-nums">
-                {formatCurrency((watchItems[activeItemIndex]?.quantity || 0) * (watchItems[activeItemIndex]?.unitPrice || 0))}
+                {formatCurrency(totals.lines[activeItemIndex]?.amount ?? 0)}
               </span>
             </div>
 
@@ -2489,7 +2697,8 @@ export function NewInvoicePage() {
                   const valid = await trigger([
                     `items.${activeItemIndex}.description`,
                     `items.${activeItemIndex}.quantity`,
-                    `items.${activeItemIndex}.unitPrice`
+                    `items.${activeItemIndex}.unitPrice`,
+                    `items.${activeItemIndex}.discountValue`,
                   ])
                   if (valid) {
                     setIsItemDrawerOpen(false)

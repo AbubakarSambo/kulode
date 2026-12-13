@@ -53,6 +53,8 @@ const registerSchema = z.object({
     .min(8, 'Password must be at least 8 characters')
     .regex(/[A-Z]/, 'Must contain an uppercase letter')
     .regex(/[\d\W]/, 'Must contain a number or special character'),
+  // Honeypot: real people never see or fill this. The API silently drops any signup that has it.
+  _hp: z.string().optional(),
 })
 
 type RegisterForm = z.infer<typeof registerSchema>
@@ -219,6 +221,11 @@ function SharedFields({
 
   return (
     <>
+      {/* Honeypot. Off-screen rather than display:none, which some bots skip. */}
+      <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
+        <label htmlFor="_hp">Leave this empty</label>
+        <input id="_hp" type="text" tabIndex={-1} autoComplete="off" {...form.register('_hp')} />
+      </div>
       <div className="space-y-2">
         <Label htmlFor="organizationName" className="text-xs font-bold uppercase tracking-wider text-slate-500" required>
           Organization Name

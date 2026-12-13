@@ -13,9 +13,11 @@ import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { EmailService } from '../email/email.service';
+import { emailDomain, SignupContext } from './signup-context';
 import { RegisterDto, LoginDto, AuthResponseDto, VerifyEmailDto, SetPasswordDto, ResendVerificationDto, ForgotPasswordDto, ResetPasswordDto, MagicLinkRegisterDto, PinLoginDto, CreateOrganizationDto } from './dto';
 import { TokenType, PosMode, Prisma } from '@prisma/client';
-import { PIN_ELIGIBLE_ROLES, Role } from '../../common';
+import { hasPermission, PIN_ELIGIBLE_ROLES, Role } from '../../common';
+import { recordSignIn } from '../../common/user-activity';
 
 @Injectable()
 export class AuthService {
@@ -28,8 +30,13 @@ export class AuthService {
     private emailService: EmailService,
   ) {}
 
-  async register(dto: RegisterDto): Promise<{ message: string; email: string }> {
+  private describe(email: string, ctx: SignupContext): string {
+    return `emailDomain=${emailDomain(email)} ip=${ctx.ip ?? '-'} origin=${ctx.origin ?? '-'} ua="${ctx.userAgent ?? '-'}"`;
+  }
+
+  async register(dto: RegisterDto, ctx: SignupContext = {}): Promise<{ message: string; email: string }> {
     if (dto._hp) {
+      this.logger.warn(`Signup blocked by honeypot method=password ${this.describe(dto.email, ctx)}`);
       return {
         message: 'Registration successful. Please check your email to verify your account.',
         email: dto.email.toLowerCase(),
@@ -106,14 +113,19 @@ export class AuthService {
       dto.posMode,
     );
 
+    this.logger.log(
+      `Signup created method=password orgId=${result.user.organizationId} userId=${result.user.id} ${this.describe(dto.email, ctx)}`,
+    );
+
     return {
       message: 'Registration successful. Please check your email to verify your account.',
       email: dto.email.toLowerCase(),
     };
   }
 
-  async registerMagicLink(dto: MagicLinkRegisterDto): Promise<{ message: string; email: string }> {
+  async registerMagicLink(dto: MagicLinkRegisterDto, ctx: SignupContext = {}): Promise<{ message: string; email: string }> {
     if (dto._hp) {
+      this.logger.warn(`Signup blocked by honeypot method=magic_link ${this.describe(dto.email, ctx)}`);
       return {
         message: 'Account created. Please check your email to activate your account.',
         email: dto.email.toLowerCase(),
@@ -179,6 +191,10 @@ export class AuthService {
       result.token,
     );
 
+    this.logger.log(
+      `Signup created method=magic_link orgId=${result.user.organizationId} userId=${result.user.id} ${this.describe(dto.email, ctx)}`,
+    );
+
     return {
       message: 'Account created. Please check your email to activate your account.',
       email: dto.email.toLowerCase(),
@@ -231,6 +247,7 @@ export class AuthService {
       }
 
       const accessToken = this.generateToken(user);
+      await recordSignIn(this.prisma, user.id);
 
       return this.buildAuthResponse(user, accessToken);
     } catch (error) {
@@ -270,6 +287,7 @@ export class AuthService {
             organizationId: u.organizationId,
             organizationName: org.name,
             isPlatformAdmin: u.isPlatformAdmin,
+            isPlatformManager: u.isPlatformManager,
             plan: {
               planTier: org.planTier,
               subscriptionStatus: org.subscriptionStatus,
@@ -335,6 +353,7 @@ export class AuthService {
     });
 
     const accessToken = this.generateToken(user);
+    await recordSignIn(this.prisma, user.id);
 
     return {
       accessToken,
@@ -350,6 +369,7 @@ export class AuthService {
         organizationId: user.organizationId,
         organizationName: user.organization.name,
         isPlatformAdmin: user.isPlatformAdmin,
+        isPlatformManager: user.isPlatformManager,
         plan: {
           planTier: user.organization.planTier,
           subscriptionStatus: user.organization.subscriptionStatus,
@@ -415,6 +435,7 @@ export class AuthService {
     });
 
     const accessToken = this.generateToken(user);
+    await recordSignIn(this.prisma, user.id);
 
     return {
       accessToken,
@@ -428,6 +449,7 @@ export class AuthService {
         organizationId: user.organizationId,
         organizationName: user.organization.name,
         isPlatformAdmin: user.isPlatformAdmin,
+        isPlatformManager: user.isPlatformManager,
         plan: {
           planTier: user.organization.planTier,
           subscriptionStatus: user.organization.subscriptionStatus,
@@ -590,6 +612,7 @@ export class AuthService {
     });
 
     const accessToken = this.generateToken(user);
+    await recordSignIn(this.prisma, user.id);
 
     return {
       accessToken,
@@ -602,6 +625,7 @@ export class AuthService {
         organizationId: user.organizationId,
         organizationName: user.organization.name,
         isPlatformAdmin: user.isPlatformAdmin,
+        isPlatformManager: user.isPlatformManager,
       },
     };
   }
@@ -677,6 +701,7 @@ export class AuthService {
       throw new UnauthorizedException('Account is deactivated');
     }
 
+    await recordSignIn(this.prisma, user.id);
     return { token: this.generateToken(user), isNewUser };
   }
 
@@ -747,6 +772,7 @@ export class AuthService {
       organizationId: user.organizationId,
       organizationName: user.organization.name,
       isPlatformAdmin: user.isPlatformAdmin,
+      isPlatformManager: user.isPlatformManager,
       plan: {
         planTier: user.organization.planTier,
         subscriptionStatus: user.organization.subscriptionStatus,
@@ -813,7 +839,7 @@ export class AuthService {
       { expiresIn: AuthService.IMPERSONATION_TTL_SECONDS },
     );
     const response = this.buildAuthResponse(
-      { ...admin, organizationId: target.id, roles, businessRole: null, isPlatformAdmin: false, organization: target },
+      { ...admin, organizationId: target.id, roles, businessRole: null, isPlatformAdmin: false, isPlatformManager: false, organization: target },
       accessToken,
     );
     return {
@@ -860,6 +886,7 @@ export class AuthService {
         organizationId: user.organizationId,
         organizationName: user.organization.name,
         isPlatformAdmin: user.isPlatformAdmin,
+        isPlatformManager: user.isPlatformManager,
         plan: {
           planTier: user.organization.planTier,
           subscriptionStatus: user.organization.subscriptionStatus,
@@ -947,9 +974,10 @@ export class AuthService {
   // always present) plus any additional UserOrganization memberships. A chain admin invited into
   // other restaurants will have rows beyond the default; most users will only ever see the one.
   async getMyOrganizations(userId: string) {
+    const organizationFields = { id: true, name: true, slug: true, enabledModules: true } as const;
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { organizationId: true, roles: true, organization: { select: { id: true, name: true, slug: true } } },
+      select: { organizationId: true, roles: true, organization: { select: organizationFields } },
     });
     if (!user) return [];
 
@@ -958,10 +986,22 @@ export class AuthService {
       select: {
         organizationId: true,
         roles: true,
-        organization: { select: { id: true, name: true, slug: true } },
+        organization: { select: organizationFields },
       },
       orderBy: { createdAt: 'asc' },
     });
+
+    // Businesses this user is only in to set them up for someone else (platform managers).
+    const setups = await this.prisma.orgSetup.findMany({
+      where: { managerId: userId, accessEndedAt: null },
+      select: { organizationId: true },
+    });
+    const setupOrgIds = new Set(setups.map((s) => s.organizationId));
+
+    // Whether the org belongs in the "All businesses" view: it has a sales dashboard, the user's
+    // role there can open it, and it's one of their own rather than one they're setting up.
+    const hasSalesDashboard = (organizationId: string, roles: string[], enabledModules: string) =>
+      enabledModules !== 'INVOICING' && hasPermission(roles, 'POS_DASHBOARD_VIEW') && !setupOrgIds.has(organizationId);
 
     // The default org always comes from the User row itself, not a membership row: users created
     // after the 2026-10-09 backfill never got one, and the User row's roles are the ones the JWT
@@ -973,6 +1013,7 @@ export class AuthService {
         organizationSlug: user.organization.slug,
         roles: user.roles,
         isDefault: true,
+        hasSalesDashboard: hasSalesDashboard(user.organizationId, user.roles, user.organization.enabledModules),
       },
       ...memberships.map((m) => ({
         organizationId: m.organizationId,
@@ -980,6 +1021,7 @@ export class AuthService {
         organizationSlug: m.organization.slug,
         roles: m.roles,
         isDefault: false,
+        hasSalesDashboard: hasSalesDashboard(m.organizationId, m.roles, m.organization.enabledModules),
       })),
     ];
   }
@@ -1010,6 +1052,15 @@ export class AuthService {
 
     if (!membership) {
       throw new UnauthorizedException('You do not have access to this organization');
+    }
+
+    const expiredSetup = await this.prisma.orgSetup.findFirst({
+      where: { organizationId, managerId: userId, accessEndedAt: null, accessExpiresAt: { lte: new Date() } },
+      select: { id: true },
+    });
+    // 403 rather than 401, which the client treats as a signed-out session.
+    if (expiredSetup) {
+      throw new ForbiddenException('Your setup access to this business has ended');
     }
 
     const target = await this.prisma.organization.findUniqueOrThrow({ where: { id: organizationId } });
@@ -1057,7 +1108,7 @@ export class AuthService {
   }
 
   // Everything a brand-new organization needs, starting with a 30-day Pro trial.
-  private async createOrganizationWithDefaults(
+  async createOrganizationWithDefaults(
     tx: Prisma.TransactionClient,
     opts: { name: string; slug: string; email: string; posMode?: PosMode },
   ) {
@@ -1090,7 +1141,7 @@ export class AuthService {
     return organization;
   }
 
-  private async generateUniqueSlug(name: string): Promise<string> {
+  async generateUniqueSlug(name: string): Promise<string> {
     const baseSlug = this.generateSlug(name);
     let slug = baseSlug;
     let counter = 2;
