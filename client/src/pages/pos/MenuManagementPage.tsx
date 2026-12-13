@@ -12,7 +12,9 @@ import { Header } from '@/components/layout'
 import { Button, Input, Label, Textarea, Card, CardContent, Badge, ConfirmDialog, EmptyState, SearchableSelect } from '@/components/ui'
 import { Modal } from '@/components/shared/Modal'
 import { CsvImportModal, type CsvColumn } from '@/components/shared/CsvImportModal'
-import { menuCategoriesApi, menuItemsApi } from '@/api'
+import { menuCategoriesApi, menuItemsApi, printersApi } from '@/api'
+import { UnprintedItemsNotice } from '@/components/pos/UnprintedItemsNotice'
+import { unprintedMenuItems } from '@/lib/printRouting'
 import { formatCurrency, cn } from '@/lib/utils'
 import type { MenuItem } from '@/types'
 import { InventoryIcon } from '@/components/ui/CustomIcons'
@@ -86,6 +88,14 @@ export function MenuManagementPage() {
     queryKey: ['menu-items'],
     queryFn: () => menuItemsApi.list(),
   })
+
+  // Items no kitchen or bar printer will print: a new category nobody linked to a printer.
+  const { data: printers } = useQuery({
+    queryKey: ['printers'],
+    queryFn: () => printersApi.list(),
+    enabled: canManage,
+  })
+  const unprinted = canManage && printers && items ? unprintedMenuItems(printers, items) : []
 
   const query = search.trim().toLowerCase()
   const searched = query
@@ -261,6 +271,7 @@ export function MenuManagementPage() {
       />
 
       <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <UnprintedItemsNotice items={unprinted} showPrintersLink />
         {!!items?.length && (
           <div className="relative mb-4">
             <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />

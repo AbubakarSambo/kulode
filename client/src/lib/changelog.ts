@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.13.1': {
+    version: '1.13.1',
+    date: '2026-12-13',
+    title: 'Warning When Menu Items Will Not Print',
+    type: 'patch',
+    features: [
+      {
+        title: 'Spot Items That Print Nowhere',
+        description: "The Menu and Printers screens now warn you when some items won't print in the kitchen or at the bar because their category isn't set on any printer, and show which categories to add.",
+        tag: 'Stability',
+      },
+    ],
+  },
   '1.13.0': {
     version: '1.13.0',
     date: '2026-12-13',
