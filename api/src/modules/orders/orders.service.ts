@@ -2037,17 +2037,31 @@ export class OrdersService {
 
       // 3. Charge the correct customer for the same order. Throws (and rolls back the whole
       // transaction) if they lack the balance/credit to cover it.
-      const payment = await tx.payment.create({
-        data: {
-          organizationId,
-          orderId: id,
-          recordedById: userId,
-          amount,
-          paymentMethod: 'WALLET',
-          paymentDate: new Date(),
-          notes: `Payment reassigned from another customer: ${dto.reason}`,
-        },
-      });
+      //
+      // It is the same sale paid by a different customer, so the order keeps its one WALLET
+      // payment row (same amount, same date) and only the wallet movements change. Adding a
+      // second payment row made every payment total (shift report, sales by payment method)
+      // count the order twice. A new row is created only if the original can't be found.
+      const reassignNote = `Payment reassigned from another customer: ${dto.reason}`;
+      const original = debit.paymentId
+        ? await tx.payment.findFirst({ where: { id: debit.paymentId, orderId: id, organizationId } })
+        : null;
+      const payment = original
+        ? await tx.payment.update({
+            where: { id: original.id },
+            data: { notes: original.notes ? `${original.notes}\n${reassignNote}` : reassignNote },
+          })
+        : await tx.payment.create({
+            data: {
+              organizationId,
+              orderId: id,
+              recordedById: userId,
+              amount,
+              paymentMethod: 'WALLET',
+              paymentDate: new Date(),
+              notes: reassignNote,
+            },
+          });
       await this.walletService.debit(tx, organizationId, dto.toCustomerId, userId, {
         amount,
         type: 'ORDER_DEBIT',

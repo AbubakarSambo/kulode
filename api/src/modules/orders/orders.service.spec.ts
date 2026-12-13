@@ -39,7 +39,7 @@ function createTxMock() {
     },
     loyaltyReward: { updateMany: jest.fn() },
     restaurantTable: { update: jest.fn() },
-    payment: { create: jest.fn() },
+    payment: { create: jest.fn(), findFirst: jest.fn(), update: jest.fn() },
     user: { findUnique: jest.fn() },
     // Only reassignPayment reads these directly (WalletService itself is mocked wholesale, so
     // its own tx.customer/tx.walletTransaction usage never reaches this mock).
@@ -709,6 +709,8 @@ describe('OrdersService — status transitions across the waiter/cashier split',
       prisma.__tx.order.findFirst.mockResolvedValue(orderWith({ customerId: FROM_CUSTOMER_ID }));
       prisma.__tx.customer.findFirst.mockResolvedValue({ id: TO_CUSTOMER_ID, organizationId: ORG_ID });
       prisma.__tx.walletTransaction.findMany.mockResolvedValue([walletDebitWith({})]);
+      prisma.__tx.payment.findFirst.mockResolvedValue({ id: 'payment-old-1', amount: 5000, paymentMethod: 'WALLET', notes: null });
+      prisma.__tx.payment.update.mockImplementation(async ({ where }: { where: { id: string } }) => ({ id: where.id }));
       prisma.__tx.payment.create.mockResolvedValue({ id: 'payment-new-1', amount: 5000, paymentMethod: 'WALLET' });
       prisma.__tx.order.findUniqueOrThrow.mockResolvedValue(orderWith({ customerId: TO_CUSTOMER_ID }));
     });
@@ -770,18 +772,16 @@ describe('OrdersService — status transitions across the waiter/cashier split',
         data: { customerId: TO_CUSTOMER_ID },
       });
 
-      // 3. A new payment record is created and the correct customer is charged for it.
-      expect(prisma.__tx.payment.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            organizationId: ORG_ID,
-            orderId: ORDER_ID,
-            recordedById: USER_ID,
-            amount: 5000,
-            paymentMethod: 'WALLET',
-          }),
-        }),
-      );
+      // 3. The order keeps its one payment row (noted), and the correct customer is charged
+      // against it — no second payment, so payment totals count the order once.
+      expect(prisma.__tx.payment.findFirst).toHaveBeenCalledWith({
+        where: { id: 'payment-old-1', orderId: ORDER_ID, organizationId: ORG_ID },
+      });
+      expect(prisma.__tx.payment.update).toHaveBeenCalledWith({
+        where: { id: 'payment-old-1' },
+        data: { notes: `Payment reassigned from another customer: ${dto.reason}` },
+      });
+      expect(prisma.__tx.payment.create).not.toHaveBeenCalled();
       expect(walletService.debit).toHaveBeenCalledWith(
         prisma.__tx,
         ORG_ID,
@@ -791,12 +791,40 @@ describe('OrdersService — status transitions across the waiter/cashier split',
           amount: 5000,
           type: 'ORDER_DEBIT',
           orderId: ORDER_ID,
-          paymentId: 'payment-new-1',
+          paymentId: 'payment-old-1',
           notes: dto.reason,
         }),
       );
 
       expect(result).toMatchObject({ customerId: TO_CUSTOMER_ID });
+    });
+
+    it('keeps an existing payment note and adds the reassignment under it', async () => {
+      prisma.__tx.payment.findFirst.mockResolvedValue({ id: 'payment-old-1', notes: 'Paid at the bar' });
+
+      await service.reassignPayment(ORG_ID, ORDER_ID, USER_ID, dto);
+
+      expect(prisma.__tx.payment.update).toHaveBeenCalledWith({
+        where: { id: 'payment-old-1' },
+        data: { notes: `Paid at the bar\nPayment reassigned from another customer: ${dto.reason}` },
+      });
+    });
+
+    it('records a payment only when the original payment row cannot be found', async () => {
+      prisma.__tx.payment.findFirst.mockResolvedValue(null);
+
+      await service.reassignPayment(ORG_ID, ORDER_ID, USER_ID, dto);
+
+      expect(prisma.__tx.payment.create).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ orderId: ORDER_ID, amount: 5000, paymentMethod: 'WALLET' }) }),
+      );
+      expect(walletService.debit).toHaveBeenCalledWith(
+        prisma.__tx,
+        ORG_ID,
+        TO_CUSTOMER_ID,
+        USER_ID,
+        expect.objectContaining({ paymentId: 'payment-new-1' }),
+      );
     });
 
     it('rolls back the whole correction when the correct customer lacks balance/credit to cover it', async () => {

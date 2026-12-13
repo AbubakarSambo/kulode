@@ -89,6 +89,15 @@ customer doesn't have enough balance or credit, nothing changes. This only works
 from one wallet; anything mixed needs to be fixed by hand (escalate). A paid order's customer
 can only be changed on the **same business day**, with a reason.
 
+The order keeps its one wallet payment, on the day it was first paid; only who paid it changes. Sales and
+payment figures count the order once. (Before December 2026 a reassigned order showed a second wallet
+payment and was counted twice in wallet sales; those orders have been corrected. A shift that was already
+closed keeps the figures it was closed with.)
+
+To move **one item** of a paid order to another customer, there is no button: a manager uses wallet
+**Adjust** twice, adding the item's price back to the first customer and taking it from the second, with
+the same reason (naming the order and item) on both.
+
 ## Deleting a customer
 
 **Delete** hides the customer; their past orders keep them. (Anyone signed in can currently do this; see
@@ -121,6 +130,11 @@ the drawer.
 - `api/src/modules/wallet/wallet.service.ts`: top-up (`TOPUP`, methods CASH/BANK_TRANSFER/CARD/OTHER),
   adjust (signed, reason required), charge with credit-limit check and optional approval.
 - Credit approval decision: `OrdersService` (around `creditSaleApproval`).
+- Reassign (`OrdersService.reassignPayment`): REFUND to the old customer and ORDER_DEBIT to the new one both
+  point at the order's original WALLET `Payment`, which gets the reason appended to its notes. Until Dec
+  2026 it created a second Payment row, so payment sums doubled the order; migration
+  `20261216090000_merge_reassigned_wallet_payments` merged the 26 existing ones (3 businesses, ₦3.89M).
+  Stored `ShiftPaymentBreakdown` rows of shifts closed before the fix were not rewritten.
 - Credit limit changes are logged in `CustomerCreditChange`. The schema comment on `Customer.creditLimit`
   says Admin only; the permission (`CUSTOMER_CREDIT`) is Manager and up.
 - Phone rules: `api/src/common/phone.ts`; duplicates `PHONE_EXISTS` in `phone-capture.service.ts`.
