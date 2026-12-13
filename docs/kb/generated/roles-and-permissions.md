@@ -18,6 +18,7 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 | `ORDER_APPROVE` | NEEDS REVIEW: no comment in the source | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  | ✓ | ✓ |
 | `PAYMENT_TAKE` | Close an order and take payment (incl. Paystack checkout) | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  | ✓ | ✓ |
 | `PAYMENT_REASSIGN` | Move a payment that landed on the wrong customer — a correction, so it sits above the cashier | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  | ✓ |
+| `ORDER_MOVE_TO_CUSTOMER` | Move items of a paid wallet order onto another customer's account (moves debt between people). | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
 | `ONLINE_ORDERS_HANDLE` | Online orders: see them, accept them, say they're ready. Declining needs ORDER_APPROVE. | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  | ✓ | ✓ |
 | `ONLINE_ORDERS_REFUND` | Record that a declined or held payment has been refunded | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
 | `POS_PAYMENTS_VIEW` | POS payments list | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |
@@ -402,6 +403,7 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 | POST | `/orders/verify-approver` | `PAYMENT_TAKE` |  |
 | POST | `/orders/:id/close` | `PAYMENT_TAKE` |  |
 | POST | `/orders/:id/reassign-payment` | `PAYMENT_REASSIGN` |  |
+| POST | `/orders/:id/move-to-customer` | `ORDER_MOVE_TO_CUSTOMER` |  |
 | POST | `/orders/:id/paystack-checkout` | `PAYMENT_TAKE` |  |
 | POST | `/orders/print-bill-preview` | Any signed-in user |  |
 | POST | `/orders/:id/print-bill` | Any signed-in user |  |

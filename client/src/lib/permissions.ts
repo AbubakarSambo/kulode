@@ -51,6 +51,8 @@ export const PERMISSIONS = {
   PAYMENT_TAKE: [...CASHIER_UP, ...LEGACY],
   // Move a payment that landed on the wrong customer — a correction, so it sits above the cashier
   PAYMENT_REASSIGN: [...SUPERVISOR_UP, 'ACCOUNTANT'],
+  // Move items of a paid wallet order onto another customer's account (moves debt between people).
+  ORDER_MOVE_TO_CUSTOMER: MANAGER_UP,
   // Online orders: see them, accept them, say they're ready. Declining needs ORDER_APPROVE.
   ONLINE_ORDERS_HANDLE: [...CASHIER_UP, ...LEGACY],
   // Record that a declined or held payment has been refunded

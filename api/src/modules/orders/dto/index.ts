@@ -13,6 +13,7 @@ export { MergeOrderDto } from './merge-order.dto';
 export { MoveOrderItemsDto } from './move-order-items.dto';
 export { ApplyDiscountDto } from './apply-discount.dto';
 export { ReassignOrderPaymentDto } from './reassign-order-payment.dto';
+export { MoveItemsToCustomerDto, MoveItemToCustomerLineDto } from './move-items-to-customer.dto';
 export { CancelOrderDto } from './cancel-order.dto';
 export { PrintBillPreviewDto } from './print-bill-preview.dto';
 export { RedeemRewardDto } from './redeem-reward.dto';
