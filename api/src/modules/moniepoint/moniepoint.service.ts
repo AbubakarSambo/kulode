@@ -55,6 +55,27 @@ const PAYABLE_STATUSES: OrderStatus[] = [
 // reconciliation.
 const AMOUNT_MATCH_TOLERANCE_KOBO = 5000; // ₦50
 
+// A Moniepoint payment this close below the balance still settles the order, the shortfall written
+// off. Same width as the match band: once a payment has been matched to an order (by the webhook,
+// or by a person applying it from the queue), the order should close, not sit there owing ₦2.50
+// for someone to top up by hand under another payment type. Cash/card at the till keep ₦1.
+const MONIEPOINT_WRITEOFF_TOLERANCE = 50; // ₦50
+
+// How far back Close & Pay looks for an unmatched Moniepoint payment to offer for an order.
+const SUGGESTION_WINDOW_MS = 12 * 60 * 60 * 1000;
+
+// A Moniepoint payment that matches no open order is linked to an order staff already closed by hand
+// for the same amount, if that hand payment was recorded at most this long before the webhook
+// arrived. From one busy restaurant's data (22 Nov – 13 Dec 2026): of 373 hand-recorded Moniepoint
+// payments, 20 had their webhook arrive within 10 minutes (14 within 5), none between 10 and 30
+// minutes, and the few later same-amount payments occurred at the rate chance would give (same
+// search three days earlier). 15 minutes covers the real ones with a margin; wider would start
+// pairing other guests' payments.
+const LATE_WEBHOOK_LINK_WINDOW_MS = 15 * 60 * 1000;
+
+// Payment methods that are never a person recording Moniepoint money by hand.
+const NOT_HAND_RECORDED_METHODS = ['MONIEPOINT_POS', 'MONIEPOINT_TRANSFER', 'PAYSTACK', 'WALLET', 'NO_CHARGE'];
+
 // How long before its real expiry we treat a cached OAuth token as stale, so we never fire a
 // request with a token that expires mid-flight.
 const TOKEN_REFRESH_BUFFER_MS = 60_000;
@@ -62,6 +83,15 @@ const TOKEN_REFRESH_BUFFER_MS = 60_000;
 interface MoniepointAuthResponse {
   accessToken: string;
   expiresIn: number;
+}
+
+function parseSenderMetadata(metaData: unknown): Prisma.InputJsonValue | undefined {
+  if (typeof metaData !== 'string') return undefined;
+  try {
+    return JSON.parse(metaData);
+  } catch {
+    return { raw: metaData };
+  }
 }
 
 @Injectable()
@@ -498,6 +528,14 @@ export class MoniepointService {
         (matches.length > 0 ? `: [${matches.map((o) => `${o.id} (₦${Number(o.total) - Number(o.amountPaid)})`).join(', ')}]` : ''),
     );
 
+    if (matches.length === 0) {
+      const linked = await this.linkToHandRecordedPayment(organization.id, amount, transactionReference, source, data?.metaData);
+      if (linked) {
+        this.analytics?.capture(organization.id, 'moniepoint_payment_linked_to_hand_close', { source, amount });
+        return { received: true, reconciled: true, reason: 'Already recorded by hand' };
+      }
+    }
+
     if (matches.length !== 1) {
       const matchReason =
         matches.length === 0
@@ -511,14 +549,7 @@ export class MoniepointService {
       // Parse the nested metaData string (customerName/customerAccountNumber/customerBank/narration
       // on real transfer deliveries — see TRANSFER_WEBHOOK_EVENT_TYPES comment) so a human reviewing
       // this later has sender identity to go on, not just an amount. Card events don't carry this.
-      let senderMetadata: Prisma.InputJsonValue | undefined;
-      if (typeof data?.metaData === 'string') {
-        try {
-          senderMetadata = JSON.parse(data.metaData);
-        } catch {
-          senderMetadata = { raw: data.metaData };
-        }
-      }
+      const senderMetadata = parseSenderMetadata(data?.metaData);
       await this.prisma.moniepointUnreconciledTransfer.create({
         data: {
           organizationId: organization.id,
@@ -547,6 +578,76 @@ export class MoniepointService {
     return { received: true, reconciled: true };
   }
 
+  /**
+   * The webhook for a payment staff already recorded by hand: the cashier closed the order (as
+   * "Moniepoint transfer", "Card (MP)" or whatever the business calls it) as soon as the guest showed
+   * the transfer, and Moniepoint's confirmation arrived a few minutes later, when no open order owed
+   * that amount any more. Without this it sits in Unreconciled Transfers as "No matching order" and
+   * the money looks unaccounted for.
+   *
+   * Links only when exactly one hand-recorded payment for this amount (within ₦1) was made in the
+   * last LATE_WEBHOOK_LINK_WINDOW_MS and isn't already linked to a Moniepoint payment. Nothing is
+   * added to the order: the hand payment keeps its method and amount and gains Moniepoint's
+   * reference; the transfer is recorded as resolved against that order. Returns false (and the
+   * caller queues it as before) when there is no single fit.
+   */
+  private async linkToHandRecordedPayment(
+    organizationId: string,
+    amount: number,
+    transactionReference: string | undefined,
+    source: 'TRANSFER' | 'CARD',
+    metaData: unknown,
+  ): Promise<boolean> {
+    const candidates = await this.prisma.payment.findMany({
+      where: {
+        organizationId,
+        orderId: { not: null },
+        isAutoRecorded: false,
+        moniepointReference: null,
+        paymentMethod: { notIn: NOT_HAND_RECORDED_METHODS },
+        amount: { gte: amount - 1, lte: amount + 1 },
+        createdAt: { gte: new Date(Date.now() - LATE_WEBHOOK_LINK_WINDOW_MS) },
+      },
+      include: { order: { select: { source: true, table: { select: { name: true } } } } },
+      take: 2,
+    });
+    if (candidates.length !== 1) {
+      if (candidates.length > 1) {
+        this.logger.warn(`Payment of ₦${amount} for org ${organizationId} fits more than one order closed by hand — left for review`);
+      }
+      return false;
+    }
+    const payment = candidates[0];
+    const where = payment.order?.table?.name ?? payment.order?.source ?? 'the order';
+    const at = payment.createdAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Lagos' });
+
+    return this.prisma.$transaction(async (tx) => {
+      // Claim the hand payment, so a second delivery or a second same-amount payment can't link to it.
+      const claimed = await tx.payment.updateMany({
+        where: { id: payment.id, moniepointReference: null },
+        data: { moniepointReference: transactionReference ?? `linked:${Date.now()}` },
+      });
+      if (claimed.count === 0) return false;
+      await tx.moniepointUnreconciledTransfer.create({
+        data: {
+          organizationId,
+          amount,
+          transactionReference,
+          senderMetadata: parseSenderMetadata(metaData),
+          source,
+          matchReason: 'No matching order (it was already closed by hand)',
+          status: 'RESOLVED',
+          resolutionType: 'ORDER',
+          resolvedOrderId: payment.orderId,
+          resolvedAt: new Date(),
+          resolutionNotes: `Already recorded by hand on ${where} as ${payment.paymentMethod} at ${at}; linked automatically, nothing added`,
+        },
+      });
+      this.logger.log(`Payment of ₦${amount} for org ${organizationId} linked to hand-recorded payment ${payment.id} (ref ${transactionReference ?? 'none'})`);
+      return true;
+    });
+  }
+
   // Shared by the auto-match path above and the manual "assign" endpoint below — closes the order,
   // records the Payment, deducts inventory, and flips the table, same as a normal reconciliation.
   // `recordedById` is only set on a manual assignment (a human picked this order); auto-matches
@@ -571,11 +672,14 @@ export class MoniepointService {
     const outstandingBefore = Number(order.total) - Number(order.amountPaid);
     const varianceKobo = Math.round(outstandingBefore * 100) - Math.round(amount * 100);
     const rawAmountPaid = Math.round((Number(order.amountPaid) + amount) * 100) / 100;
-    // A bank transfer this close to the full balance is treated as paid in full — the till rarely
-    // moves exact kobo, and the restaurant doesn't chase a sub-₦1 remainder. See resolvePayment's
-    // own comment; `amount` (what was actually received) still gets recorded as-is on the Payment
+    // A Moniepoint payment within MONIEPOINT_WRITEOFF_TOLERANCE of the full balance is treated as
+    // paid in full. `amount` (what was actually received) still gets recorded as-is on the Payment
     // row below, only the Order's amountPaid/status reflect the write-off.
-    const { amountPaid: newAmountPaid, isComplete: isFinalPayment, writeOff } = resolvePayment(rawAmountPaid, Number(order.total));
+    const { amountPaid: newAmountPaid, isComplete: isFinalPayment, writeOff } = resolvePayment(
+      rawAmountPaid,
+      Number(order.total),
+      MONIEPOINT_WRITEOFF_TOLERANCE,
+    );
     let orderClosed = false;
     await this.prisma.$transaction(async (tx) => {
       const result = await tx.order.updateMany({
@@ -638,6 +742,42 @@ export class MoniepointService {
     });
   }
 
+  // Pending Moniepoint payments that could be this order's, for Close & Pay to offer before staff
+  // record the payment by hand under another type. Within ±₦50 of `amount` (what's about to be
+  // paid; the order's outstanding balance when not given) and from the last 12 hours, closest
+  // amount first. Ambiguous payments are included: a person looking at the order can tell.
+  async suggestUnreconciledTransfersForOrder(organizationId: string, orderId: string, amount?: number) {
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, organizationId },
+      select: { total: true, amountPaid: true, status: true },
+    });
+    if (!order) {
+      throw new NotFoundException('Order not found');
+    }
+    if (!PAYABLE_STATUSES.includes(order.status)) return [];
+    const outstanding = Number(order.total) - Number(order.amountPaid);
+    const target = amount ?? outstanding;
+    if (!(target > 0)) return [];
+
+    const tolerance = AMOUNT_MATCH_TOLERANCE_KOBO / 100;
+    const rows = await this.prisma.moniepointUnreconciledTransfer.findMany({
+      where: {
+        organizationId,
+        status: 'PENDING_REVIEW',
+        createdAt: { gte: new Date(Date.now() - SUGGESTION_WINDOW_MS) },
+        amount: { gte: target - tolerance, lte: target + tolerance },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+    });
+    return rows
+      // Never offer more than the order still owes (beyond the match band) — applying it would
+      // overpay the order.
+      .filter((r) => Number(r.amount) <= outstanding + tolerance)
+      .sort((a, b) => Math.abs(Number(a.amount) - target) - Math.abs(Number(b.amount) - target))
+      .slice(0, 5);
+  }
+
   async assignUnreconciledTransfer(organizationId: string, id: string, orderId: string, userId: string) {
     const transfer = await this.prisma.moniepointUnreconciledTransfer.findFirst({ where: { id, organizationId } });
     if (!transfer) {
@@ -652,13 +792,29 @@ export class MoniepointService {
       throw new NotFoundException('Order not found');
     }
 
-    const paymentMethod = transfer.source === 'CARD' ? 'MONIEPOINT_POS' : 'MONIEPOINT_TRANSFER';
-    await this.closeOrderForAutoMatch(organizationId, order, Number(transfer.amount), transfer.transactionReference ?? undefined, paymentMethod, userId);
-
-    return this.prisma.moniepointUnreconciledTransfer.update({
-      where: { id },
+    // Claim the transfer before recording anything, so two people applying the same payment (to the
+    // same or to different orders) can't both succeed: Close & Pay offers it on every order that
+    // owes that amount. If the payment then fails to record, hand the claim back.
+    const claimed = await this.prisma.moniepointUnreconciledTransfer.updateMany({
+      where: { id, organizationId, status: 'PENDING_REVIEW' },
       data: { status: 'RESOLVED', resolutionType: 'ORDER', resolvedOrderId: orderId, resolvedById: userId, resolvedAt: new Date() },
     });
+    if (claimed.count === 0) {
+      throw new BadRequestException('This payment has just been applied by someone else');
+    }
+
+    const paymentMethod = transfer.source === 'CARD' ? 'MONIEPOINT_POS' : 'MONIEPOINT_TRANSFER';
+    try {
+      await this.closeOrderForAutoMatch(organizationId, order, Number(transfer.amount), transfer.transactionReference ?? undefined, paymentMethod, userId);
+    } catch (err) {
+      await this.prisma.moniepointUnreconciledTransfer.update({
+        where: { id },
+        data: { status: 'PENDING_REVIEW', resolutionType: null, resolvedOrderId: null, resolvedById: null, resolvedAt: null },
+      });
+      throw err;
+    }
+
+    return this.prisma.moniepointUnreconciledTransfer.findUniqueOrThrow({ where: { id } });
   }
 
   // For a transfer that isn't for any order — the customer was topping up their wallet balance

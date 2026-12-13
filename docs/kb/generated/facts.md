@@ -10,6 +10,10 @@ Timings, limits, prices and defaults the articles quote, read from the code each
 | Online order: a payment confirmed later than this many minutes is held for review | 60 | `api/src/modules/online-ordering/online-ordering.rules.ts` `MAX_CONFIRMATION_DELAY_MINUTES` | `online-ordering.md` |
 | Online order: minutes before an unaccepted paid order alerts the owner | 5 | `api/src/modules/online-ordering/online-order-desk.service.ts` `ACCEPT_ALERT_MINUTES` | `online-ordering.md` |
 | Moniepoint: how far (in kobo) a payment may be from the balance and still match | 5000 (₦50) | `api/src/modules/moniepoint/moniepoint.service.ts` `AMOUNT_MATCH_TOLERANCE_KOBO` | `moniepoint-and-transfers.md` |
+| Moniepoint: a payment this many naira short of the bill still closes it (shortfall written off) | 50 | `api/src/modules/moniepoint/moniepoint.service.ts` `MONIEPOINT_WRITEOFF_TOLERANCE` | `moniepoint-and-transfers.md`, `orders-and-bills.md` |
+| Moniepoint: how far back (ms) Close & Pay looks for a waiting payment | 43200000 (720 min) | `api/src/modules/moniepoint/moniepoint.service.ts` `SUGGESTION_WINDOW_MS` | `moniepoint-and-transfers.md`, `orders-and-bills.md` |
+| Moniepoint: a payment matching no open order is linked to a hand-recorded payment of the same amount made at most this long (ms) before | 900000 (15 min) | `api/src/modules/moniepoint/moniepoint.service.ts` `LATE_WEBHOOK_LINK_WINDOW_MS` | `moniepoint-and-transfers.md` |
+| Payments at the till: shortfall (naira) written off when closing | 1 | `api/src/common/payment-tolerance.ts` `PAYMENT_WRITEOFF_TOLERANCE` | `orders-and-bills.md` |
 | Adding the customer after an automatic card/transfer close: window (ms) | 300000 (5 min) | `api/src/modules/orders/orders.service.ts` `AUTO_CLOSE_ATTACH_WINDOW_MS` | `moniepoint-and-transfers.md`, `organization-settings.md` |
 | Held sale: hours before it expires | 16 | `api/src/modules/held-sales/held-sales.service.ts` `HELD_SALE_TTL_HOURS` | `retail-checkout.md` |
 | Held sales: most held at once per business | 50 | `api/src/modules/held-sales/held-sales.service.ts` `MAX_HELD_PER_ORG` | `retail-checkout.md` |

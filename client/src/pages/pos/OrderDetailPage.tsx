@@ -13,6 +13,7 @@ import { Modal } from '@/components/shared/Modal'
 import { CustomerPhoneCapture } from '@/components/pos/CustomerPhoneCapture'
 import { useLoyaltyOn } from '@/hooks/useLoyaltyOn'
 import { MemberPanel } from '@/components/pos/MemberPanel'
+import { moniepointApi } from '@/api/moniepoint'
 import { ordersApi, menuCategoriesApi, menuItemsApi, customersApi, walletApi, usersApi, tablesApi, orderTypesApi, paymentTypesApi, organizationsApi } from '@/api'
 import { ApproverPinField, APPROVER_PIN } from '@/components/pos/ApproverPinField'
 import { getQueuedActionsForLocalOrder, discardFailedAction, LOCAL_ORDER_PREFIX } from '@/lib/offlineOrderQueue'
@@ -1042,6 +1043,53 @@ function SyncedOrderView({ id }: { id: string }) {
     !!walletBalance &&
     walletBalance.balance - paymentAmount >= -walletBalance.creditLimit
 
+  // A Moniepoint payment that arrived but wasn't matched to an order (no order owed that amount at
+  // the time, or several did) sits in Unreconciled Transfers. Offer any that fit this payment
+  // before staff record it again by hand under another type.
+  const canApplyMoniepoint = can(currentUser, 'UNRECONCILED_TRANSFERS')
+  const [suggestionAmount, setSuggestionAmount] = useState(0)
+  useEffect(() => {
+    const handler = setTimeout(() => setSuggestionAmount(paymentAmount), 400)
+    return () => clearTimeout(handler)
+  }, [paymentAmount])
+  const { data: moniepointSuggestions } = useQuery({
+    queryKey: ['moniepoint-suggestions', id, suggestionAmount],
+    queryFn: () => moniepointApi.suggestUnreconciledTransfers(id, suggestionAmount),
+    enabled:
+      closeModalOpen && canApplyMoniepoint && !nothingToCollect && suggestionAmount > 0,
+    staleTime: 0,
+    refetchInterval: closeModalOpen ? 15_000 : false,
+  })
+  const applyMoniepointPayment = useMutation({
+    mutationFn: async (transferId: string) => {
+      await moniepointApi.assignUnreconciledTransfer(transferId, id)
+      return ordersApi.get(id)
+    },
+    onSuccess: (updated) => {
+      posthog.capture('pos_moniepoint_suggestion_applied', { closed: updated.status === 'CLOSED_PAID' })
+      queryClient.invalidateQueries({ queryKey: ['order', id] })
+      queryClient.invalidateQueries({ queryKey: ['orders'] })
+      queryClient.invalidateQueries({ queryKey: ['moniepoint-suggestions'] })
+      queryClient.invalidateQueries({ queryKey: ['moniepoint-unreconciled-transfers'] })
+      if (updated.status === 'CLOSED_PAID') {
+        toast.success('Moniepoint payment applied, order closed')
+        setCloseModalOpen(false)
+        setSplitMode('full')
+        setEvenWays(2)
+        setCustomAmount('')
+      } else {
+        const stillDue = Math.max(0, Math.round((Number(updated.total) - Number(updated.amountPaid)) * 100) / 100)
+        toast.success(`Moniepoint payment applied, ${formatCurrency(stillDue)} still due`)
+        setCustomAmount('')
+      }
+    },
+    onError: (err: unknown) => {
+      const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
+      queryClient.invalidateQueries({ queryKey: ['moniepoint-suggestions'] })
+      toast.error(message || 'Could not apply that payment')
+    },
+  })
+
   const closeOrder = useMutation({
     mutationFn: async () => {
       if (nothingToCollect) {
@@ -1738,6 +1786,40 @@ function SyncedOrderView({ id }: { id: string }) {
                 >
                   {order.discountAmount > 0 ? 'Change' : 'Apply Discount'}
                 </button>
+              </div>
+            </div>
+          )}
+          {!nothingToCollect && (moniepointSuggestions?.length ?? 0) > 0 && (
+            <div className="rounded-xl bg-primary/5 p-3">
+              <div className="text-sm font-semibold text-foreground">Moniepoint payment waiting</div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                This came in on Moniepoint but wasn't matched to an order. If it's this guest's, use it here instead of
+                recording the payment by hand.
+              </p>
+              <div className="mt-2 space-y-2">
+                {moniepointSuggestions!.map((t) => {
+                  const sender = t.senderMetadata?.customerName
+                  return (
+                    <div key={t.id} className="flex items-center justify-between gap-3 rounded-lg bg-background p-2">
+                      <div className="min-w-0 text-sm">
+                        <div className="font-semibold text-foreground">{formatCurrency(Number(t.amount))}</div>
+                        <div className="truncate text-xs text-muted-foreground">
+                          {t.source === 'CARD' ? 'Card' : 'Transfer'} at{' '}
+                          {new Date(t.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          {sender ? ` from ${sender}` : ''}
+                        </div>
+                      </div>
+                      <Button
+                        className="shrink-0"
+                        isLoading={applyMoniepointPayment.isPending && applyMoniepointPayment.variables === t.id}
+                        disabled={applyMoniepointPayment.isPending || closeOrder.isPending}
+                        onClick={() => applyMoniepointPayment.mutate(t.id)}
+                      >
+                        Use this payment
+                      </Button>
+                    </div>
+                  )
+                })}
               </div>
             </div>
           )}

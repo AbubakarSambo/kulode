@@ -6,6 +6,7 @@ sources:
   - client/src/pages/pos/OrderTakingPage.tsx
   - client/src/pages/pos/OrderDetailPage.tsx
   - client/src/pages/pos/OrdersListPage.tsx
+  - api/src/common/payment-tolerance.ts
 ---
 
 # Orders and bills: split, merge, move, void, discount, pay
@@ -80,7 +81,8 @@ can't be merged back until that's cleared.
 3. Take the payment. The order shows "Already Paid" and how much remains, and stays waiting for the next
    payment. Repeat until it's covered.
 
-A payment within ₦1 of the remaining balance closes the order (the small remainder is written off). The
+A payment within ₦1 of the remaining balance closes the order (the small remainder is written off). For
+Moniepoint payments the limit is ₦50 (see `moniepoint-and-transfers.md`). The
 table is freed only when the final payment is taken (stock for items without a recipe is deducted then too;
 recipe stock goes when items are marked Served). Bill Split isn't offered for Paystack
 payments.
@@ -139,6 +141,17 @@ is attached, and Paystack where set up. Wallet payments need a customer on the o
 on credit-sale approval, a wallet payment that puts the customer into debt needs a supervisor's PIN.
 
 If the order has nothing to pay, or is already paid, closing it just records it as served.
+
+**Moniepoint payment waiting.** On a business connected to Moniepoint, Close & Pay also shows any Moniepoint
+card payment or transfer from the last **12 hours** that Tarione couldn't match to an order and that is
+within **₦50** of the amount about to be paid (and not more than ₦50 above what the order still owes). Each
+shows the amount, the time, and the sender's name when Moniepoint sent it. **Use this payment** applies it
+to this order, the same as **Apply to Order** in Unreconciled Transfers: it is recorded as a Moniepoint
+payment, the order closes if it covers the bill (see `moniepoint-and-transfers.md`), and the payment leaves
+the Unreconciled Transfers list. Use it instead of recording the same money again under another payment
+type. Only people who can see Unreconciled Transfers (Cashier and up) see this box. If two people try to
+use the same payment, only the first succeeds; the other sees "This payment has just been applied by
+someone else".
 
 ## Bills and receipts
 

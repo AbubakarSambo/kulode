@@ -13,6 +13,37 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.12.1': {
+    version: '1.12.1',
+    date: '2026-12-13',
+    title: 'Fewer Unmatched Moniepoint Payments',
+    type: 'patch',
+    features: [
+      {
+        title: 'Late Moniepoint Confirmations Find Their Order',
+        description: 'If a cashier closes an order by hand and the Moniepoint payment arrives a few minutes later, Tarione now links the payment to that order instead of listing it in Unreconciled Transfers. Nothing is added to the bill, so the money is never counted twice.',
+        tag: 'Stability',
+      },
+    ],
+  },
+  '1.12.0': {
+    version: '1.12.0',
+    date: '2026-12-13',
+    title: 'Moniepoint Payments Close More Orders',
+    type: 'minor',
+    features: [
+      {
+        title: 'Use a Waiting Moniepoint Payment at Close & Pay',
+        description: 'When a Moniepoint card payment or transfer arrives but could not be matched to an order, Close & Pay now shows it on any order it could belong to, with a "Use this payment" button. One tap applies it and closes the order, so you no longer record the same money twice under another payment type.',
+        tag: 'New Feature',
+      },
+      {
+        title: 'Small Moniepoint Shortfalls No Longer Leave a Balance',
+        description: 'A Moniepoint payment up to ₦50 short of the bill now closes the order and writes off the difference, instead of leaving a few naira for someone to add by hand.',
+        tag: 'Stability',
+      },
+    ],
+  },
   '1.11.5': {
     version: '1.11.5',
     date: '2026-12-13',
