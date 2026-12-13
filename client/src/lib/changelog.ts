@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.13.2': {
+    version: '1.13.2',
+    date: '2026-12-13',
+    title: 'Final Total Discount Fixed',
+    type: 'patch',
+    features: [
+      {
+        title: 'Set a Final Total on Bills With Tax',
+        description: 'Entering the final amount a guest pays now works on bills with VAT or a service charge. The Apply Discount button no longer stays greyed out.',
+        tag: 'Stability',
+      },
+    ],
+  },
   '1.13.1': {
     version: '1.13.1',
     date: '2026-12-13',

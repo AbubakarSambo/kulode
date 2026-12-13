@@ -20,13 +20,15 @@ export interface DiscountToTotalPreview {
  * a real reduction on the bill.
  */
 export function previewDiscountToTotal(order: DiscountToTotalOrder, target: number): DiscountToTotalPreview | null {
+  // The API sends money as text, so convert first: adding two strings would join them.
   const fee = Number(order.deliveryFee ?? 0)
-  const charges = order.taxAmount + order.serviceChargeAmount
-  const base = order.total - fee - charges
+  const subtotal = Number(order.subtotal)
+  const charges = Number(order.taxAmount) + Number(order.serviceChargeAmount)
+  const base = Number(order.total) - fee - charges
   if (!(base > 0) || !Number.isFinite(target) || target <= fee) return null
   const factor = 1 + charges / base
-  const fullTotal = order.subtotal * factor + fee
+  const fullTotal = subtotal * factor + fee
   if (target >= fullTotal - 0.005) return null
-  const discount = Math.round((order.subtotal - (target - fee) / factor) * 100) / 100
-  return { discount, charges: Math.round((target - fee - (order.subtotal - discount)) * 100) / 100, total: target }
+  const discount = Math.round((subtotal - (target - fee) / factor) * 100) / 100
+  return { discount, charges: Math.round((target - fee - (subtotal - discount)) * 100) / 100, total: target }
 }
