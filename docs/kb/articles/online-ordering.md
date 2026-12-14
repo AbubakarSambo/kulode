@@ -1,15 +1,12 @@
 ---
 sources:
   - api/src/modules/online-ordering/**
-  - api/src/modules/delivery-areas/**
   - client/src/pages/settings/OnlineOrderingPage.tsx
-  - client/src/pages/settings/DeliveryAreasPage.tsx
   - client/src/pages/pos/OnlineOrdersPage.tsx
   - client/src/components/pos/OnlineOrdersStrip.tsx
-  - client/src/components/pos/DeliveryTiles.tsx
 ---
 
-# Online ordering and delivery areas
+# Online ordering
 
 Status: built and on production, **off for every restaurant until switched on**. Restaurant mode only.
 Verified against code; screens checked on the demo businesses
@@ -100,11 +97,9 @@ person, it's flagged. **Mark as refunded** records that the money went back.
 
 Voiding a paid online order at the till also flags it for a refund.
 
-## Delivery areas (Settings → Delivery areas)
+## Delivery areas
 
-A list of areas, each with a **Price (₦)**, used both online and at the till (as area buttons). **No VAT or
-service charge is added to delivery.** Restaurants that used to sell delivery as menu items can import them
-("Selling delivery as a menu item?").
+With areas set up, guests pick one and pay its price. See `delivery-areas.md`.
 
 ## Troubleshooting
 
