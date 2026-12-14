@@ -47,8 +47,8 @@ and **pay online with Paystack** before anything reaches the kitchen. Once paid,
 - **Orders from** / **Orders until**: opening hours, in the restaurant's timezone. A closing time earlier
   than the opening time runs past midnight.
 - **Add your service charge to online orders**.
-- **WhatsApp number for late orders (optional)**: who's told when a paid order isn't accepted. Empty means
-  the owner's number(s) from Settings → Organization.
+- **WhatsApp number for online orders (optional)**: who's messaged when a paid order comes in, and again if
+  it isn't accepted. Empty means the owner's number(s) from Settings → Organization.
 
 - **Online menu**: a tick for each menu category. Unticking one keeps it off the ordering link; the till
   is not affected. All categories start ticked, including new ones. Saves as soon as it is ticked.
@@ -83,8 +83,8 @@ New paid orders appear on **Online orders** (and a strip on the POS pages).
 automatically** through Paystack. A reason can be added for the restaurant's records. After accepting, the
 button is **Cancel order** and needs a Supervisor or above until the order is marked ready.
 
-If nobody accepts a paid order within **5 minutes**, the late-orders WhatsApp number gets an alert (for up to
-3 hours after payment).
+When a paid order comes in, the online orders WhatsApp number is messaged. If nobody accepts it within
+**5 minutes**, that number gets a second alert (for up to 3 hours after payment).
 
 ## When the money doesn't match
 
@@ -129,7 +129,8 @@ Decline (if not yet accepted) refunds automatically. Otherwise **escalate**.
 
 - `api/src/modules/online-ordering/`: rules (`PAYMENT_WINDOW_MINUTES` 45, `MAX_CONFIRMATION_DELAY_MINUTES`
   60, `paymentProblem`), desk (`accept` prints dockets, `decline`, `sendPendingRefunds`, `alertUnaccepted`
-  after 5 min, within 3 h), WhatsApp templates `online_order_*_v1`.
+  after 5 min, within 3 h), WhatsApp templates `online_order_*_v1`; the new-order one
+  (`online_order_new_v1`) has to be approved in Meta before it sends.
 - Owner's notes from 2026-12-07 said the Meta templates were pending approval and the refund webhook field
   names were unconfirmed; check both before promising WhatsApp updates or automatic refunds.
 - Whether any restaurant has it switched on is a data question for the account lookup.

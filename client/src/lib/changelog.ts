@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.15.0': {
+    version: '1.15.0',
+    date: '2026-12-14',
+    title: 'Know When an Online Order Arrives',
+    type: 'minor',
+    features: [
+      {
+        title: 'WhatsApp for New Online Orders',
+        description: 'A paid online order now sends a WhatsApp to your online orders number, or to the owner if none is set.',
+        tag: 'New Feature',
+      },
+    ],
+  },
   '1.14.0': {
     version: '1.14.0',
     date: '2026-12-14',

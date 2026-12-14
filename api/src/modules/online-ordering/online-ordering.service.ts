@@ -6,6 +6,7 @@ import { computeOrderCharges } from '../orders/order-charges';
 import { OnlineOrderPayment, PaystackService } from '../paystack/paystack.service';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { WhatsappService } from '../whatsapp';
 import { CheckoutDto, UpdateOnlineOrderingSettingsDto } from './online-ordering.dto';
 import {
   cleanText,
@@ -14,6 +15,9 @@ import {
   PAYMENT_WINDOW_MINUTES,
   paymentProblem,
   isShownOnline,
+  nairaText,
+  orderCode,
+  staffAlertNumbers,
 } from './online-ordering.rules';
 
 interface CheckoutLine {
@@ -26,6 +30,9 @@ interface CheckoutLine {
   /** A takeout pack added by us, not chosen by the guest. */
   isPack?: boolean;
 }
+
+// Must be approved in Meta under this name; values: order code, restaurant, pickup or delivery, total.
+export const NEW_ORDER_TEMPLATE = 'online_order_new_v1';
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
@@ -41,6 +48,7 @@ export class OnlineOrderingService implements OnModuleInit {
     private readonly prisma: PrismaService,
     private readonly paystack: PaystackService,
     @Optional() private readonly analytics?: AnalyticsService,
+    @Optional() private readonly whatsapp?: WhatsappService,
   ) {}
 
   onModuleInit(): void {
@@ -379,8 +387,35 @@ export class OnlineOrderingService implements OnModuleInit {
       delivery_fee: Number(checkout.deliveryFee),
       delivery_area: checkout.deliveryAreaName,
     });
+    // Not awaited: WhatsApp being slow or down must not hold up the payment confirmation.
+    this.tellStaff(checkout, created.orderId).catch((err) =>
+      this.logger.warn(`New-order alert failed for online order ${checkout.id}: ${(err as Error).message}`),
+    );
     // No docket yet: the kitchen is told when staff accept the order (OnlineOrderDeskService.accept).
     return { success: true };
+  }
+
+  private async tellStaff(
+    checkout: { id: string; organizationId: string; fulfilment: string; total: unknown },
+    orderId: string,
+  ) {
+    const org = await this.prisma.organization.findUniqueOrThrow({
+      where: { id: checkout.organizationId },
+      select: { name: true, ownerWhatsappPhone: true, onlineOrderingSettings: { select: { alertPhone: true } } },
+    });
+    for (const toPhone of staffAlertNumbers(org.onlineOrderingSettings?.alertPhone, org.ownerWhatsappPhone)) {
+      try {
+        await this.whatsapp?.sendCustomerTemplate({
+          organizationId: checkout.organizationId,
+          toPhone,
+          templateName: NEW_ORDER_TEMPLATE,
+          bodyValues: [orderCode(orderId), org.name, checkout.fulfilment === 'DELIVERY' ? 'delivery' : 'pickup', nairaText(checkout.total)],
+        });
+      } catch (error) {
+        // One bad number must not stop the others.
+        this.logger.warn(`New-order alert failed for online order ${checkout.id}: ${(error as Error).message}`);
+      }
+    }
   }
 
   /**

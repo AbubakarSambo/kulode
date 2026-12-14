@@ -133,10 +133,10 @@ function SettingsForm({ config }: { config: OnlineOrderingConfig }) {
             <Toggle label="Add your service charge to online orders" checked={form.applyServiceCharge} onChange={(applyServiceCharge) => set({ applyServiceCharge })} />
           )}
           <div>
-            <Label htmlFor="alert-phone">WhatsApp number for late orders (optional)</Label>
+            <Label htmlFor="alert-phone">WhatsApp number for online orders (optional)</Label>
             <Input id="alert-phone" type="tel" inputMode="tel" value={form.alertPhone ?? ''} onChange={(e) => set({ alertPhone: e.target.value })} />
             <p className="mt-1 text-xs text-muted-foreground">
-              Messaged when a paid order isn't accepted within 5 minutes. Left empty, the owner's WhatsApp number is used.
+              Messaged when a paid order comes in, and again if it isn't accepted within 5 minutes. Left empty, the owner's WhatsApp number is used.
             </p>
           </div>
           <Button onClick={() => save.mutate()} isLoading={save.isPending}>
