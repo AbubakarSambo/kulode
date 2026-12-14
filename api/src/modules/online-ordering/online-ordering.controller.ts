@@ -87,9 +87,9 @@ export class OnlineOrderDeskController {
     return this.desk.markReady(organizationId, id);
   }
 
-  // Declining voids a paid order, so it needs someone who may approve a void.
+  // Open to whoever handles online orders; the orders service holds back accepted ones.
   @Post(':id/decline')
-  @Can('ORDER_APPROVE')
+  @Can('ONLINE_ORDERS_HANDLE')
   decline(@Param('id', ParseUUIDPipe) id: string, @Body() dto: DeclineOnlineOrderDto, @CurrentUser() user: CurrentUserData) {
     return this.desk.decline(user.organizationId, id, user, dto.reason);
   }

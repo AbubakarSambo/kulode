@@ -20,6 +20,11 @@ export class UpdateMenuCategoryDto {
   @IsBoolean()
   isActive?: boolean;
 
+  @ApiPropertyOptional({ description: 'Show its dishes on the online ordering page' })
+  @IsOptional()
+  @IsBoolean()
+  showOnline?: boolean;
+
   @ApiPropertyOptional({ enum: MenuCategoryKind })
   @IsOptional()
   @IsEnum(MenuCategoryKind)

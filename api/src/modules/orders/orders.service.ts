@@ -1625,6 +1625,27 @@ export class OrdersService {
   }
 
   /**
+   * Turns down a paid online order. One nobody has accepted never reached the kitchen and the money
+   * goes back to the guest, so whoever handles online orders may decline it with no PIN. Once it is
+   * accepted, cancelling it is an ordinary void and needs someone who may approve one.
+   */
+  async declineOnlineOrder(organizationId: string, id: string, actor: { id: string; roles: string[] }, reason: string) {
+    const order = await this.prisma.order.findFirst({
+      where: { id, organizationId },
+      include: { onlineOrder: { select: { id: true, acceptedAt: true } } },
+    });
+    if (!order?.onlineOrder) throw new NotFoundException('Order not found');
+    if (!VOIDABLE_STATUSES.includes(order.status)) {
+      throw new BadRequestException(`Cannot cancel a ${order.status.toLowerCase()} order`);
+    }
+    const approver = hasPermission(actor.roles, 'ORDER_APPROVE');
+    if (!approver && order.onlineOrder.acceptedAt) {
+      throw new ForbiddenException('This order has been accepted. Ask a supervisor to cancel it.');
+    }
+    return this.cancelOrderRecord(organizationId, id, order, actor, approver ? actor.id : null, reason, false, !approver);
+  }
+
+  /**
    * The waiter who punched an order in takes it back, with no PIN, inside the org's undo window —
    * only while nothing has been paid, the kitchen hasn't started on any line, and every line is
    * theirs. Anything else needs a supervisor to void it. Not counted as a void in reports.
@@ -1663,12 +1684,19 @@ export class OrdersService {
     approvedById: string | null,
     reason: string | undefined,
     undone: boolean,
+    onlyIfUnaccepted = false,
   ) {
     const cancelled = await this.prisma.$transaction(async (tx) => {
       // Conditional update guards against a concurrent close/cancel racing past the check above —
       // only an order still in a voidable status actually transitions.
       const result = await tx.order.updateMany({
-        where: { id, organizationId, status: { in: VOIDABLE_STATUSES } },
+        where: {
+          id,
+          organizationId,
+          status: { in: VOIDABLE_STATUSES },
+          // Another till may have accepted it since it was read.
+          ...(onlyIfUnaccepted && { onlineOrder: { is: { acceptedAt: null } } }),
+        },
         data: {
           status: 'CANCELLED',
           cancelledById: actor.id,
