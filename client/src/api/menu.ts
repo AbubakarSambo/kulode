@@ -17,6 +17,7 @@ export interface CreateMenuCategoryData {
 }
 
 export interface UpdateMenuCategoryData {
+  showOnline?: boolean
   name?: string
   sortOrder?: number
   isActive?: boolean

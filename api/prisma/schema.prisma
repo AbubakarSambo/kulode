@@ -1691,6 +1691,8 @@ model MenuCategory {
   // Drives meal-vs-drink breakdowns (e.g. a customer's Top 5 Meals / Top 5 Drinks) — freeform
   // per-org category names can't be reliably guessed from, so this is set explicitly per category.
   kind           MenuCategoryKind @default(FOOD)
+  // Whether its dishes are on the online ordering page. The till is not affected.
+  showOnline     Boolean          @default(true) @map("show_online")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")

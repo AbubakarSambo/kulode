@@ -7,7 +7,14 @@ import { OnlineOrderPayment, PaystackService } from '../paystack/paystack.servic
 import { AnalyticsService } from '../analytics/analytics.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CheckoutDto, UpdateOnlineOrderingSettingsDto } from './online-ordering.dto';
-import { cleanText, isOpenAt, packQuantities, PAYMENT_WINDOW_MINUTES, paymentProblem } from './online-ordering.rules';
+import {
+  cleanText,
+  isOpenAt,
+  packQuantities,
+  PAYMENT_WINDOW_MINUTES,
+  paymentProblem,
+  isShownOnline,
+} from './online-ordering.rules';
 
 interface CheckoutLine {
   menuItemId: string;
@@ -75,7 +82,7 @@ export class OnlineOrderingService implements OnModuleInit {
         price: true,
         imageUrl: true,
         takeoutPackId: true,
-        categories: { select: { category: { select: { id: true, name: true, sortOrder: true, isActive: true } } } },
+        categories: { select: { category: { select: { id: true, name: true, sortOrder: true, isActive: true, showOnline: true } } } },
       },
     });
 
@@ -91,9 +98,10 @@ export class OnlineOrderingService implements OnModuleInit {
 
     const groups = new Map<string, { id: string; name: string; sortOrder: number; items: unknown[] }>();
     for (const { categories, price, takeoutPackId, ...dish } of dishes) {
+      if (!isShownOnline(categories)) continue;
       const category = categories
         .map((c) => c.category)
-        .filter((c) => c.isActive)
+        .filter((c) => c.isActive && c.showOnline)
         .sort((a, b) => a.sortOrder - b.sortOrder)[0] ?? { id: 'other', name: 'Other', sortOrder: Number.MAX_SAFE_INTEGER };
       const group = groups.get(category.id) ?? { id: category.id, name: category.name, sortOrder: category.sortOrder, items: [] };
       const pack = takeoutPackId ? (packPrice.get(takeoutPackId) ?? null) : null;
@@ -481,13 +489,14 @@ export class OnlineOrderingService implements OnModuleInit {
   private async priceLines(organizationId: string, items: CheckoutDto['items']): Promise<CheckoutLine[]> {
     const menu = await this.prisma.menuItem.findMany({
       where: { organizationId, id: { in: items.map((i) => i.menuItemId) } },
+      include: { categories: { select: { category: { select: { isActive: true, showOnline: true } } } } },
     });
     const byId = new Map(menu.map((m) => [m.id, m]));
     return items.map((item) => {
       const dish = byId.get(item.menuItemId);
       if (!dish) throw new BadRequestException('An item is no longer on the menu');
       // ₦0 items are internal (e.g. partner-covered meals) and are never sold online.
-      if (!dish.isAvailable || Number(dish.price) <= 0) throw new BadRequestException(`"${dish.name}" is currently unavailable`);
+      if (!dish.isAvailable || Number(dish.price) <= 0 || !isShownOnline(dish.categories)) throw new BadRequestException(`"${dish.name}" is currently unavailable`);
       const unitPrice = Number(dish.price);
       return {
         menuItemId: dish.id,

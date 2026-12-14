@@ -520,6 +520,8 @@ export interface MenuCategory {
   name: string
   sortOrder: number
   isActive: boolean
+  /** Whether its dishes are on the online ordering page */
+  showOnline: boolean
   kind: MenuCategoryKind
 }
 

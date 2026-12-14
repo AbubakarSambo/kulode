@@ -155,14 +155,14 @@ export class OnlineOrderDeskService implements OnModuleInit {
   }
 
   /**
-   * Turns an order down. It is a void of a paid order, so it goes through the till's own void (cancel
+   * Turns an order down. It is a void of a paid order, so it goes through the orders service (cancel
    * ticket to the kitchen, who did it, money flagged for refund) rather than a second way round it.
    */
   async decline(organizationId: string, id: string, actor: { id: string; roles: string[] }, reason?: string) {
     const checkout = await this.find(organizationId, id);
     if (checkout.status !== 'PAID' || !checkout.orderId) throw new BadRequestException('This order has already been handled');
     const why = reason?.trim();
-    await this.orders.cancel(organizationId, checkout.orderId, actor, undefined, why ? `Online order declined: ${why}` : 'Online order declined');
+    await this.orders.declineOnlineOrder(organizationId, checkout.orderId, actor, why ? `Online order declined: ${why}` : 'Online order declined');
     await this.prisma.onlineOrder.update({ where: { id }, data: { reviewReason: why ? `Declined: ${why}` : 'Declined by the restaurant' } });
     this.analytics?.capture(organizationId, 'online_order_declined', { fulfilment: checkout.fulfilment, minutes_waiting: this.minutesSince(checkout.paidAt) });
     await this.sendRefund({ id, organizationId, reference: checkout.reference });

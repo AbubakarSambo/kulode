@@ -117,6 +117,7 @@ export class MenuService {
         ...(dto.sortOrder !== undefined && { sortOrder: dto.sortOrder }),
         ...(dto.isActive !== undefined && { isActive: dto.isActive }),
         ...(dto.kind !== undefined && { kind: dto.kind }),
+        ...(dto.showOnline !== undefined && { showOnline: dto.showOnline }),
       },
     });
   }

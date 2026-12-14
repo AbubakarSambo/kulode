@@ -6,7 +6,7 @@ Every error message the API sends back, grouped by area. Most are shown to the u
 
 Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 conflict.
 
-439 messages; 10 have a meaning and fix.
+440 messages; 10 have a meaning and fix.
 
 ## ai
 
@@ -415,6 +415,7 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | This order has a discount applied — clear it before editing items | 400 |  |  | `modules/orders/orders.service.ts` |
 | This order has a discount applied — clear it before moving items off it | 400 |  |  | `modules/orders/orders.service.ts` |
 | This order has a discount — items cannot be moved off it | 400 |  |  | `modules/orders/orders.service.ts` |
+| This order has been accepted. Ask a supervisor to cancel it. | 403 |  |  | `modules/orders/orders.service.ts` |
 | This order has more than one wallet charge against the current customer — reassign it manually | 400 |  |  | `modules/orders/orders.service.ts` |
 | This order has no customer to move items from | 400 |  |  | `modules/orders/orders.service.ts` |
 | This order has no member discount | 400 |  |  | `modules/orders/orders.service.ts` |
