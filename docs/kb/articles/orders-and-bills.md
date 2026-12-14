@@ -121,6 +121,7 @@ Merging and moving are blocked when either order:
   docket prints. Loyalty rewards used on it go back to the member. A voided paid online order is flagged
   for refund.
 - A **fully paid order can't be voided**.
+- **Declining a new online order** on the Online orders page needs no PIN. See `online-ordering.md`.
 
 ## Discounts
 

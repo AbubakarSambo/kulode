@@ -13,6 +13,24 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.14.0': {
+    version: '1.14.0',
+    date: '2026-12-14',
+    title: 'Choose Your Online Menu',
+    type: 'minor',
+    features: [
+      {
+        title: 'Pick What Guests Can Order Online',
+        description: 'Under Settings, Online ordering, untick any category you only want to sell in house. It stays on your till.',
+        tag: 'New Feature',
+      },
+      {
+        title: 'Decline From the Till',
+        description: "A cashier can now turn down a new online order they can't fulfil, and the guest is refunded automatically. Cancelling an order after accepting it still needs a supervisor.",
+        tag: 'UI Polish',
+      },
+    ],
+  },
   '1.13.2': {
     version: '1.13.2',
     date: '2026-12-13',

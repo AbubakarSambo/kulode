@@ -130,7 +130,7 @@ export function OnlineOrdersPage() {
               {order.fulfilment === 'DELIVERY' ? 'Delivered' : 'Collected'}
             </Button>
           )}
-          {!order.readyAt && can(user, 'ORDER_APPROVE') && (
+          {!order.readyAt && (!order.acceptedAt || can(user, 'ORDER_APPROVE')) && (
             <Button variant="outline" onClick={() => setDeclining(order)}>
               {order.acceptedAt ? 'Cancel order' : 'Decline'}
             </Button>
@@ -139,8 +139,8 @@ export function OnlineOrdersPage() {
             Open at till
           </Link>
         </div>
-        {!order.acceptedAt && !can(user, 'ORDER_APPROVE') && (
-          <p className="text-xs text-muted-foreground">Can't fulfil it? Ask a supervisor to decline it.</p>
+        {order.acceptedAt && !order.readyAt && !can(user, 'ORDER_APPROVE') && (
+          <p className="text-xs text-muted-foreground">Can't fulfil it? Ask a supervisor to cancel it.</p>
         )}
       </CardContent>
     </Card>

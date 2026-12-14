@@ -72,3 +72,14 @@ export function onlineDocketHeading(
     .join('\n')
     .replace(/[^\x20-\x7e\n]/g, '?');
 }
+
+/**
+ * A dish is online if one of its live categories is shown online. With none, it is online unless it
+ * was hidden: deleting a hidden category must not publish its dishes.
+ */
+export function isShownOnline(categories: { category: { isActive: boolean; showOnline: boolean } }[]): boolean {
+  return (
+    categories.some((c) => c.category.isActive && c.category.showOnline) ||
+    categories.every((c) => c.category.showOnline)
+  );
+}

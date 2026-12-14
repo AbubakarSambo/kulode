@@ -28,7 +28,8 @@ and **pay online with Paystack** before anything reaches the kitchen. Once paid,
 |---|---|
 | Switch on and set up online ordering and delivery areas | Admin and Super Admin |
 | See, accept and mark ready online orders | Cashier and up |
-| **Decline** an order | Supervisor and up |
+| **Decline** an order that isn't accepted yet | Cashier and up |
+| **Cancel** an order after accepting it | Supervisor and up |
 | Mark a payment as refunded | Manager and up |
 
 ## Before switching on
@@ -49,7 +50,12 @@ and **pay online with Paystack** before anything reaches the kitchen. Once paid,
 - **WhatsApp number for late orders (optional)**: who's told when a paid order isn't accepted. Empty means
   the owner's number(s) from Settings → Organization.
 
-The menu online is the restaurant's Menu: unavailable items and ₦0 items don't show.
+- **Online menu**: a tick for each menu category. Unticking one keeps it off the ordering link; the till
+  is not affected. All categories start ticked, including new ones. Saves as soon as it is ticked.
+
+The menu online is the restaurant's Menu: unavailable items and ₦0 items don't show. A dish in several
+categories shows if at least one of them is ticked. Dishes with no category show under "Other". There is no
+per-dish switch: to hide one dish, put it only in an unticked category.
 
 ## What the guest does
 
@@ -73,8 +79,9 @@ New paid orders appear on **Online orders** (and a strip on the POS pages).
 2. **Ready**: the guest is told it's ready (or out for delivery).
 3. The order is then a normal order: close it at the till as usual.
 
-**Decline** (Supervisor and up, with a reason): the guest is told, and **the money is refunded
-automatically** through Paystack.
+**Decline** (before accepting, Cashier and up): the guest is told, and **the money is refunded
+automatically** through Paystack. A reason can be added for the restaurant's records. After accepting, the
+button is **Cancel order** and needs a Supervisor or above until the order is marked ready.
 
 If nobody accepts a paid order within **5 minutes**, the late-orders WhatsApp number gets an alert (for up to
 3 hours after payment).

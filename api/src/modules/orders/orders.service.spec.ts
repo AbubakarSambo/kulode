@@ -266,6 +266,39 @@ describe('OrdersService — status transitions across the waiter/cashier split',
     });
   });
 
+  describe('declining an online order', () => {
+    const CASHIER = { id: USER_ID, roles: ['CASHIER'] };
+    const arrange = (acceptedAt: Date | null) => {
+      prisma.order.findFirst.mockResolvedValue(orderWith({ status: 'OPEN', onlineOrder: { id: 'o1', acceptedAt } }));
+      prisma.__tx.order.updateMany.mockResolvedValue({ count: 1 });
+      (prisma.__tx as any).onlineOrder = { update: jest.fn() };
+      prisma.__tx.order.findUniqueOrThrow.mockResolvedValue(orderWith({ status: 'CANCELLED', items: [] }));
+    };
+
+    it('lets a cashier decline one nobody has accepted, with no PIN', async () => {
+      arrange(null);
+      await service.declineOnlineOrder(ORG_ID, ORDER_ID, CASHIER, 'Out of stock');
+      expect(prisma.__tx.order.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ onlineOrder: { is: { acceptedAt: null } } }),
+          data: expect.objectContaining({ cancelledById: USER_ID, cancelApprovedById: null }),
+        }),
+      );
+    });
+
+    it('stops a cashier cancelling one that was accepted', async () => {
+      arrange(new Date());
+      await expect(service.declineOnlineOrder(ORG_ID, ORDER_ID, CASHIER, 'x')).rejects.toThrow(/supervisor/);
+      expect(prisma.__tx.order.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('lets a supervisor cancel an accepted one', async () => {
+      arrange(new Date());
+      await service.declineOnlineOrder(ORG_ID, ORDER_ID, SUPERVISOR, 'x');
+      expect(prisma.__tx.order.updateMany).toHaveBeenCalled();
+    });
+  });
+
   // ─── supervisor approval for a cashier's void/discount ──────────────────────
 
   describe('void/discount approval', () => {

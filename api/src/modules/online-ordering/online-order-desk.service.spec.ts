@@ -22,7 +22,7 @@ describe('OnlineOrderDeskService', () => {
     order: { update: jest.fn() },
     $transaction: jest.fn(),
   };
-  const orders = { cancel: jest.fn() };
+  const orders = { declineOnlineOrder: jest.fn() };
   const whatsapp = { sendCustomerTemplate: jest.fn() };
   const paystack = { createRefund: jest.fn(), onRefund: jest.fn() };
   const printing = { dispatchDocketsForNewItems: jest.fn() };
@@ -89,10 +89,10 @@ describe('OnlineOrderDeskService', () => {
     expect(whatsapp.sendCustomerTemplate.mock.calls[0][0].templateName).toBe('online_order_out_for_delivery_v1');
   });
 
-  it("declines through the till's void, then tells the guest", async () => {
+  it("declines through the orders service, then tells the guest", async () => {
     const actor = { id: 'u1', roles: ['SUPERVISOR'] };
     await desk.decline('org1', 'c1', actor, ' Out of stock ');
-    expect(orders.cancel).toHaveBeenCalledWith('org1', ORDER_ID, actor, undefined, 'Online order declined: Out of stock');
+    expect(orders.declineOnlineOrder).toHaveBeenCalledWith('org1', ORDER_ID, actor, 'Online order declined: Out of stock');
     expect(whatsapp.sendCustomerTemplate.mock.calls[0][0].bodyValues).toEqual([
       'Ada',
       'Living Room',
@@ -103,7 +103,7 @@ describe('OnlineOrderDeskService', () => {
   });
 
   it('tells nobody if the void is refused', async () => {
-    orders.cancel.mockRejectedValue(new BadRequestException('Order was already closed or cancelled'));
+    orders.declineOnlineOrder.mockRejectedValue(new BadRequestException('Order was already closed or cancelled'));
     await expect(desk.decline('org1', 'c1', { id: 'u1', roles: [] })).rejects.toThrow(/already closed/);
     expect(whatsapp.sendCustomerTemplate).not.toHaveBeenCalled();
   });

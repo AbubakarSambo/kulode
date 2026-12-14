@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { Link } from 'react-router-dom'
 import { Header } from '@/components/layout'
 import { deliveryAreasApi } from '@/api/deliveryAreas'
+import { menuCategoriesApi } from '@/api/menu'
 import { Button, Card, CardContent, Input, Label } from '@/components/ui'
 import { onlineOrderingApi, type OnlineOrderingConfig, type OnlineOrderingSettings } from '@/api/onlineOrdering'
 
@@ -24,6 +25,39 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
       <input type="checkbox" className="h-5 w-5" checked={checked} onChange={(e) => onChange(e.target.checked)} />
       <span>{label}</span>
     </label>
+  )
+}
+
+// Which categories guests can order from. Saves as it is ticked; the till is not affected.
+function OnlineMenuCard() {
+  const queryClient = useQueryClient()
+  const categories = useQuery({ queryKey: ['menu-categories'], queryFn: () => menuCategoriesApi.list() })
+  const update = useMutation({
+    mutationFn: ({ id, showOnline }: { id: string; showOnline: boolean }) => menuCategoriesApi.update(id, { showOnline }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['menu-categories'] }),
+    onError: () => toast.error('Could not save'),
+  })
+  if (!categories.data?.length) return null
+
+  return (
+    <Card>
+      <CardContent className="space-y-3 p-4">
+        <div>
+          <p className="font-medium">Online menu</p>
+          <p className="text-sm text-muted-foreground">
+            Untick a category to keep it off your ordering link. You can still sell it at the till.
+          </p>
+        </div>
+        {categories.data.map((category) => (
+          <Toggle
+            key={category.id}
+            label={category.name}
+            checked={update.isPending && update.variables?.id === category.id ? update.variables.showOnline : category.showOnline}
+            onChange={(showOnline) => update.mutate({ id: category.id, showOnline })}
+          />
+        ))}
+      </CardContent>
+    </Card>
   )
 }
 
@@ -110,6 +144,8 @@ function SettingsForm({ config }: { config: OnlineOrderingConfig }) {
           </Button>
         </CardContent>
       </Card>
+
+      <OnlineMenuCard />
 
       {saved?.enabled && (
         <Card>

@@ -39,6 +39,9 @@ categories has Type **Drink**. Everything else goes to the **Kitchen** board. Th
 routing: an item can print at the bar printer and still appear on the Kitchen board if its category isn't
 marked Drink.
 
+**Online ordering.** Which categories guests can order from is set in Settings → Online ordering (**Online
+menu**), not here. See `online-ordering.md`.
+
 **Deleting a category hides it; it isn't erased.** It disappears from the category list and the Sell
 screen's category tabs, but:
 

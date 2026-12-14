@@ -19,7 +19,7 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 | `PAYMENT_TAKE` | Close an order and take payment (incl. Paystack checkout) | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  | ✓ | ✓ |
 | `PAYMENT_REASSIGN` | Move a payment that landed on the wrong customer — a correction, so it sits above the cashier | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  | ✓ |
 | `ORDER_MOVE_TO_CUSTOMER` | Move items of a paid wallet order onto another customer's account (moves debt between people). | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
-| `ONLINE_ORDERS_HANDLE` | Online orders: see them, accept them, say they're ready. Declining needs ORDER_APPROVE. | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  | ✓ | ✓ |
+| `ONLINE_ORDERS_HANDLE` | Online orders: see, accept, decline before accepting, mark ready. Cancelling an accepted one needs ORDER_APPROVE. | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  | ✓ | ✓ |
 | `ONLINE_ORDERS_REFUND` | Record that a declined or held payment has been refunded | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
 | `POS_PAYMENTS_VIEW` | POS payments list | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |
 | `UNRECONCILED_TRANSFERS` | Unreconciled Moniepoint transfers: list, assign, resolve to wallet, ignore | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |
@@ -363,7 +363,7 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 | GET | `/online-ordering/orders/summary` | `ONLINE_ORDERS_HANDLE` |  |
 | POST | `/online-ordering/orders/:id/accept` | `ONLINE_ORDERS_HANDLE` |  |
 | POST | `/online-ordering/orders/:id/ready` | `ONLINE_ORDERS_HANDLE` |  |
-| POST | `/online-ordering/orders/:id/decline` | `ORDER_APPROVE` |  |
+| POST | `/online-ordering/orders/:id/decline` | `ONLINE_ORDERS_HANDLE` |  |
 | POST | `/online-ordering/orders/:id/refunded` | `ONLINE_ORDERS_REFUND` |  |
 
 ### `api/src/modules/order-types/order-types.controller.ts`
