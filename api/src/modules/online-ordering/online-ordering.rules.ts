@@ -83,3 +83,12 @@ export function isShownOnline(categories: { category: { isActive: boolean; showO
     categories.every((c) => c.category.showOnline)
   );
 }
+
+export const orderCode = (orderId: string) => `#${orderId.slice(0, 8).toUpperCase()}`;
+
+export const nairaText = (amount: unknown) => `NGN ${Number(amount).toLocaleString('en-NG', { maximumFractionDigits: 2 })}`;
+
+/** Who hears about online orders: the number set for them, else the owner's (may list several). */
+export function staffAlertNumbers(alertPhone?: string | null, ownerPhone?: string | null): string[] {
+  return (alertPhone || ownerPhone || '').split(/[,;\n]/).map((p) => p.trim()).filter(Boolean);
+}

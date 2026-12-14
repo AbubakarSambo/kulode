@@ -90,3 +90,29 @@ describe('OnlineOrderingService.sweep', () => {
     await expect(service.sweep(NOW)).resolves.toEqual({ checked: 2, recovered: 1 });
   });
 });
+
+describe('OnlineOrderingService new-order alert', () => {
+  const checkout = { id: 'c1', organizationId: 'org1', fulfilment: 'DELIVERY', total: 10355 };
+  const setup = (org: Record<string, unknown>) => {
+    const prisma: any = { organization: { findUniqueOrThrow: jest.fn().mockResolvedValue(org) } };
+    const whatsapp: any = { sendCustomerTemplate: jest.fn().mockResolvedValue({}) };
+    const service = new OnlineOrderingService(prisma, {} as any, undefined, whatsapp) as any;
+    return { service, whatsapp };
+  };
+
+  it("messages every owner number when none is set for online orders, even if one fails", async () => {
+    const { service, whatsapp } = setup({ name: 'Living Room', ownerWhatsappPhone: '0801, 0802', onlineOrderingSettings: null });
+    jest.spyOn(service.logger, 'warn').mockImplementation(() => undefined);
+    whatsapp.sendCustomerTemplate.mockRejectedValueOnce(new Error('bad number'));
+    await service.tellStaff(checkout, 'a3f9b2c1-0000');
+    expect(whatsapp.sendCustomerTemplate.mock.calls.map((c: any[]) => c[0].toPhone)).toEqual(['0801', '0802']);
+    expect(whatsapp.sendCustomerTemplate.mock.calls[1][0].bodyValues).toEqual(['#A3F9B2C1', 'Living Room', 'delivery', 'NGN 10,355']);
+  });
+
+  it('uses the online orders number when there is one', async () => {
+    const { service, whatsapp } = setup({ name: 'L', ownerWhatsappPhone: '0801', onlineOrderingSettings: { alertPhone: '0909' } });
+    await service.tellStaff(checkout, 'a3f9b2c1-0000');
+    expect(whatsapp.sendCustomerTemplate).toHaveBeenCalledTimes(1);
+    expect(whatsapp.sendCustomerTemplate.mock.calls[0][0].toPhone).toBe('0909');
+  });
+});

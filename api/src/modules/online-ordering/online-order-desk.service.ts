@@ -6,7 +6,7 @@ import { PaystackService } from '../paystack/paystack.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { PrintingService } from '../printers';
 import { WhatsappService } from '../whatsapp';
-import { onlineDocketHeading } from './online-ordering.rules';
+import { nairaText as money, onlineDocketHeading, orderCode as code, staffAlertNumbers } from './online-ordering.rules';
 
 // An online order stays on the desk until the till closes or voids it.
 const OPEN: OrderStatus[] = ['OPEN', 'IN_KITCHEN', 'READY', 'CLOSED_UNPAID'];
@@ -23,9 +23,6 @@ export const TEMPLATES = {
 } as const;
 
 type Checkout = Prisma.OnlineOrderGetPayload<{ include: { organization: { select: { name: true; phone: true } } } }>;
-
-const code = (orderId: string) => `#${orderId.slice(0, 8).toUpperCase()}`;
-const money = (amount: Prisma.Decimal | number) => `NGN ${Number(amount).toLocaleString('en-NG', { maximumFractionDigits: 2 })}`;
 
 /**
  * What staff do with a paid online order: accept it, say it's ready, turn it down, and get the
@@ -304,8 +301,7 @@ export class OnlineOrderDeskService implements OnModuleInit {
     let sent = 0;
     for (const checkout of late) {
       const { alertPhone } = checkout.organization.onlineOrderingSettings ?? {};
-      // The owner field may list several numbers, separated by commas.
-      const numbers = (alertPhone || checkout.organization.ownerWhatsappPhone || '').split(/[,;\n]/).map((p) => p.trim()).filter(Boolean);
+      const numbers = staffAlertNumbers(alertPhone, checkout.organization.ownerWhatsappPhone);
       const claimed = await this.prisma.onlineOrder.updateMany({
         where: { id: checkout.id, managerAlertedAt: null, acceptedAt: null },
         data: { managerAlertedAt: now },
