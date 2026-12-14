@@ -75,6 +75,11 @@ export function MenuManagementPage() {
     queryFn: () => menuCategoriesApi.list(),
   })
 
+  // Items stay linked to deleted categories, and the category list has only live ones: a tag for a
+  // deleted one reads as if it still counts.
+  const liveCategoryIds = new Set(categories?.map((c) => c.id))
+  const liveTags = (item: { categories: { id: string; name: string }[] }) => item.categories.filter((c) => liveCategoryIds.has(c.id))
+
   // Name (lowercased) -> id, used during CSV import to resolve/auto-create categories without
   // waiting on a query refetch between rows.
   const categoryCacheRef = useRef(new Map<string, string>())
@@ -360,7 +365,7 @@ export function MenuManagementPage() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <h3 className="truncate font-semibold text-foreground">{item.name}</h3>
-                      {item.categories.map((cat) => (
+                      {liveTags(item).map((cat) => (
                         <Badge key={cat.id} variant="secondary">{cat.name}</Badge>
                       ))}
                     </div>
@@ -441,9 +446,9 @@ export function MenuManagementPage() {
                       )}
                       <div>
                         <h3 className="font-semibold text-foreground">{item.name}</h3>
-                        {item.categories.length > 0 && (
+                        {liveTags(item).length > 0 && (
                           <div className="mt-1 flex flex-wrap gap-1">
-                            {item.categories.map((cat) => (
+                            {liveTags(item).map((cat) => (
                               <Badge key={cat.id} variant="secondary">{cat.name}</Badge>
                             ))}
                           </div>

@@ -43,7 +43,7 @@ marked Drink.
 menu**), not here. See `online-ordering.md`.
 
 **Deleting a category hides it; it isn't erased.** It disappears from the category list and the Sell
-screen's category tabs, but:
+screen's category tabs, and its tag no longer shows on items. But:
 
 - items keep it, and still appear under "All" on the Sell screen
 - printers that route it keep printing those items
