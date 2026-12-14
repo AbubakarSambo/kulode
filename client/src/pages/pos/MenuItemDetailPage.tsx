@@ -69,7 +69,6 @@ export function MenuItemDetailPage() {
   const { data: categories } = useQuery({
     queryKey: ['menu-categories'],
     queryFn: () => menuCategoriesApi.list(),
-    enabled: editOpen,
   })
 
   const { data: inventoryItems } = useQuery({
@@ -80,6 +79,8 @@ export function MenuItemDetailPage() {
 
   const form = useForm<ItemFormData>({ resolver: zodResolver(itemSchema) })
   const selectedCategoryIds = form.watch('categoryIds') ?? []
+  // Only live categories are shown; the item stays linked to deleted ones.
+  const liveTags = item?.categories.filter((c) => categories?.some((live) => live.id === c.id)) ?? []
 
   const toggleCategory = (categoryId: string) => {
     const current = form.getValues('categoryIds')
@@ -167,9 +168,9 @@ export function MenuItemDetailPage() {
                   {item.isAvailable ? 'Available' : 'Unavailable'}
                 </Badge>
               </div>
-              {item.categories.length > 0 && (
+              {liveTags.length > 0 && (
                 <div className="flex flex-wrap gap-1">
-                  {item.categories.map((cat) => (
+                  {liveTags.map((cat) => (
                     <Badge key={cat.id} variant="secondary">{cat.name}</Badge>
                   ))}
                 </div>

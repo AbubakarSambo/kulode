@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.15.1': {
+    version: '1.15.1',
+    date: '2026-12-14',
+    title: 'Deleted Categories Off Your Menu',
+    type: 'patch',
+    features: [
+      {
+        title: 'No More Old Category Tags',
+        description: 'Menu items no longer show tags for categories you have deleted, so the tags match what you can switch on and off.',
+        tag: 'UI Polish',
+      },
+    ],
+  },
   '1.15.0': {
     version: '1.15.0',
     date: '2026-12-14',
