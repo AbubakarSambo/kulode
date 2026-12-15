@@ -69,6 +69,10 @@ hand for the same amount (within ₦1) within **15 minutes**, and exactly one su
 links the two on its own: the transfer moves to Resolved against that order, and nothing is added to the
 order. Payments waiting as "Ambiguous" are never linked this way, because a person is meant to pick the order.
 
+Either way, you can tell on the **POS Payments** list: a payment recorded by hand that has been matched to its
+Moniepoint payment shows a **Moniepoint matched** label next to its type, and the Moniepoint reference in the
+Reference column. Payments Tarione recorded by itself show **auto** instead.
+
 Matching is **by amount only**. If two tables owe the same amount, Tarione won't guess. If only one order
 happens to owe that amount but the payment was really for something else, it can be matched to the wrong
 order.

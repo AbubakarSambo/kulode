@@ -24,6 +24,11 @@ export const changelogData: Record<string, ChangelogEntry> = {
         description: 'If a Moniepoint payment arrives before the order is closed by hand, and the cashier then records the same amount, Tarione now links the two instead of leaving the payment in Unreconciled Transfers. Nothing is added to the bill, so the money is never counted twice.',
         tag: 'Stability',
       },
+      {
+        title: 'Moniepoint Matched Label',
+        description: 'On the POS Payments list, a payment recorded by hand that has been matched to its Moniepoint payment now shows a "Moniepoint matched" label, so you can see at a glance that it is accounted for.',
+        tag: 'UI Polish',
+      },
     ],
   },
   '1.15.1': {
