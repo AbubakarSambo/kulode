@@ -16,6 +16,7 @@ import { InventoryService } from '../inventory/inventory.service';
 import { WalletService } from '../wallet/wallet.service';
 import { encryptSecret, decryptSecret, resolvePayment } from '../../common';
 import { SetupMoniepointDto } from './dto';
+import { LATE_WEBHOOK_LINK_WINDOW_MS, NOT_HAND_RECORDED_METHODS } from './hand-payment-link';
 
 // Confirmed from Moniepoint's "Webhooks" developer docs. Purchases specifically — see
 // Push Payment Request API Reference for the PURCHASE transactionType this mirrors.
@@ -63,18 +64,6 @@ const MONIEPOINT_WRITEOFF_TOLERANCE = 50; // ₦50
 
 // How far back Close & Pay looks for an unmatched Moniepoint payment to offer for an order.
 const SUGGESTION_WINDOW_MS = 12 * 60 * 60 * 1000;
-
-// A Moniepoint payment that matches no open order is linked to an order staff already closed by hand
-// for the same amount, if that hand payment was recorded at most this long before the webhook
-// arrived. From one busy restaurant's data (22 Nov – 13 Dec 2026): of 373 hand-recorded Moniepoint
-// payments, 20 had their webhook arrive within 10 minutes (14 within 5), none between 10 and 30
-// minutes, and the few later same-amount payments occurred at the rate chance would give (same
-// search three days earlier). 15 minutes covers the real ones with a margin; wider would start
-// pairing other guests' payments.
-const LATE_WEBHOOK_LINK_WINDOW_MS = 15 * 60 * 1000;
-
-// Payment methods that are never a person recording Moniepoint money by hand.
-const NOT_HAND_RECORDED_METHODS = ['MONIEPOINT_POS', 'MONIEPOINT_TRANSFER', 'PAYSTACK', 'WALLET', 'NO_CHARGE'];
 
 // How long before its real expiry we treat a cached OAuth token as stale, so we never fire a
 // request with a token that expires mid-flight.

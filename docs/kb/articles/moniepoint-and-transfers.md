@@ -63,6 +63,12 @@ the Moniepoint payment is linked to it: nothing is added to the order, the hand 
 amount, and the Moniepoint payment does not appear in Unreconciled Transfers. If there are none, or more than
 one, it goes to Unreconciled Transfers as before.
 
+The same works the other way round. If Moniepoint's confirmation arrives first and no open order owes the
+amount yet, it waits in Unreconciled Transfers as "No matching order". If a cashier then closes an order by
+hand for the same amount (within ₦1) within **15 minutes**, and exactly one such payment is waiting, Tarione
+links the two on its own: the transfer moves to Resolved against that order, and nothing is added to the
+order. Payments waiting as "Ambiguous" are never linked this way, because a person is meant to pick the order.
+
 Matching is **by amount only**. If two tables owe the same amount, Tarione won't guess. If only one order
 happens to owe that amount but the payment was really for something else, it can be matched to the wrong
 order.
@@ -72,6 +78,8 @@ order.
 - Have the guest pay the **exact** bill amount. Tips or rounding up by more than ₦50 won't match.
 - If you close an order by hand before the payment shows, record the exact amount the guest sent. Tarione
   can then link Moniepoint's confirmation to it when it arrives (within 15 minutes).
+- If the Moniepoint payment shows in Unreconciled Transfers first, you can still close the order by hand
+  with the exact amount within 15 minutes: Tarione links it for you.
 - For split bills, use **Split to New Bill** so each guest's bill owes exactly what they pay.
 - Avoid having several open bills for the same amount at the same moment, where possible.
 
@@ -161,6 +169,14 @@ Each Moniepoint business can be connected to only one Tarione business. **Escala
   Why 15 min: one restaurant, 22 Nov – 13 Dec 2026, 373 hand-recorded Moniepoint payments: 20 webhooks came
   within 10 min of the hand close (14 within 5), none at 10–30 min, later same-amount payments at chance
   rate (same search three days earlier).
+- Hand close after the webhook (the other order of events): `linkHandPaymentToWaitingTransfer` in
+  `moniepoint/hand-payment-link.ts`, called inside the `closeWithPayment` transaction for any method except
+  WALLET and the MONIEPOINT_*/PAYSTACK/NO_CHARGE ones. It looks for queue rows with status PENDING_REVIEW,
+  `matchReason` exactly "No matching order", amount within ₦1, created in the last 15 minutes (same
+  `LATE_WEBHOOK_LINK_WINDOW_MS`). Exactly one → claims it (`updateMany` on status), marks it RESOLVED/ORDER
+  against the order, and stamps its reference on the new payment. Same caveat: any type counts, including
+  Cash. Found 14–15 Dec 2026: 4 of the first 14 days' unmatched transfers had the hand payment recorded
+  30 seconds to 28 minutes after the webhook, which the first fix could not see.
 - Why this exists (Dec 2026 look at one busy restaurant's data): about 1 in 9 Moniepoint payments were
   being recorded by hand under a custom "Moniepoint transfer" type. Reasons: ambiguous matches staff closed
   by hand instead of applying, the webhook arriving a minute after staff closed the order, and small

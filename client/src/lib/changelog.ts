@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.15.2': {
+    version: '1.15.2',
+    date: '2026-12-15',
+    title: 'Moniepoint Payments That Arrive First',
+    type: 'patch',
+    features: [
+      {
+        title: 'Hand Closes Find Their Moniepoint Payment',
+        description: 'If a Moniepoint payment arrives before the order is closed by hand, and the cashier then records the same amount, Tarione now links the two instead of leaving the payment in Unreconciled Transfers. Nothing is added to the bill, so the money is never counted twice.',
+        tag: 'Stability',
+      },
+    ],
+  },
   '1.15.1': {
     version: '1.15.1',
     date: '2026-12-14',
