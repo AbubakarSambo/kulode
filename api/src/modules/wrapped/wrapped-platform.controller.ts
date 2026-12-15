@@ -26,4 +26,10 @@ export class WrappedPlatformController {
   summary(@Query() query: SummaryQueryDto) {
     return this.analytics.platformSummary(query.year);
   }
+
+  @Get('replies')
+  @ApiOperation({ summary: 'Messages diners sent back after their Year in review' })
+  replies() {
+    return this.analytics.platformReplies();
+  }
 }
