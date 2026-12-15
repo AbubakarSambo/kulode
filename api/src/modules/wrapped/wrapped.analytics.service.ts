@@ -87,6 +87,30 @@ export class WrappedAnalyticsService {
   }
 
   /** Across every restaurant that has switched the feature on, for the platform admin. */
+  /**
+   * What diners wrote back after we sent them their Year in review: customer messages from a number we
+   * sent that template to, since the send. Newest first. Platform admin only (shows the phone number).
+   */
+  async platformReplies(limit = 200) {
+    const rows = await this.prisma.$queryRaw<
+      { id: string; body: string; intent: string | null; messageType: string; receivedAt: Date; phone: string; restaurant: string }[]
+    >`
+      SELECT i.id, i.body, i.intent, i.message_type AS "messageType", i.created_at AS "receivedAt",
+             i.from_phone AS phone, o.name AS restaurant
+      FROM inbound_whatsapp_messages i
+      JOIN LATERAL (
+        SELECT m.organization_id FROM whatsapp_messages m
+        WHERE m.template_name = 'year_in_review_v1'
+          AND regexp_replace(m.to_phone, '[^0-9]', '', 'g') = regexp_replace(i.from_phone, '[^0-9]', '', 'g')
+          AND m.created_at <= i.created_at
+        ORDER BY m.created_at DESC LIMIT 1
+      ) s ON true
+      JOIN organizations o ON o.id = s.organization_id
+      ORDER BY i.created_at DESC
+      LIMIT ${limit}`;
+    return rows;
+  }
+
   async platformSummary(year: number = currentYear()) {
     const rows = await this.prisma.customerWrapped.findMany({
       where: { year, organization: { wrappedEnabled: true } },

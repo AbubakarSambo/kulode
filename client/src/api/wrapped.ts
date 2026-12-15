@@ -137,9 +137,23 @@ export const wrappedApi = {
   },
 }
 
+export interface WrappedReply {
+  id: string
+  body: string
+  intent: string | null
+  messageType: string
+  receivedAt: string
+  phone: string
+  restaurant: string
+}
+
 export const platformWrappedApi = {
   getSummary: async (): Promise<WrappedPlatformSummary> => {
     const response = await apiClient.get<ApiResponse<WrappedPlatformSummary>>('/platform/wrapped/summary')
+    return response.data.data
+  },
+  getReplies: async (): Promise<WrappedReply[]> => {
+    const response = await apiClient.get<ApiResponse<WrappedReply[]>>('/platform/wrapped/replies')
     return response.data.data
   },
 }

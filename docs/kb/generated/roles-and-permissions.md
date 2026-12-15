@@ -672,6 +672,7 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 | Method | Path | Who | Other gates |
 |---|---|---|---|
 | GET | `/platform/wrapped/summary` | `PlatformAdminGuard` |  |
+| GET | `/platform/wrapped/replies` | `PlatformAdminGuard` |  |
 
 ### `api/src/modules/wrapped/wrapped-public.controller.ts`
 
