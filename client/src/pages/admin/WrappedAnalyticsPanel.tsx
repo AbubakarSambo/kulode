@@ -20,6 +20,8 @@ const row = (f: WrappedFunnel) => [f.links, f.sent, f.opened, pct(f.opened, f.se
 export function WrappedAnalyticsPanel() {
   const { data, isLoading } = useQuery({ queryKey: ['platform-wrapped-summary'], queryFn: platformWrappedApi.getSummary })
 
+  const { data: replies } = useQuery({ queryKey: ['platform-wrapped-replies'], queryFn: platformWrappedApi.getReplies })
+
   if (isLoading) return <p className="text-sm text-[#434655]">Loading…</p>
   if (!data) return null
   const t = data.totals
@@ -70,6 +72,36 @@ export function WrappedAnalyticsPanel() {
           </table>
         </div>
       )}
+
+      <div>
+        <h3 className="text-base font-semibold text-[#121c28]">Replies</h3>
+        <p className="mb-3 text-sm text-[#434655]">What diners wrote back after we sent their review.</p>
+        {!replies || replies.length === 0 ? (
+          <p className="text-sm text-[#434655]">No replies yet.</p>
+        ) : (
+          <div className="overflow-x-auto rounded-2xl bg-white">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="text-xs uppercase tracking-wide text-[#434655]">
+                  {['When', 'Restaurant', 'Number', 'Message'].map((h) => (
+                    <th key={h} className="px-4 py-3 font-semibold">{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {replies.map((r) => (
+                  <tr key={r.id} className="border-t border-[#eef4ff]">
+                    <td className="whitespace-nowrap px-4 py-3 tabular-nums">{new Date(r.receivedAt).toLocaleString('en-NG', { timeZone: 'Africa/Lagos' })}</td>
+                    <td className="px-4 py-3">{r.restaurant}</td>
+                    <td className="px-4 py-3 tabular-nums">{r.phone}</td>
+                    <td className="px-4 py-3">{r.body || `(${r.messageType})`}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </div>
   )
 }

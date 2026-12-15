@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { platformWrappedApi, type WrappedFunnel, type WrappedPlatformSummary } from '@/api'
 import { WrappedAnalyticsPanel } from './WrappedAnalyticsPanel'
 
-vi.mock('@/api', () => ({ platformWrappedApi: { getSummary: vi.fn() } }))
+vi.mock('@/api', () => ({ platformWrappedApi: { getSummary: vi.fn(), getReplies: vi.fn() } }))
 
 const funnel = (o: Partial<WrappedFunnel> = {}): WrappedFunnel => ({
   links: 0, sent: 0, opened: 0, openedOfSent: 0, finished: 0, shared: 0, replayed: 0, brandClicked: 0, brandClicks: 0, cardShares: [], leftAt: [], ...o,
@@ -33,6 +33,15 @@ describe('WrappedAnalyticsPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(platformWrappedApi.getSummary).mockResolvedValue(summary())
+    vi.mocked(platformWrappedApi.getReplies).mockResolvedValue([])
+  })
+
+  it('lists what diners replied', async () => {
+    vi.mocked(platformWrappedApi.getReplies).mockResolvedValue([
+      { id: 'r1', body: 'Thanks, loved it', intent: 'OTHER', messageType: 'text', receivedAt: '2026-12-15T07:00:00Z', phone: '2348000000000', restaurant: 'Living Room' },
+    ])
+    renderPanel()
+    expect(await screen.findByText('Thanks, loved it')).toBeInTheDocument()
   })
 
   it('shows the totals across restaurants', async () => {
