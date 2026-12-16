@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.15.5': {
+    version: '1.15.5',
+    date: '2026-12-16',
+    title: 'Faster PIN Sign-In',
+    type: 'patch',
+    features: [
+      {
+        title: 'Quicker PIN Sign-In',
+        description: 'Signing in with your PIN is faster, especially in businesses with many staff. Your first sign-in after this update takes as long as before; the ones after it are quick.',
+        tag: 'Performance',
+      },
+    ],
+  },
   '1.15.4': {
     version: '1.15.4',
     date: '2026-12-16',
