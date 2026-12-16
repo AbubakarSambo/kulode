@@ -82,6 +82,12 @@ and new limits. **View who's owing** lists customers with a negative balance.
 
 The customer's page lists every top-up, wallet payment, adjustment and refund with the balance after each.
 
+### Statement
+
+When a customer owes money, **Statement** on the Wallet card opens the print window, where it can be printed
+or saved as a PDF. It lists the whole wallet history (newest first), the amount owed and, if set, the bank
+details for paying by transfer. A long history runs to more than one page.
+
 ## Wrong customer on a wallet payment
 
 If a wallet payment was taken from the wrong customer, a Supervisor and up can **Reassign Payment** from the
