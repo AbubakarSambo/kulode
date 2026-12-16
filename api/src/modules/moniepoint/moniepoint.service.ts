@@ -458,7 +458,13 @@ export class MoniepointService {
     // alongside a responseCode of '00' — accept any of the three rather than assuming one.
     const isSuccess = transactionStatus === 'APPROVED' || transactionStatus === 'SUCCESSFUL' || responseCode === '00';
     if (!isSuccess) {
-      this.logger.log(`Moniepoint webhook not a success (status=${transactionStatus ?? 'unknown'}, responseCode=${responseCode ?? 'unknown'}) — nothing to reconcile.`);
+      // Amount and reference are logged so a status we don't recognise (e.g. COMPLETED) can be
+      // matched against the payment in Moniepoint. Sender details stay out of the logs.
+      this.logger.log(
+        `Moniepoint webhook not a success (status=${transactionStatus ?? 'unknown'}, responseCode=${responseCode ?? 'unknown'}) — nothing to reconcile. ` +
+          `amountKobo=${data?.amount ?? 'none'} ref=${data?.transactionReference ?? 'none'} businessId=${data?.businessId ?? 'none'} ` +
+          `eventType=${eventType ?? 'unknown'} fields=${Object.keys(data ?? {}).join(',')}`,
+      );
       return { received: true };
     }
 
