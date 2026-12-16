@@ -13,8 +13,8 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
-  '1.15.2': {
-    version: '1.15.2',
+  '1.15.3': {
+    version: '1.15.3',
     date: '2026-12-16',
     title: 'No More Repeat Items on a Weak Connection',
     type: 'patch',
@@ -23,6 +23,24 @@ export const changelogData: Record<string, ChangelogEntry> = {
         title: 'Items Are Added Once',
         description: 'When the internet dropped at the wrong moment, items could be added, printed and billed a second time once it came back. Each action is now applied once.',
         tag: 'Stability',
+      },
+    ],
+  },
+  '1.15.2': {
+    version: '1.15.2',
+    date: '2026-12-15',
+    title: 'Moniepoint Payments That Arrive First',
+    type: 'patch',
+    features: [
+      {
+        title: 'Hand Closes Find Their Moniepoint Payment',
+        description: 'If a Moniepoint payment arrives before the order is closed by hand, and the cashier then records the same amount, Tarione now links the two instead of leaving the payment in Unreconciled Transfers. Nothing is added to the bill, so the money is never counted twice.',
+        tag: 'Stability',
+      },
+      {
+        title: 'Moniepoint Matched Label',
+        description: 'On the POS Payments list, a payment recorded by hand that has been matched to its Moniepoint payment now shows a "Moniepoint matched" label, so you can see at a glance that it is accounted for.',
+        tag: 'UI Polish',
       },
     ],
   },

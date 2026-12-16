@@ -6,6 +6,7 @@ import { AnalyticsService } from '../analytics/analytics.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { WalletService } from '../wallet/wallet.service';
 import { SheetSyncService } from '../sheet-sync';
+import { linkHandPaymentToWaitingTransfer } from '../moniepoint/hand-payment-link';
 import { PrintingService } from '../printers';
 import { OrderTypesService } from '../order-types';
 import { PaymentTypesService } from '../payment-types';
@@ -2428,6 +2429,7 @@ export class OrdersService {
         ? await this.creditApproval(organizationId, { id: userId, roles }, order.customerId as string, amount, dto.approverPin)
         : {};
 
+    let linkedMoniepointTransfer = false;
     const closed = await runIdempotent(this.prisma, organizationId, 'ORDER_CLOSE', clientRequestId, async (tx) => {
       // Conditional update guards against a concurrent close/cancel racing past the check above —
       // only an order still in a payable status actually transitions, so double-submits (e.g. a
@@ -2462,6 +2464,12 @@ export class OrdersService {
                   : dto.notes,
             },
           });
+
+      // A Moniepoint payment that arrived a moment before this one was recorded is waiting in
+      // Unreconciled Transfers as "No matching order": link it to this payment instead.
+      if (payment && dto.paymentMethod !== 'WALLET') {
+        linkedMoniepointTransfer = !!(await linkHandPaymentToWaitingTransfer(tx, { ...payment, organizationId, orderId: id }));
+      }
 
       if (payment && dto.paymentMethod === 'WALLET') {
         // order.customerId presence was validated before entering runIdempotent.
@@ -2519,6 +2527,10 @@ export class OrdersService {
 
       return updated;
     });
+
+    if (linkedMoniepointTransfer) {
+      this.analytics?.capture(organizationId, 'moniepoint_payment_linked_to_hand_close', { direction: 'hand_after_webhook', amount });
+    }
 
     // Loyalty runs after the payment has committed, so it can never fail a payment; if it errors
     // the hourly catch-up job credits the order. The result lets the till show "reward earned".

@@ -60,7 +60,7 @@ Read the reason. Retry if it was temporary; otherwise discard and redo it online
 taken for an order that failed to sync.
 
 **Items showed up twice on a bill or docket**
-Before version 1.15.2, a weak connection could add the same items twice. Check the order and remove the
+Before version 1.15.3, a weak connection could add the same items twice. Check the order and remove the
 extra line. **Escalate** if the guest has already paid for it. If it still happens after the till has
 been reloaded, escalate.
 
