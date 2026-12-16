@@ -37,6 +37,7 @@ Loyalty membership and message consent are covered in `loyalty.md`; collecting p
 | **Top Up** on the customer's Wallet card (money in) | Cashier and up, Accountant |
 | **Adjust** on the Wallet card (a manual change with no money behind it) | Manager and up |
 | Set a **credit limit** | Manager and up |
+| **Link to existing customer** (a customer tagged Auto from transfer) | Supervisor and up |
 | Move a wallet payment to the right customer | Supervisor and up, Accountant |
 
 ## Adding customers
@@ -52,7 +53,8 @@ Loyalty membership and message consent are covered in `loyalty.md`; collecting p
 
 With **Add transfer payers as customers** switched on (see `moniepoint-and-transfers.md`), Tarione
 adds some customers itself, under the name on the bank transfer. They show on the Customers page but can't
-be picked at the till until a phone number is added.
+be picked at the till until a phone number is added. If one is somebody you already have, open it and tap
+**Link to existing customer** (see `moniepoint-and-transfers.md`).
 
 ## The wallet
 

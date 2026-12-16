@@ -19,6 +19,7 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 | `PAYMENT_TAKE` | Close an order and take payment (incl. Paystack checkout) | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  | ✓ | ✓ |
 | `PAYMENT_REASSIGN` | Move a payment that landed on the wrong customer — a correction, so it sits above the cashier | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  | ✓ |
 | `ORDER_MOVE_TO_CUSTOMER` | Move items of a paid wallet order onto another customer's account (moves debt between people). | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
+| `CUSTOMER_LINK` | Fold a customer added from a transfer into the real one. | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |
 | `ONLINE_ORDERS_HANDLE` | Online orders: see, accept, decline before accepting, mark ready. Cancelling an accepted one needs ORDER_APPROVE. | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  | ✓ | ✓ |
 | `ONLINE_ORDERS_REFUND` | Record that a declined or held payment has been refunded | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
 | `POS_PAYMENTS_VIEW` | POS payments list | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |
@@ -160,6 +161,7 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 | POST | `/customers/message-consent/bulk` | `LOYALTY_CONFIGURE` |  |
 | POST | `/customers/message-consent/bulk/:batchId/undo` | `LOYALTY_CONFIGURE` |  |
 | PUT | `/customers/:id/message-consent` | `PHONE_CAPTURE` |  |
+| POST | `/customers/:id/link` | `CUSTOMER_LINK` |  |
 | PATCH | `/customers/:id/credit` | `CUSTOMER_CREDIT` |  |
 | DELETE | `/customers/:id` | Any signed-in user |  |
 

@@ -63,13 +63,14 @@ export async function syncSenderCustomer(prisma: PrismaService, organizationId: 
     });
     const payments = await tx.payment.findMany({
       where: { organizationId, orderId: { not: null }, moniepointReference: { in: history.map((h) => h.transactionReference) } },
-      select: { orderId: true },
+      select: { orderId: true, order: { select: { customerId: true } } },
     });
 
     let customerId = history.find((h) => h.customerId)?.customerId ?? null;
     if (!customerId) {
       // Money that paid for no order (still waiting for review) makes nobody a customer.
-      if (payments.length === 0) return;
+      // And if staff had already named the customer on every one, there's nothing to add.
+      if (!payments.some((p) => !p.order?.customerId)) return;
       const customer = await tx.customer.create({
         data: { organizationId, name: senderName, autoAddedAt: new Date() },
         select: { id: true },

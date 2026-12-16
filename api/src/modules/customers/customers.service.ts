@@ -451,4 +451,56 @@ export class CustomersService {
 
     return { message: 'Customer deactivated' };
   }
+
+  /**
+   * A customer added from a transfer turns out to be someone already saved: their orders and later
+   * transfers go to that customer, and the added record is retired. Only for records nobody has
+   * made real yet, so no wallet money or loyalty spend ever has to move.
+   */
+  async linkToCustomer(organizationId: string, id: string, targetCustomerId: string) {
+    if (id === targetCustomerId) throw new BadRequestException('Pick a different customer');
+
+    const [source, target] = await Promise.all([
+      this.prisma.customer.findFirst({
+        where: { id, organizationId, isActive: true },
+        select: {
+          autoAddedAt: true,
+          phone: true,
+          isMember: true,
+          walletBalance: true,
+          _count: { select: { walletTransactions: true } },
+        },
+      }),
+      this.prisma.customer.findFirst({
+        where: { id: targetCustomerId, organizationId, isActive: true },
+        select: { id: true, name: true, autoAddedAt: true, phone: true },
+      }),
+    ]);
+    if (!source || !target) throw new NotFoundException('Customer not found');
+    if (!source.autoAddedAt || source.phone || source.isMember || Number(source.walletBalance) !== 0 || source._count.walletTransactions > 0) {
+      throw new BadRequestException('Only a customer added from a transfer, with no phone number or wallet history, can be linked');
+    }
+    if (target.autoAddedAt && !target.phone) {
+      throw new BadRequestException('Link to a customer you added, not another one from a transfer');
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      // The same lock the webhook takes per payer, so a transfer arriving now can't land on the old record.
+      const senders = await tx.moniepointSender.findMany({
+        where: { organizationId, customerId: id, payerKey: { not: null } },
+        distinct: ['payerKey'],
+        select: { payerKey: true },
+      });
+      for (const { payerKey } of senders) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${organizationId}|${payerKey}`}))`;
+      }
+      // Retiring first also stops two people linking the same record to different customers.
+      const retired = await tx.customer.updateMany({ where: { id, organizationId, isActive: true }, data: { isActive: false } });
+      if (retired.count === 0) throw new BadRequestException('This customer has just been linked or removed');
+      await tx.order.updateMany({ where: { organizationId, customerId: id }, data: { customerId: targetCustomerId } });
+      await tx.moniepointSender.updateMany({ where: { organizationId, customerId: id }, data: { customerId: targetCustomerId } });
+    });
+
+    return { id: target.id, name: target.name };
+  }
 }
