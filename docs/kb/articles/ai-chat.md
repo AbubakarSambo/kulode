@@ -42,6 +42,12 @@ It needs the **Pro** plan. On the POS side it's Admin and Super Admin only.
 **"Sorry, something went wrong. Please try again."**
 Try again, or ask a shorter, more specific question. **Escalate** if it keeps happening.
 
+**"Sorry, something went wrong formatting the report. Please try asking again."**
+The answer couldn't be put together after a few tries. Ask again. **Escalate** if it keeps happening.
+
+**The answer has text but no charts or tables**
+Ask again. Not every question gets a chart.
+
 **The answer doesn't match Reports**
 Trust Reports. Note the question and **escalate** so it can be checked.
 
@@ -50,6 +56,9 @@ Trust Reports. Note the question and **escalate** so it can be checked.
 - `api/src/modules/ai/ai.service.ts`: DeepSeek (`deepseek-chat`) via the OpenAI SDK; two stages (a tool
   calling "data analyst" loop, then a layout/synthesis step). Needs `DEEPSEEK_API_KEY`, otherwise "AI
   features are not configured on this environment".
+- The layout step is tried up to three times when the model returns an empty or broken reply
+  (`presenter-reply.ts`). If all fail, the summary is shown without charts when it can be recovered, and
+  Sentry gets "AI chat: no usable reply from the model".
 - POS tools: `pos-ai-data.service.ts` wraps existing org-scoped services.
 - Customer data (names, phone numbers, order details) is sent to an outside AI provider when the chat runs.
   Worth knowing before the support bot design copies this pattern.
