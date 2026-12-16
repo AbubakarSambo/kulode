@@ -95,6 +95,32 @@ describe('MoniepointService', () => {
     });
   });
 
+  describe('a delivery with a status we do not recognise', () => {
+    it('logs the amount and reference, without the sender details, and records nothing', async () => {
+      const { service, prisma } = build();
+      const log = jest.spyOn(service['logger'], 'log').mockImplementation(() => undefined);
+      const body = JSON.stringify({
+        eventType: 'V1_POS_TRANSFER_TRANSACTION',
+        data: {
+          transactionStatus: 'COMPLETED',
+          responseCode: '20000',
+          amount: 1269000,
+          transactionReference: 'REF-1',
+          businessId: 42,
+          metaData: JSON.stringify({ customerName: 'A GUEST' }),
+        },
+      });
+
+      await service.processIncomingWebhook(body, '', '', '');
+
+      const logged = log.mock.calls.map((c) => String(c[0])).join('\n');
+      expect(logged).toContain('amountKobo=1269000 ref=REF-1 businessId=42');
+      expect(logged).not.toContain('A GUEST');
+      expect(prisma.payment.create).not.toHaveBeenCalled();
+      expect(prisma.moniepointUnreconciledTransfer.create).not.toHaveBeenCalled();
+    });
+  });
+
   describe('suggestUnreconciledTransfersForOrder', () => {
     it('looks for pending payments within ₦50 of the balance, in this org, from the last 12 hours', async () => {
       const { service, prisma } = build();
