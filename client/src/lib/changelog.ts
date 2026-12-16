@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.15.6': {
+    version: '1.15.6',
+    date: '2026-12-16',
+    title: 'More Reliable AI Chat',
+    type: 'patch',
+    features: [
+      {
+        title: 'Fewer AI Chat Errors',
+        description: 'AI Chat now tries again by itself when an answer comes back broken, so you see "something went wrong" far less often and lose charts less.',
+        tag: 'Stability',
+      },
+    ],
+  },
   '1.15.5': {
     version: '1.15.5',
     date: '2026-12-16',
