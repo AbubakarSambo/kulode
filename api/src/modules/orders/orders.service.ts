@@ -199,7 +199,7 @@ export class OrdersService {
 
   private readonly orderInclude = {
     table: { select: { id: true, name: true, section: true } },
-    customer: { select: { id: true, name: true, phone: true, email: true, isMember: true } },
+    customer: { select: { id: true, name: true, phone: true, email: true, isMember: true, autoAddedAt: true } },
     waiter: { select: { id: true, firstName: true, lastName: true, phone: true } },
     createdBy: { select: { id: true, firstName: true, lastName: true } },
     cancelledBy: { select: { id: true, firstName: true, lastName: true } },
@@ -1047,7 +1047,9 @@ export class OrdersService {
         // has none moves no spend between members, so it needs no reason or supervisor.
         const freshAutoClose =
           org.attachCustomerAfterAutoClose &&
-          !order.customerId &&
+          // A customer added from the transfer itself is only the payer's name, so naming the
+          // real guest over them counts the same as naming one on an order with none.
+          (!order.customerId || (await this.isUnconfirmedAutoCustomer(order.customerId, organizationId))) &&
           !!dto.customerId &&
           !!order.closedAt &&
           Date.now() - order.closedAt.getTime() <= AUTO_CLOSE_ATTACH_WINDOW_MS &&
@@ -1080,6 +1082,10 @@ export class OrdersService {
       if (dto.customerId) await creditOrderSpendSafe(this.prisma, this.logger, id, { force: true, actorId: approvedById, note });
     }
     return updated;
+  }
+
+  private async isUnconfirmedAutoCustomer(id: string, organizationId: string) {
+    return (await this.prisma.customer.count({ where: { id, organizationId, autoAddedAt: { not: null }, phone: null } })) > 0;
   }
 
   async setWaiter(organizationId: string, id: string, dto: UpdateOrderWaiterDto) {

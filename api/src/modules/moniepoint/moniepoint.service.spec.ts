@@ -12,7 +12,8 @@ const USER = 'user-1';
 
 function createMockPrisma() {
   const prisma = {
-    organization: { findFirst: jest.fn().mockResolvedValue({ id: ORG }) },
+    organization: { findFirst: jest.fn().mockResolvedValue({ id: ORG }), findUnique: jest.fn().mockResolvedValue({ createCustomersFromTransfers: false }) },
+    moniepointSender: { createMany: jest.fn() },
     order: { findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     payment: { create: jest.fn(), findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     restaurantTable: { update: jest.fn() },

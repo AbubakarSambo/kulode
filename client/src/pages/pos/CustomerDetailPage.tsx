@@ -34,6 +34,7 @@ import { LoyaltyEnrolSection } from '@/components/pos/CustomerPhoneCapture'
 import { CreditHistory } from '@/components/pos/CreditHistory'
 import { MessageConsentRow } from '@/components/pos/MessageConsentRow'
 import { customersApi, walletApi, organizationsApi } from '@/api'
+import { AutoAddedBadge } from '@/components/pos/AutoAddedBadge'
 import type { CustomerStats } from '@/api'
 import { toastCustomerSaveError } from '@/lib/phoneErrors'
 import { formatCurrency, formatCompactCurrency, formatDate, formatWalletNote, cn } from '@/lib/utils'
@@ -667,6 +668,7 @@ export function CustomerDetailPage() {
               <div className="flex items-center justify-between">
                 <span className="text-lg font-bold text-foreground">{customer.name}</span>
                 <div className="flex items-center gap-2">
+                  {customer.autoAddedAt && <AutoAddedBadge />}
                   {customer.isMember && <Badge variant="default">Loyalty member</Badge>}
                   {!customer.isActive && <Badge variant="default">Inactive</Badge>}
                 </div>

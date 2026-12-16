@@ -48,6 +48,12 @@ Loyalty membership and message consent are covered in `loyalty.md`; collecting p
 - Numbers that look made up are refused: "That number looks made up (repeated digits)" or "(digits in
   sequence)", "That is not a valid phone number", or "That number is not allowed" (the business blocked it).
 
+### Customers tagged "Auto from transfer"
+
+With **Add transfer payers as customers** switched on (see `moniepoint-and-transfers.md`), Tarione
+adds some customers itself, under the name on the bank transfer. They show on the Customers page but can't
+be picked at the till until a phone number is added.
+
 ## The wallet
 
 ### Top up (money in)

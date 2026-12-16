@@ -199,6 +199,7 @@ export interface Organization {
   waitersOwnTablesOnly: boolean
   /** A few minutes after a POS or transfer closes an order, the waiter can add the customer with no supervisor */
   attachCustomerAfterAutoClose?: boolean
+  createCustomersFromTransfers?: boolean
   /** Credit sales need a supervisor or manager to approve them */
   creditSaleApproval?: boolean
   itemUndoWindowSeconds?: number
@@ -265,6 +266,8 @@ export interface Customer {
   creditChanges?: CustomerCreditChange[]
   /** Loyalty member: enrolled on purpose, separate from having a phone number */
   isMember?: boolean
+  /** Set when TariOne added them itself from repeat transfers */
+  autoAddedAt?: string | null
   enrolledAt?: string | null
   /** When staff recorded that they agreed to WhatsApp messages; null if not */
   messageConsentAt?: string | null
@@ -646,7 +649,7 @@ export interface Order {
   tableId?: string
   table?: { id: string; name: string; section?: string } | null
   customerId?: string
-  customer?: { id: string; name: string; phone?: string; email?: string | null; isMember?: boolean } | null
+  customer?: { id: string; name: string; phone?: string; email?: string | null; isMember?: boolean; autoAddedAt?: string | null } | null
   waiterId?: string
   waiter?: { id: string; firstName: string; lastName: string; phone?: string } | null
   createdById: string
