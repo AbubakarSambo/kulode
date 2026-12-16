@@ -1,4 +1,4 @@
-import { parseSender, saveSender, syncSenderCustomer } from './moniepoint-senders';
+import { parseSender, saveSender, syncSenderCustomer, toDisplayName } from './moniepoint-senders';
 
 const ORG = 'org-1';
 const meta = JSON.stringify({ customerName: 'A  GUEST', customerAccountNumber: '******1234', customerBank: 'Some Bank' });
@@ -33,6 +33,16 @@ describe('parseSender', () => {
     expect(parseSender(undefined).payerKey).toBeNull();
     expect(parseSender('not json').payerKey).toBeNull();
     expect(parseSender(JSON.stringify({ institutionId: '1' })).payerKey).toBeNull();
+  });
+});
+
+describe('toDisplayName', () => {
+  it('capitalises the first letter of each word in an all-capitals name', () => {
+    expect(toDisplayName('ADA OKE-BELLO LTD - SAVINGS')).toBe('Ada Oke-Bello Ltd - Savings');
+  });
+
+  it('leaves a name that already has small letters', () => {
+    expect(toDisplayName('McDonald Ade')).toBe('McDonald Ade');
   });
 });
 
@@ -77,7 +87,7 @@ describe('syncSenderCustomer', () => {
   it('adds a tagged customer and names only paid orders that have none', async () => {
     const prisma = mockPrisma({ payments: twoDays });
     await syncSenderCustomer(prisma as never, ORG, 'r2');
-    expect(prisma.customer.create.mock.calls[0][0].data).toMatchObject({ name: 'A GUEST', autoAddedAt: expect.any(Date) });
+    expect(prisma.customer.create.mock.calls[0][0].data).toMatchObject({ name: 'A Guest', autoAddedAt: expect.any(Date) });
     expect(prisma.order.updateMany).toHaveBeenCalledWith({
       where: { organizationId: ORG, id: { in: ['o1', 'o2'] }, customerId: null, status: 'CLOSED_PAID' },
       data: { customerId: 'c-new' },
