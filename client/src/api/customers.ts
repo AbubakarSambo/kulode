@@ -83,6 +83,7 @@ export const customersApi = {
     if (filters.limit) params.append('limit', filters.limit.toString())
     if (filters.search) params.append('search', filters.search)
     if (filters.balance) params.append('balance', filters.balance)
+    if (filters.includeUnconfirmed) params.append('includeUnconfirmed', 'true')
 
     const response = await apiClient.get<ApiResponse<PaginatedResponse<Customer>>>(`/customers?${params}`)
     return response.data.data
