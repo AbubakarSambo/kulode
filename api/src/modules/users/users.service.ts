@@ -8,6 +8,7 @@ import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { EmailService } from '../email/email.service';
+import { pinLookupFor } from '../../common/pin-lookup';
 import { CreateUserDto, UpdateUserDto, SetPinDto, SetOwnPinDto } from './dto';
 import { PaginationDto, paginate, maxUsersFor, Role, PIN_ELIGIBLE_ROLES, FLOOR_STAFF_ROLES, canHoldPin } from '../../common';
 import { TokenType, OrgModule, PosMode, Prisma } from '@prisma/client';
@@ -577,7 +578,7 @@ export class UsersService {
         data,
       });
     } else {
-      await this.prisma.user.update({ where: { id }, data });
+      await this.prisma.user.update({ where: { id }, data: { ...data, pinLookup: pinLookupFor(organizationId, pin) } });
     }
 
     return { message: 'PIN set' };
