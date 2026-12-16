@@ -216,6 +216,30 @@ export async function getQueue(): Promise<QueuedAction[]> {
   }
 }
 
+/**
+ * What a queued action is about, for showing to staff: the server order it acts on, or, when that
+ * order hasn't synced, the table and number of items it was taken with.
+ */
+export async function getQueuedActionSubject(
+  entry: QueuedAction,
+): Promise<{ orderId?: string; tableId?: string; itemCount?: number }> {
+  if (entry.type !== 'CREATE_ORDER') {
+    const orderId = await resolveOrderRef(entry.orderRef)
+    if (orderId) return { orderId }
+  }
+  const create =
+    entry.type === 'CREATE_ORDER'
+      ? entry
+      : (await getQueue()).find(
+          (a): a is CreateOrderAction => a.type === 'CREATE_ORDER' && a.localOrderId === entry.orderRef,
+        )
+  if (!create) return {}
+  return {
+    tableId: create.payload.tableId,
+    itemCount: create.payload.items.reduce((sum, i) => sum + i.quantity, 0),
+  }
+}
+
 /** Everything queued (in any state) referencing this local order — used to render a pending order's cart before it has synced. */
 export async function getQueuedActionsForLocalOrder(localOrderId: string): Promise<QueuedAction[]> {
   const all = await getQueue()

@@ -45,7 +45,10 @@ or opening it fresh with no internet won't load it. Keep the till open when the 
   connection.
 - The banner shows "(n) actions waiting to sync — will send automatically once…".
 - If the server rejects one (for example the item was removed from the menu, or the order was already closed
-  on another device), the banner shows "(action) failed to sync: (reason)" with **Retry** and **Discard**.
+  on another device), the banner shows "(action) (table · total · when it was saved) failed to sync: (reason)"
+  with **Retry** and **Discard**. For an order that never reached the server it shows the number of items
+  instead of the total. The banner shows on every screen, so check which table it names; it may not be the one
+  that is open.
   Discarding a failed new order also discards the items and payment that depended on it.
 
 Kitchen dockets for an order taken offline print once it syncs.
