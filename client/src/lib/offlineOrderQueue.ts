@@ -142,11 +142,18 @@ async function resolveOrderRef(orderRef: string): Promise<string | null> {
 
 // ─── Enqueue ─────────────────────────────────────────────────────────────────
 
-export async function enqueueCreateOrder(payload: CreateOrderData): Promise<{ localOrderId: string }> {
+/**
+ * `clientRequestId` on the enqueue functions: pass the id of the online attempt that got no
+ * response. The server may have saved it, and only the same id stops it being applied twice.
+ */
+export async function enqueueCreateOrder(
+  payload: CreateOrderData,
+  clientRequestId: string = newClientRequestId(),
+): Promise<{ localOrderId: string }> {
   const localOrderId = `${LOCAL_ORDER_PREFIX}${crypto.randomUUID()}`
   const entry: Omit<CreateOrderAction, 'id'> = {
     type: 'CREATE_ORDER',
-    clientRequestId: newClientRequestId(),
+    clientRequestId,
     localOrderId,
     payload,
     createdAt: new Date().toISOString(),
@@ -159,10 +166,14 @@ export async function enqueueCreateOrder(payload: CreateOrderData): Promise<{ lo
   return { localOrderId }
 }
 
-export async function enqueueAddItems(orderRef: string, items: CreateOrderItemData[]): Promise<void> {
+export async function enqueueAddItems(
+  orderRef: string,
+  items: CreateOrderItemData[],
+  clientRequestId: string = newClientRequestId(),
+): Promise<void> {
   const entry: Omit<AddItemsAction, 'id'> = {
     type: 'ADD_ITEMS',
-    clientRequestId: newClientRequestId(),
+    clientRequestId,
     orderRef,
     payload: { items },
     createdAt: new Date().toISOString(),
@@ -173,13 +184,17 @@ export async function enqueueAddItems(orderRef: string, items: CreateOrderItemDa
   notify()
 }
 
-export async function enqueueCloseOrder(orderRef: string, payload: CloseOrderData): Promise<void> {
+export async function enqueueCloseOrder(
+  orderRef: string,
+  payload: CloseOrderData,
+  clientRequestId: string = newClientRequestId(),
+): Promise<void> {
   if (payload.paymentMethod === 'PAYSTACK') {
     throw new Error('PAYSTACK closes cannot be queued offline — they require a live checkout redirect')
   }
   const entry: Omit<CloseOrderAction, 'id'> = {
     type: 'CLOSE_ORDER',
-    clientRequestId: newClientRequestId(),
+    clientRequestId,
     orderRef,
     payload,
     createdAt: new Date().toISOString(),
@@ -309,6 +324,12 @@ export async function flushOfflineQueue(): Promise<void> {
 
 type SendResult = 'ok' | 'failed' | 'network-error'
 
+/** The server is still working on the first attempt with this id, so try again on a later pass. */
+function isStillProcessing(err: unknown): boolean {
+  const { response } = err as { response?: { status?: number; data?: { message?: string } } }
+  return response?.status === 409 && !!response.data?.message?.includes('clientRequestId')
+}
+
 function extractErrorMessage(err: unknown): { hasResponse: boolean; message?: string } {
   const axiosErr = err as { response?: { data?: { message?: string } } }
   if (!axiosErr.response) return { hasResponse: false }
@@ -327,7 +348,7 @@ async function sendCreateOrder(entry: CreateOrderAction): Promise<SendResult> {
     return 'ok'
   } catch (err) {
     const { hasResponse, message } = extractErrorMessage(err)
-    if (!hasResponse) return 'network-error'
+    if (!hasResponse || isStillProcessing(err)) return 'network-error'
     await putAction({ ...entry, status: 'failed', errorMessage: message || 'Order was rejected by the server' })
     return 'failed'
   }
@@ -344,7 +365,7 @@ async function sendAddItems(entry: AddItemsAction, serverOrderId: string): Promi
     return 'ok'
   } catch (err) {
     const { hasResponse, message } = extractErrorMessage(err)
-    if (!hasResponse) return 'network-error'
+    if (!hasResponse || isStillProcessing(err)) return 'network-error'
     await putAction({ ...entry, status: 'failed', errorMessage: message || 'Items were rejected by the server' })
     return 'failed'
   }
@@ -361,7 +382,7 @@ async function sendCloseOrder(entry: CloseOrderAction, serverOrderId: string): P
     return 'ok'
   } catch (err) {
     const { hasResponse, message } = extractErrorMessage(err)
-    if (!hasResponse) return 'network-error'
+    if (!hasResponse || isStillProcessing(err)) return 'network-error'
     await putAction({ ...entry, status: 'failed', errorMessage: message || 'Close was rejected by the server' })
     return 'failed'
   }

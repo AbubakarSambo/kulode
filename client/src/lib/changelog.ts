@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.15.3': {
+    version: '1.15.3',
+    date: '2026-12-16',
+    title: 'No More Repeat Items on a Weak Connection',
+    type: 'patch',
+    features: [
+      {
+        title: 'Items Are Added Once',
+        description: 'When the internet dropped at the wrong moment, items could be added, printed and billed a second time once it came back. Each action is now applied once.',
+        tag: 'Stability',
+      },
+    ],
+  },
   '1.15.2': {
     version: '1.15.2',
     date: '2026-12-15',

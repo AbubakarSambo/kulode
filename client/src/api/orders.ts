@@ -126,13 +126,13 @@ export const ordersApi = {
       const { localOrderId } = await enqueueCreateOrder(data)
       return { __offlinePending: true, localOrderId, tableId: data.tableId, items: data.items }
     }
+    const clientRequestId = crypto.randomUUID()
     try {
-      const clientRequestId = crypto.randomUUID()
       const response = await apiClient.post<ApiResponse<Order>>('/orders', { ...data, clientRequestId })
       return response.data.data
     } catch (err: unknown) {
       if (isNoResponseError(err)) {
-        const { localOrderId } = await enqueueCreateOrder(data)
+        const { localOrderId } = await enqueueCreateOrder(data, clientRequestId)
         return { __offlinePending: true, localOrderId, tableId: data.tableId, items: data.items }
       }
       throw err
@@ -149,13 +149,13 @@ export const ordersApi = {
       await enqueueAddItems(id, items)
       return { __offlinePending: true }
     }
+    const clientRequestId = crypto.randomUUID()
     try {
-      const clientRequestId = crypto.randomUUID()
       const response = await apiClient.post<ApiResponse<Order>>(`/orders/${id}/items`, { items, clientRequestId })
       return response.data.data
     } catch (err: unknown) {
       if (isNoResponseError(err)) {
-        await enqueueAddItems(id, items)
+        await enqueueAddItems(id, items, clientRequestId)
         return { __offlinePending: true }
       }
       throw err
@@ -346,14 +346,14 @@ export const ordersApi = {
       await enqueueCloseOrder(id, data)
       return { __offlinePending: true }
     }
+    const clientRequestId = crypto.randomUUID()
     try {
-      const clientRequestId = crypto.randomUUID()
       const response = await apiClient.post<ApiResponse<Order>>(`/orders/${id}/close`, { ...data, clientRequestId })
       return response.data.data
     } catch (err: unknown) {
       if (isNoResponseError(err)) {
         if (data.approverPin) throw offlineWithPin()
-        await enqueueCloseOrder(id, data)
+        await enqueueCloseOrder(id, data, clientRequestId)
         return { __offlinePending: true }
       }
       throw err
