@@ -1,5 +1,7 @@
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import OpenAI from 'openai';
+import * as Sentry from '@sentry/nestjs';
+import { parsePresenterReply, PresenterReply, salvageSummary } from './presenter-reply';
 
 type FunctionToolCall = { type: 'function'; id: string; function: { name: string; arguments: string } };
 import { ReportsService } from '../reports/reports.service';
@@ -351,6 +353,9 @@ const INSIGHTS_TOOL: OpenAI.Chat.ChatCompletionTool = {
   },
 };
 
+// The first try plus two retries: the model now and then returns an empty or broken reply.
+const PRESENTER_ATTEMPTS = 3;
+
 @Injectable()
 export class AiService {
   private readonly logger = new Logger(AiService.name);
@@ -605,39 +610,20 @@ Today is ${today}.`,
 
     const presenterMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
       { role: 'system', content: presenterSystemPrompt },
+      // Earlier answers go back in the JSON shape asked for: as plain text they nudge the model
+      // away from JSON.
       ...recentMessages.slice(0, -1).map((m) => ({
         role: m.role as 'user' | 'assistant',
-        content: m.content,
+        content: m.role === 'assistant'
+          ? JSON.stringify({ summary: m.content, layout: m.layout ?? [] })
+          : m.content,
       } as OpenAI.Chat.ChatCompletionMessageParam)),
       { role: 'user', content: presenterUserMessage },
     ];
 
-    const presenterResponse = await this.client.chat.completions.create({
-      model: 'deepseek-chat',
-      messages: presenterMessages,
-      max_tokens: 4096,
-      response_format: { type: 'json_object' },
-    });
-
-    const presenterText = presenterResponse.choices[0]?.message?.content ?? '{}';
-    let layout: any = null;
-    let finalContent = 'Sorry, something went wrong formatting the report. Please try asking again.';
-
-    try {
-      const parsed = JSON.parse(presenterText);
-      finalContent = parsed.summary || finalContent;
-      layout = parsed.layout || null;
-    } catch (err) {
-      // The model's JSON can get cut off mid-object when the layout is large (e.g. many
-      // KPI cards/charts/tabs) and hits max_tokens. Never show the raw/truncated JSON to
-      // the user (it did before, unreadably) — salvage the "summary" string if possible,
-      // otherwise fall back to the generic error message above.
-      this.logger.error('Failed to parse JSON layout from UI/UX agent', err);
-      const summaryMatch = presenterText.match(/"summary"\s*:\s*"((?:[^"\\]|\\.)*)"/);
-      if (summaryMatch) {
-        finalContent = summaryMatch[1].replace(/\\n/g, '\n').replace(/\\"/g, '"');
-      }
-    }
+    const reply = await this.getPresenterReply(presenterMessages);
+    const finalContent = reply.summary;
+    const layout: any = reply.layout;
 
     // Save assistant message to the DB
     await this.prisma.chatMessage.create({
@@ -737,6 +723,37 @@ Today is ${today}.`,
       where: { sessionId },
       orderBy: { createdAt: 'asc' },
     });
+  }
+
+  private async getPresenterReply(messages: OpenAI.Chat.ChatCompletionMessageParam[]): Promise<PresenterReply> {
+    let salvaged: string | null = null;
+    const failures: { finishReason?: string; length: number }[] = [];
+
+    for (let attempt = 1; attempt <= PRESENTER_ATTEMPTS; attempt++) {
+      const response = await this.client.chat.completions.create({
+        model: 'deepseek-chat',
+        messages,
+        max_tokens: 4096,
+        response_format: { type: 'json_object' },
+      });
+      const text = response.choices[0]?.message?.content ?? '';
+      const reply = parsePresenterReply(text);
+      if (reply) return reply;
+
+      salvaged = salvageSummary(text) ?? salvaged;
+      failures.push({ finishReason: response.choices[0]?.finish_reason, length: text.length });
+      this.logger.warn(`Unusable reply from UI/UX agent (attempt ${attempt} of ${PRESENTER_ATTEMPTS}, ${text.length} chars)`);
+    }
+
+    // No reply text in the report: it holds the business's data.
+    this.logger.error('Failed to parse JSON layout from UI/UX agent');
+    Sentry.captureMessage('AI chat: no usable reply from the model', { level: 'error', extra: { failures } });
+
+    // Never show the raw or truncated JSON to the user.
+    return {
+      summary: salvaged ?? 'Sorry, something went wrong formatting the report. Please try asking again.',
+      layout: null,
+    };
   }
 
   private buildPresenterPrompt(context: ChatContext, today: string): string {
