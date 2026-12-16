@@ -145,6 +145,23 @@ Off unless switched on: **Add transfer payers as customers** (Settings → Organ
 
 ## Troubleshooting
 
+**"I can't find the Auto from transfer customer in the till's customer search"**
+That's expected until they have a phone number. Find them on the **Customers** page, or open them from their
+order.
+
+**"A transfer came in but no customer was added"**
+Check that **Add transfer payers as customers** was on **before** the payment arrived; switching it on doesn't
+go back over earlier ones. Also no record is added if the payment was by card, is still in Unreconciled
+Transfers, or the order already had a customer. A record that was deleted isn't added again.
+
+**"The customer was added but the order doesn't show them"**
+An order is only attached once it's paid in full. A part payment can add the customer while the order is still
+owing; it's attached when they next pay by transfer.
+
+**"The same person shows twice"**
+Each bank account is treated as a different payer, as is a name the bank writes differently. Add a phone
+number to one record, then open the other and **Link to existing customer** (Supervisor and up).
+
 **A card payment or transfer didn't close the order**
 1. Open **Close & Pay** on the order: a payment waiting from the last 12 hours shows there. Otherwise look
    in **Unreconciled Transfers**. If it's there, the reason says why; apply it to the order.
