@@ -75,6 +75,8 @@ function createMockPrisma() {
     userOrganization: { findMany: jest.fn().mockResolvedValue([]) },
     // Both `cancel` (direct $transaction) and `runIdempotent` (via closeWithPayment) drive
     // everything through this same tx mock, so assertions can check either surface.
+    // No earlier request with this id, unless a test says otherwise.
+    idempotencyKey: { findUnique: jest.fn().mockResolvedValue(null) },
     $transaction: jest.fn((callback: (tx: TxMock) => Promise<unknown>) => callback(tx)),
     __tx: tx,
   };
@@ -615,6 +617,16 @@ describe('OrdersService — status transitions across the waiter/cashier split',
       expect(updateCall.data).not.toHaveProperty('status');
       expect(updateCall.data).not.toHaveProperty('closedAt');
     });
+
+    // The till resends a request whose reply was lost. By then the order may have moved on.
+    it('returns the saved result for a repeated request without adding or printing again', async () => {
+      const saved = orderWith({ status: 'CLOSED_PAID' });
+      prisma.idempotencyKey.findUnique.mockResolvedValue({ resultSnapshot: saved });
+
+      await expect(service.addItems(ORG_ID, ORDER_ID, dto)).resolves.toEqual(saved);
+
+      expect(prisma.__tx.orderItem.create).not.toHaveBeenCalled();
+    });
   });
 
   // ─── closeWithPayment (accepting payment) ──────────────────────────────────
@@ -758,6 +770,15 @@ describe('OrdersService — status transitions across the waiter/cashier split',
       await expect(
         service.closeWithPayment(ORG_ID, ORDER_ID, USER_ID, { ...dto, paymentMethod: 'CRYPTO' }),
       ).rejects.toThrow(BadRequestException);
+      expect(prisma.__tx.payment.create).not.toHaveBeenCalled();
+    });
+
+    it('returns the saved result for a repeated payment without recording it twice', async () => {
+      const saved = orderWith({ status: 'CLOSED_UNPAID', amountPaid: 2000 });
+      prisma.idempotencyKey.findUnique.mockResolvedValue({ resultSnapshot: saved });
+
+      await expect(service.closeWithPayment(ORG_ID, ORDER_ID, USER_ID, { ...dto, amount: 2000 })).resolves.toEqual(saved);
+
       expect(prisma.__tx.payment.create).not.toHaveBeenCalled();
     });
   });
