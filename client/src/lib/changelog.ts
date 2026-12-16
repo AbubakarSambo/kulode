@@ -13,6 +13,24 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.15.3': {
+    version: '1.15.3',
+    date: '2026-12-16',
+    title: 'Fewer Duplicate Orders on a Weak Connection',
+    type: 'patch',
+    features: [
+      {
+        title: 'Resent Orders Are Not Repeated',
+        description: 'If the connection drops just as the till sends an order, new items or a payment, sending it again no longer creates a second copy or shows a false error.',
+        tag: 'Stability',
+      },
+      {
+        title: 'Sync Errors Name the Order',
+        description: 'When something fails to sync, the red banner now shows the table, the amount and when it was saved, so you know which order to check.',
+        tag: 'UI Polish',
+      },
+    ],
+  },
   '1.15.2': {
     version: '1.15.2',
     date: '2026-12-15',

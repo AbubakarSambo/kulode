@@ -8,6 +8,23 @@ function toJsonSnapshot(value: unknown): Prisma.InputJsonValue {
 }
 
 /**
+ * The stored result of an earlier request with this key, if it already succeeded. Call it before
+ * any check that the first attempt may itself have made fail (an order that is now paid, an item
+ * since taken off the menu), so that a resend gets the original answer instead of a rejection.
+ */
+export async function findIdempotentResult<T>(
+  prisma: PrismaService,
+  organizationId: string,
+  action: string,
+  key: string,
+): Promise<T | undefined> {
+  const existing = await prisma.idempotencyKey.findUnique({
+    where: { organizationId_action_key: { organizationId, action, key } },
+  });
+  return (existing?.resultSnapshot ?? undefined) as T | undefined;
+}
+
+/**
  * Wraps a transactional mutation with idempotency-key enforcement so a retried request (e.g.
  * an offline-queue flush after a flaky connection, or a user double-tapping a button) is
  * provably a no-op rather than re-executed. The key row is created inside the same transaction

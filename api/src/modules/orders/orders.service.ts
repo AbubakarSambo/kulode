@@ -33,7 +33,7 @@ import { computeOrderCharges, discountForTargetTotal, splitPaidOrderCharges } fr
 import { creditOrderSpendSafe, reverseOrderSpend } from '../loyalty/loyalty.earn';
 import { loyaltyReceipt } from '../loyalty/loyalty.receipt';
 import { discountReasonWith, memberDiscountFor, stripMemberLabel } from '../loyalty/loyalty.discount';
-import { paginate, runIdempotent, resolvePayment, hasPermission, APPROVER_PIN_ROLES, businessDateFor, SHIFT_HOURS_SELECT, shiftHoursOf } from '../../common';
+import { paginate, runIdempotent, findIdempotentResult, resolvePayment, hasPermission, APPROVER_PIN_ROLES, businessDateFor, SHIFT_HOURS_SELECT, shiftHoursOf } from '../../common';
 
 // How far back a manager can move items from a paid wallet order to another customer.
 export const MOVE_TO_CUSTOMER_WINDOW_DAYS = 30;
@@ -361,7 +361,16 @@ export class OrdersService {
     });
   }
 
+  /** The order as an earlier attempt with this clientRequestId left it, if that attempt succeeded. */
+  private earlierResult(organizationId: string, action: string, clientRequestId: string) {
+    type Snapshot = Prisma.OrderGetPayload<{ include: OrdersService['orderInclude'] }>;
+    return findIdempotentResult<Snapshot>(this.prisma, organizationId, action, clientRequestId);
+  }
+
   async create(organizationId: string, userId: string, dto: CreateOrderDto) {
+    const earlier = await this.earlierResult(organizationId, 'ORDER_CREATE', dto.clientRequestId);
+    if (earlier) return earlier;
+
     // No explicit type given (e.g. tapping a table on the floor plan) — resolve this org's actual
     // table-requiring type rather than assuming it's still literally named "Dine In".
     const source = dto.source ?? (await this.orderTypesService.getDefaultTableType(organizationId)).name;
@@ -477,6 +486,9 @@ export class OrdersService {
   }
 
   async addItems(organizationId: string, id: string, dto: AddOrderItemsDto, userId?: string) {
+    const earlier = await this.earlierResult(organizationId, 'ORDER_ADD_ITEMS', dto.clientRequestId);
+    if (earlier?.id === id) return earlier;
+
     const order = await this.prisma.order.findFirst({ where: { id, organizationId } });
     if (!order) throw new NotFoundException('Order not found');
     // CLOSED_UNPAID (marked "awaiting payment") is still addable — e.g. a guest orders dessert
@@ -2366,6 +2378,9 @@ export class OrdersService {
       throw new BadRequestException('clientRequestId is required to close an order');
     }
     const clientRequestId = dto.clientRequestId;
+
+    const earlier = await this.earlierResult(organizationId, 'ORDER_CLOSE', clientRequestId);
+    if (earlier?.id === id) return earlier;
 
     const order = await this.prisma.order.findFirst({
       where: { id, organizationId },

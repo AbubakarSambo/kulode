@@ -40,10 +40,14 @@ or opening it fresh with no internet won't load it. Keep the till open when the 
 
 - Saved actions are sent in the order they were made, as soon as the device is back online and every 30
   seconds after that.
-- Each is sent with its own ID, so retries never create a duplicate order or a double payment.
+- Each is sent with its own ID. If the till sends something and the reply is lost, it sends it again with the
+  same ID, so it isn't created or paid twice.
 - The banner shows "(n) actions waiting to sync — will send automatically once…".
 - If the server rejects one (for example the item was removed from the menu, or the order was already closed
-  on another device), the banner shows "(action) failed to sync: (reason)" with **Retry** and **Discard**.
+  on another device), the banner shows "(action) (table · total · when it was saved) failed to sync: (reason)"
+  with **Retry** and **Discard**. For an order that never reached the server it shows the number of items
+  instead of the total. The banner shows on every screen, so check which table it names; it may not be the one
+  that is open.
   Discarding a failed new order also discards the items and payment that depended on it.
 
 Kitchen dockets for an order taken offline print once it syncs.

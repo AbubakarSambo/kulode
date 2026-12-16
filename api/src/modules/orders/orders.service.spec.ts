@@ -62,6 +62,8 @@ function createMockPrisma() {
       findUniqueOrThrow: jest.fn(),
     },
     menuItem: { findMany: jest.fn() },
+    // A resent request looks for its earlier result first; none by default.
+    idempotencyKey: { findUnique: jest.fn() },
     // setCustomer asks whether the closing payment was auto-recorded.
     payment: { count: jest.fn().mockResolvedValue(0) },
     deliveryArea: { findFirst: jest.fn() },
@@ -550,6 +552,55 @@ describe('OrdersService — status transitions across the waiter/cashier split',
         response: expect.objectContaining({ code: 'UNDO_NOT_AVAILABLE' }),
       });
       expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+  });
+
+  // A till that never got the reply sends the same request again, with the same clientRequestId.
+  describe('a resent request', () => {
+    const stored = (snapshot: object) => prisma.idempotencyKey.findUnique.mockResolvedValue({ resultSnapshot: snapshot });
+
+    it('gets the original order back for a close, though the order is now paid', async () => {
+      stored({ id: ORDER_ID, status: 'CLOSED_PAID' });
+      prisma.order.findFirst.mockResolvedValue(orderWith({ status: 'CLOSED_PAID' }));
+
+      const res = await service.closeWithPayment(ORG_ID, ORDER_ID, USER_ID, { paymentMethod: 'CASH', clientRequestId: 'req-1' });
+
+      expect(res).toEqual({ id: ORDER_ID, status: 'CLOSED_PAID' });
+      expect(prisma.idempotencyKey.findUnique).toHaveBeenCalledWith({
+        where: { organizationId_action_key: { organizationId: ORG_ID, action: 'ORDER_CLOSE', key: 'req-1' } },
+      });
+      expect(prisma.__tx.payment.create).not.toHaveBeenCalled();
+    });
+
+    it('gets the original order back for added items, though the order has since closed', async () => {
+      stored({ id: ORDER_ID, status: 'OPEN' });
+      prisma.order.findFirst.mockResolvedValue(orderWith({ status: 'CLOSED_PAID', discountAmount: 0 }));
+
+      const res = await service.addItems(ORG_ID, ORDER_ID, { items: [{ menuItemId: 'menu-1', quantity: 1 }], clientRequestId: 'req-add-1' });
+
+      expect(res).toEqual({ id: ORDER_ID, status: 'OPEN' });
+      expect(prisma.__tx.orderItem.create).not.toHaveBeenCalled();
+      expect(printingService.dispatchDocketsForNewItems).not.toHaveBeenCalled();
+    });
+
+    it('gets the original order back for a create, without pricing or printing again', async () => {
+      stored({ id: ORDER_ID, status: 'OPEN' });
+
+      const res = await service.create(ORG_ID, USER_ID, { source: 'Takeaway', items: [], clientRequestId: 'req-new-1' });
+
+      expect(res).toEqual({ id: ORDER_ID, status: 'OPEN' });
+      expect(prisma.menuItem.findMany).not.toHaveBeenCalled();
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(printingService.dispatchDocketsForNewItems).not.toHaveBeenCalled();
+    });
+
+    it("does not answer with another order's result", async () => {
+      stored({ id: 'some-other-order', status: 'CLOSED_PAID' });
+      prisma.order.findFirst.mockResolvedValue(orderWith({ status: 'CLOSED_PAID' }));
+
+      await expect(
+        service.closeWithPayment(ORG_ID, ORDER_ID, USER_ID, { paymentMethod: 'CASH', clientRequestId: 'req-1' }),
+      ).rejects.toThrow('Cannot close a closed_paid order');
     });
   });
 

@@ -142,11 +142,18 @@ async function resolveOrderRef(orderRef: string): Promise<string | null> {
 
 // ─── Enqueue ─────────────────────────────────────────────────────────────────
 
-export async function enqueueCreateOrder(payload: CreateOrderData): Promise<{ localOrderId: string }> {
+/**
+ * Pass `clientRequestId` when the request was already sent once and got no reply: it may have
+ * reached the server, and only the same id stops it being carried out twice.
+ */
+export async function enqueueCreateOrder(
+  payload: CreateOrderData,
+  clientRequestId = newClientRequestId(),
+): Promise<{ localOrderId: string }> {
   const localOrderId = `${LOCAL_ORDER_PREFIX}${crypto.randomUUID()}`
   const entry: Omit<CreateOrderAction, 'id'> = {
     type: 'CREATE_ORDER',
-    clientRequestId: newClientRequestId(),
+    clientRequestId,
     localOrderId,
     payload,
     createdAt: new Date().toISOString(),
@@ -159,10 +166,14 @@ export async function enqueueCreateOrder(payload: CreateOrderData): Promise<{ lo
   return { localOrderId }
 }
 
-export async function enqueueAddItems(orderRef: string, items: CreateOrderItemData[]): Promise<void> {
+export async function enqueueAddItems(
+  orderRef: string,
+  items: CreateOrderItemData[],
+  clientRequestId = newClientRequestId(),
+): Promise<void> {
   const entry: Omit<AddItemsAction, 'id'> = {
     type: 'ADD_ITEMS',
-    clientRequestId: newClientRequestId(),
+    clientRequestId,
     orderRef,
     payload: { items },
     createdAt: new Date().toISOString(),
@@ -173,13 +184,17 @@ export async function enqueueAddItems(orderRef: string, items: CreateOrderItemDa
   notify()
 }
 
-export async function enqueueCloseOrder(orderRef: string, payload: CloseOrderData): Promise<void> {
+export async function enqueueCloseOrder(
+  orderRef: string,
+  payload: CloseOrderData,
+  clientRequestId = newClientRequestId(),
+): Promise<void> {
   if (payload.paymentMethod === 'PAYSTACK') {
     throw new Error('PAYSTACK closes cannot be queued offline — they require a live checkout redirect')
   }
   const entry: Omit<CloseOrderAction, 'id'> = {
     type: 'CLOSE_ORDER',
-    clientRequestId: newClientRequestId(),
+    clientRequestId,
     orderRef,
     payload,
     createdAt: new Date().toISOString(),
@@ -198,6 +213,30 @@ export async function getQueue(): Promise<QueuedAction[]> {
     return rows.sort((a, b) => a.id - b.id)
   } catch {
     return []
+  }
+}
+
+/**
+ * What a queued action is about, for showing to staff: the server order it acts on, or, when that
+ * order hasn't synced, the table and number of items it was taken with.
+ */
+export async function getQueuedActionSubject(
+  entry: QueuedAction,
+): Promise<{ orderId?: string; tableId?: string; itemCount?: number }> {
+  if (entry.type !== 'CREATE_ORDER') {
+    const orderId = await resolveOrderRef(entry.orderRef)
+    if (orderId) return { orderId }
+  }
+  const create =
+    entry.type === 'CREATE_ORDER'
+      ? entry
+      : (await getQueue()).find(
+          (a): a is CreateOrderAction => a.type === 'CREATE_ORDER' && a.localOrderId === entry.orderRef,
+        )
+  if (!create) return {}
+  return {
+    tableId: create.payload.tableId,
+    itemCount: create.payload.items.reduce((sum, i) => sum + i.quantity, 0),
   }
 }
 
