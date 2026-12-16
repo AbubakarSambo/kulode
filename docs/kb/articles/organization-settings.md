@@ -54,6 +54,7 @@ overnight. Default 00:00 to 23:59. See `reports-dashboard-business-day.md`.
 | **Show today's takings to floor staff** | Waiters, cashiers and supervisors see a strip on the POS pages with today's paid and open order totals |
 | **Waiters keep to their own tables** | Waiters see free tables and their own; other waiters' tables show as taken and can't be opened. Moving a table or changing its waiter is for cashiers and up, so at handover a supervisor reassigns the tables of anyone going home. |
 | **Add the customer after a card or transfer payment** | When Moniepoint closes an order by itself, the waiter has 5 minutes to add the customer without a PIN |
+| **Add transfer payers as customers** | Someone who pays for an order by Moniepoint transfer is added to Customers (`moniepoint-and-transfers.md`). Off by default. |
 | **Credit sales need approval** | A wallet payment that puts a customer into debt needs a supervisor's or manager's PIN. Set up their PINs first. |
 | **Undo window for new items and orders (seconds)** | How long a waiter can take back an item or order they just added without a supervisor's PIN, if nothing is paid and the kitchen hasn't started. 0 to 600; 0 always needs a PIN. The kitchen still gets a cancellation slip. |
 

@@ -13,6 +13,7 @@ import { Button, Input, Label, Card, CardContent, EmptyState } from '@/component
 import { Modal } from '@/components/shared/Modal'
 import { CsvImportModal, type CsvColumn } from '@/components/shared/CsvImportModal'
 import { customersApi } from '@/api'
+import { AutoAddedBadge } from '@/components/pos/AutoAddedBadge'
 import { useAuthStore } from '@/stores/auth'
 import { can } from '@/lib/permissions'
 import { toastCustomerSaveError } from '@/lib/phoneErrors'
@@ -74,7 +75,7 @@ export function CustomersListPage() {
   const { data, isLoading } = useQuery({
     queryKey: ['customers', { search, page, owingOnly }],
     queryFn: () =>
-      customersApi.list({ search: search || undefined, page, limit, balance: owingOnly ? 'owing' : undefined }),
+      customersApi.list({ search: search || undefined, page, limit, balance: owingOnly ? 'owing' : undefined, includeUnconfirmed: true }),
   })
 
   const { data: walletSummary } = useQuery({
@@ -215,6 +216,7 @@ export function CustomersListPage() {
                         <td className="px-4 py-3 font-semibold text-foreground">
                           {customer.name}
                           {customer.isMember && <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">Member</span>}
+                          {customer.autoAddedAt && <AutoAddedBadge className="ml-2" />}
                         </td>
                         <td className="px-4 py-3 text-sm text-muted-foreground">{customer.phone || '—'}</td>
                         <td className="px-4 py-3 text-sm text-muted-foreground">{customer.email || '—'}</td>
@@ -246,6 +248,7 @@ export function CustomersListPage() {
                         <div className="font-semibold text-foreground">
                           {customer.name}
                           {customer.isMember && <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">Member</span>}
+                          {customer.autoAddedAt && <AutoAddedBadge className="ml-2" />}
                         </div>
                         <div className="text-xs text-muted-foreground">{customer.phone || '—'}</div>
                       </div>

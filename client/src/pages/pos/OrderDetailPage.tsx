@@ -17,6 +17,7 @@ import { MoveItemsToCustomerModal } from '@/components/pos/MoveItemsToCustomerMo
 import { withinMoveWindow } from '@/lib/moveToCustomer'
 import { moniepointApi } from '@/api/moniepoint'
 import { ordersApi, menuCategoriesApi, menuItemsApi, customersApi, walletApi, usersApi, tablesApi, orderTypesApi, paymentTypesApi, organizationsApi } from '@/api'
+import { AutoAddedBadge } from '@/components/pos/AutoAddedBadge'
 import { ApproverPinField, APPROVER_PIN } from '@/components/pos/ApproverPinField'
 import { getQueuedActionsForLocalOrder, discardFailedAction, LOCAL_ORDER_PREFIX } from '@/lib/offlineOrderQueue'
 import { formatCurrency, formatPaymentMethod, normalizePhoneForWhatsApp, cn } from '@/lib/utils'
@@ -576,7 +577,7 @@ function SyncedOrderView({ id }: { id: string }) {
   const [nowMs, setNowMs] = useState(() => Date.now())
   const closedAtMs = order?.closedAt ? new Date(order.closedAt).getTime() : null
   const autoCloseWindowLeftMs =
-    order?.status === 'CLOSED_PAID' && !order.customerId && closedAtMs && order.payments.some((p) => p.isAutoRecorded)
+    order?.status === 'CLOSED_PAID' && (!order.customerId || (order.customer?.autoAddedAt && !order.customer.phone)) && closedAtMs && order.payments.some((p) => p.isAutoRecorded)
       ? closedAtMs + AUTO_CLOSE_ATTACH_WINDOW_MS - nowMs
       : 0
   const autoCloseWindowOpen = !!organization?.attachCustomerAfterAutoClose && autoCloseWindowLeftMs > 0
@@ -1344,9 +1345,12 @@ function SyncedOrderView({ id }: { id: string }) {
 
         <div className="mb-4 flex items-center justify-between rounded-xl border border-border p-3">
           {order.customer ? (
-            <Link to={`/pos/customers/${order.customer.id}`} className="text-sm font-medium text-foreground hover:underline">
-              {order.customer.name}{order.customer.phone ? ` · ${order.customer.phone}` : ' · no number'}
-            </Link>
+            <div className="flex items-center gap-2">
+              <Link to={`/pos/customers/${order.customer.id}`} className="text-sm font-medium text-foreground hover:underline">
+                {order.customer.name}{order.customer.phone ? ` · ${order.customer.phone}` : ' · no number'}
+              </Link>
+              {order.customer.autoAddedAt && <AutoAddedBadge />}
+            </div>
           ) : (
             <span className="text-sm text-muted-foreground">No customer attached</span>
           )}

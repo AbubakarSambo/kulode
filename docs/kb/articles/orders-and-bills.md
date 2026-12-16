@@ -182,6 +182,11 @@ they print. **Email Receipt** sends the receipt to the customer's email.
 | "\"(item)\" is currently unavailable" | The menu item is marked unavailable. Change it under Menu. |
 | "Amount exceeds the remaining balance of …" | The payment is more than what's left. |
 
+## "Auto from transfer" on an order's customer
+
+The order was paid by transfer, and Tarione added the payer as a customer itself. It only happens when the
+business has switched that on; see `moniepoint-and-transfers.md`.
+
 ## Internal notes (not for customers)
 
 - `api/src/modules/orders/orders.service.ts`: `moveItems`, `mergeOrder`, `cancelOrder`, `undoOrder`,

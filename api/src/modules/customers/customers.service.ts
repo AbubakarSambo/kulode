@@ -24,6 +24,11 @@ export class CustomersService {
 
     const where: any = { organizationId, isActive: true };
 
+    // Customers added from transfers aren't offered at the till until they have a phone number.
+    if (filter.includeUnconfirmed !== 'true') {
+      where.AND = [{ OR: [{ autoAddedAt: null }, { phone: { not: null } }] }];
+    }
+
     if (balance === 'owing') {
       where.walletBalance = { lt: 0 };
     }
@@ -51,6 +56,7 @@ export class CustomersService {
           isActive: true,
           // The till and the customers list need to know who is already a loyalty member.
           isMember: true,
+          autoAddedAt: true,
           walletBalance: true,
           creditLimit: true,
           createdAt: true,

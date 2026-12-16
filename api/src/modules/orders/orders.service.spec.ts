@@ -45,7 +45,7 @@ function createTxMock() {
     user: { findUnique: jest.fn() },
     // Only reassignPayment reads these directly (WalletService itself is mocked wholesale, so
     // its own tx.customer/tx.walletTransaction usage never reaches this mock).
-    customer: { findFirst: jest.fn() },
+    customer: { findFirst: jest.fn(), count: jest.fn().mockResolvedValue(0) },
     walletTransaction: { findMany: jest.fn() },
     idempotencyKey: { create: jest.fn(), update: jest.fn() },
   };
@@ -68,7 +68,7 @@ function createMockPrisma() {
     // Credit sales need no approval unless a test turns it on
     organization: { findUniqueOrThrow: jest.fn(), findUnique: jest.fn() },
     walletTransaction: { findFirst: jest.fn().mockResolvedValue(null) },
-    customer: { findFirst: jest.fn() },
+    customer: { findFirst: jest.fn(), count: jest.fn().mockResolvedValue(0) },
     // setCustomer checks for redeemed-reward lines before moving an order to someone else.
     orderItem: { count: jest.fn().mockResolvedValue(0) },
     user: { findMany: jest.fn() },
@@ -1174,6 +1174,13 @@ describe('OrdersService — status transitions across the waiter/cashier split',
           actorId: WAITER.id,
           note: expect.stringContaining('auto-reconciled'),
         });
+      });
+
+      it('lets a waiter replace a customer added from the transfer itself', async () => {
+        prisma.customer.count.mockResolvedValue(1);
+        prisma.order.findFirst.mockResolvedValue(paid({ customerId: OLD, closedAt: new Date(Date.now() - 2 * MINUTE) }));
+        await service.setCustomer(ORG_ID, ORDER_ID, { customerId: NEW }, WAITER);
+        expect(prisma.order.update).toHaveBeenCalled();
       });
 
       it('is refused after the window, falling back to the reason and supervisor gate', async () => {

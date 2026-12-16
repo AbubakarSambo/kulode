@@ -16,6 +16,7 @@ import { InventoryService } from '../inventory/inventory.service';
 import { WalletService } from '../wallet/wallet.service';
 import { encryptSecret, decryptSecret, resolvePayment } from '../../common';
 import { SetupMoniepointDto } from './dto';
+import { saveSender, syncSenderCustomer } from './moniepoint-senders';
 import { LATE_WEBHOOK_LINK_WINDOW_MS, NOT_HAND_RECORDED_METHODS } from './hand-payment-link';
 
 // Confirmed from Moniepoint's "Webhooks" developer docs. Purchases specifically — see
@@ -471,7 +472,24 @@ export class MoniepointService {
       (typeof eventType === 'string' && eventType.toUpperCase().includes('TRANSFER')) ||
       (typeof dataTransactionType === 'string' && dataTransactionType.toUpperCase().includes('TRANSFER'));
 
-    return this.reconcileOnce(data, looksLikeTransfer ? 'TRANSFER' : 'CARD');
+    const source = looksLikeTransfer ? 'TRANSFER' : 'CARD';
+    const result = await this.reconcileOnce(data, source);
+    await this.rememberSender(data, source);
+    return result;
+  }
+
+  // Runs after the money is recorded and never fails the delivery: who paid is extra information.
+  private async rememberSender(data: any, source: 'TRANSFER' | 'CARD'): Promise<void> {
+    const reference: string | undefined = data?.transactionReference || undefined;
+    if (!reference || data?.businessId === undefined) return;
+    try {
+      const organization = await this.prisma.organization.findFirst({ where: { moniepointBusinessId: String(data.businessId) } });
+      if (!organization) return;
+      await saveSender(this.prisma, organization.id, data, source);
+      await syncSenderCustomer(this.prisma, organization.id, reference);
+    } catch (err) {
+      this.logger.error(`Could not record the sender of Moniepoint transaction ${reference}`, err);
+    }
   }
 
   /**
@@ -849,6 +867,12 @@ export class MoniepointService {
         data: { status: 'PENDING_REVIEW', resolutionType: null, resolvedOrderId: null, resolvedById: null, resolvedAt: null },
       });
       throw err;
+    }
+
+    if (transfer.transactionReference) {
+      await syncSenderCustomer(this.prisma, organizationId, transfer.transactionReference).catch((err) =>
+        this.logger.error(`Could not add the sender of transfer ${id} as a customer`, err),
+      );
     }
 
     return this.prisma.moniepointUnreconciledTransfer.findUniqueOrThrow({ where: { id } });

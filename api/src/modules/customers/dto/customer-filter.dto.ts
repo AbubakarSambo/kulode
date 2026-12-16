@@ -15,4 +15,12 @@ export class CustomerFilterDto extends PaginationDto {
   @IsOptional()
   @IsIn(['owing'])
   balance?: 'owing';
+
+  @ApiPropertyOptional({
+    enum: ['true'],
+    description: 'Also list customers added from transfers who have no phone number yet (left out by default)',
+  })
+  @IsOptional()
+  @IsIn(['true'])
+  includeUnconfirmed?: 'true';
 }

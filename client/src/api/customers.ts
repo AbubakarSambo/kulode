@@ -7,6 +7,8 @@ export interface CustomerFilters {
   search?: string
   /** 'owing' = only customers with a negative wallet balance, most owed first */
   balance?: 'owing'
+  /** Also list customers added from transfers who have no phone number yet */
+  includeUnconfirmed?: boolean
 }
 
 export interface WalletSummary {
