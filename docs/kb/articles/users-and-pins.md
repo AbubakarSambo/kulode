@@ -113,6 +113,11 @@ A Manager tried to change another Manager or an Admin. An Admin has to do it.
 **"Only a Super Admin can create or manage Admin accounts"**
 An Admin tried to add or change an Admin. The Super Admin has to.
 
+**"Please verify your email before logging in"**
+Open the invitation or verification email and use its link. If it can't be found, use **Forgot password**
+on the sign-in page: setting a new password from that email also verifies the address. The reset link
+works for 1 hour.
+
 **Can't add any more users**
 The plan's user limit. Upgrade, or remove someone who's left.
 
