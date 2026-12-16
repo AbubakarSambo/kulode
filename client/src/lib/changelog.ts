@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.15.9': {
+    version: '1.15.9',
+    date: '2026-12-16',
+    title: 'Password Reset Fix',
+    type: 'patch',
+    features: [
+      {
+        title: 'Signing In After a Password Reset',
+        description: 'Invited staff who reset their password, without using the invite email, can now keep signing in.',
+        tag: 'Stability',
+      },
+    ],
+  },
   '1.15.8': {
     version: '1.15.8',
     date: '2026-12-16',

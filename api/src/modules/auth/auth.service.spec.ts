@@ -633,3 +633,37 @@ describe('AuthService — impersonation', () => {
     });
   });
 });
+
+describe('AuthService — resetPassword', () => {
+  it('verifies the email, so an invited user who never used the invite can sign in', async () => {
+    const prisma = createMockPrisma();
+    const tx = { user: { update: jest.fn() }, emailVerificationToken: { update: jest.fn() } };
+    prisma.$transaction.mockImplementation(async (cb: any) => cb(tx));
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        AuthService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: JwtService, useValue: createMockJwt() },
+        { provide: ConfigService, useValue: createMockConfig() },
+        { provide: EmailService, useValue: createMockEmail() },
+      ],
+    }).compile();
+    const service = module.get<AuthService>(AuthService);
+    (prisma as any).emailVerificationToken = {
+      findUnique: jest.fn().mockResolvedValue({
+        id: 'token-1',
+        userId: 'user-1',
+        type: 'PASSWORD_RESET',
+        usedAt: null,
+        expiresAt: new Date(Date.now() + 60_000),
+        user: { ...mockUser, isEmailVerified: false, organization: mockOrg },
+      }),
+    };
+
+    await service.resetPassword({ token: 't', password: 'new-password-123' });
+
+    expect(tx.user.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ isEmailVerified: true }) }),
+    );
+  });
+});
