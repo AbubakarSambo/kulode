@@ -52,30 +52,33 @@ export function printCustomerStatement(
         <meta charset="utf-8" />
         <title>Statement — ${escapeHtml(customerName)}</title>
         <style>
-          @page { size: A4; margin: 24mm 18mm; }
+          @page { size: A4; margin: 16mm 14mm; }
           * { box-sizing: border-box; }
           body {
             margin: 0;
             font-family: -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif;
-            font-size: 13px;
+            font-size: 16px;
             line-height: 1.5;
             color: #111;
           }
           .right { text-align: right; }
           .bold { font-weight: 700; }
           .header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; }
-          .org-name { font-size: 20px; font-weight: 800; letter-spacing: -0.01em; }
-          .meta { font-size: 11.5px; color: #444; }
-          .title { font-size: 22px; font-weight: 800; text-align: right; }
+          .org-name { font-size: 25px; font-weight: 800; letter-spacing: -0.01em; }
+          .meta { font-size: 14.5px; color: #444; }
+          .title { font-size: 27px; font-weight: 800; text-align: right; }
           .divider { border-top: 1px solid #ddd; margin: 16px 0; }
           table { width: 100%; border-collapse: collapse; }
-          th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.03em; color: #666; padding-bottom: 6px; border-bottom: 1px solid #ddd; }
+          th { text-align: left; font-size: 13.5px; text-transform: uppercase; letter-spacing: 0.03em; color: #666; padding-bottom: 6px; border-bottom: 1px solid #ddd; }
           td { padding: 6px 0; vertical-align: top; border-bottom: 1px solid #f0f0f0; }
+          td:first-child { white-space: nowrap; padding-right: 16px; }
+          td.right { white-space: nowrap; padding-left: 16px; }
+          tr, .balance-box, .pay-box { break-inside: avoid; }
           .balance-box { margin-top: 16px; padding: 16px; border: 1px solid #ddd; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; }
-          .balance-amount { font-size: 24px; font-weight: 800; color: #b91c1c; }
+          .balance-amount { font-size: 30px; font-weight: 800; color: #b91c1c; }
           .pay-box { margin-top: 20px; padding: 16px; border: 1px dashed #999; border-radius: 8px; }
           .pay-box table td { border-bottom: none; padding: 2px 0; }
-          .footer { margin-top: 32px; font-size: 10.5px; color: #666; }
+          .footer { margin-top: 32px; font-size: 13px; color: #666; }
         </style>
       </head>
       <body>

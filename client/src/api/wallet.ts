@@ -44,6 +44,18 @@ export const walletApi = {
     return response.data.data
   },
 
+  /** The whole history, newest first. The API returns at most 100 a page. */
+  listAllTransactions: async (customerId: string): Promise<WalletTransaction[]> => {
+    const all: WalletTransaction[] = []
+    let totalPages = 1
+    for (let page = 1; page <= totalPages; page++) {
+      const result = await walletApi.listTransactions(customerId, { page, limit: 100 })
+      all.push(...result.data)
+      totalPages = result.meta.totalPages
+    }
+    return all
+  },
+
   topUp: async (customerId: string, data: TopUpWalletData): Promise<WalletTransaction> => {
     const response = await apiClient.post<ApiResponse<WalletTransaction>>(
       `/customers/${customerId}/wallet/topup`,

@@ -310,6 +310,12 @@ function WalletSection({
     queryFn: () => walletApi.listTransactions(customerId, { page, limit: 100 }),
   })
 
+  const statement = useMutation({
+    mutationFn: () => walletApi.listAllTransactions(customerId),
+    onSuccess: (all) => printCustomerStatement(customerName, customerPhone, balance, all, organization!),
+    onError: (err: unknown) => toast.error(errorMessage(err, 'Failed to prepare the statement')),
+  })
+
   const invalidateWallet = () => {
     queryClient.invalidateQueries({ queryKey: ['customers', customerId] })
     queryClient.invalidateQueries({ queryKey: ['customers'] })
@@ -408,16 +414,8 @@ function WalletSection({
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() =>
-                  printCustomerStatement(
-                    customerName,
-                    customerPhone,
-                    balance,
-                    transactions?.data ?? [],
-                    organization!,
-                  )
-                }
-                disabled={!organization}
+                onClick={() => statement.mutate()}
+                disabled={!organization || statement.isPending}
               >
                 <FileText className="mr-1.5 h-4 w-4" /> Statement
               </Button>

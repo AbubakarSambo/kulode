@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.15.7': {
+    version: '1.15.7',
+    date: '2026-12-16',
+    title: 'Easier to Read Statements',
+    type: 'patch',
+    features: [
+      {
+        title: 'Bigger, Complete Customer Statements',
+        description: 'Customer statements now use bigger text and include the whole wallet history, not only the page you were looking at.',
+        tag: 'UI Polish',
+      },
+    ],
+  },
   '1.15.6': {
     version: '1.15.6',
     date: '2026-12-16',
