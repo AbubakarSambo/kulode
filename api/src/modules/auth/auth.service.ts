@@ -18,6 +18,7 @@ import { RegisterDto, LoginDto, AuthResponseDto, VerifyEmailDto, SetPasswordDto,
 import { TokenType, PosMode, Prisma } from '@prisma/client';
 import { hasPermission, PIN_ELIGIBLE_ROLES, Role } from '../../common';
 import { recordSignIn } from '../../common/user-activity';
+import { pinLookupFor, pinLookupPrefix } from '../../common/pin-lookup';
 
 @Injectable()
 export class AuthService {
@@ -925,12 +926,15 @@ export class AuthService {
       throw new UnauthorizedException('Too many attempts — try again in a few minutes');
     }
 
+    const lookup = pinLookupFor(dto.organizationId, dto.pin);
     const candidates = await this.prisma.user.findMany({
       where: {
         organizationId: dto.organizationId,
         isActive: true,
         pinHash: { not: null },
         roles: { hasSome: PIN_ELIGIBLE_ROLES },
+        // The owner of this PIN, plus anyone whose lookup is missing or was made with an old key.
+        OR: [{ pinLookup: lookup }, { pinLookup: null }, { NOT: { pinLookup: { startsWith: pinLookupPrefix() } } }],
       },
       include: { organization: true },
     });
@@ -940,18 +944,20 @@ export class AuthService {
     // role to be PIN-eligible before treating them as a candidate.
     const eligible = candidates.filter((c) => c.roles.every((r) => PIN_ELIGIBLE_ROLES.includes(r as Role)));
 
-    // bcrypt is deliberately CPU-expensive, so checking candidates one at a time (as this used to)
-    // costs N sequential bcrypt rounds on a wrong PIN or a match late in the list — on a shared
-    // terminal with a full staff roster, that's most of this endpoint's latency. `bcrypt` (the
-    // native binding, not bcryptjs) offloads each compare to libuv's thread pool, so running them
-    // concurrently gets real parallelism instead of just interleaving on the event loop.
-    const results = await Promise.all(
-      eligible.map(async (candidate) => ({
-        candidate,
-        isMatch: candidate.pinHash ? await bcrypt.compare(dto.pin, candidate.pinHash) : false,
-      })),
-    );
-    const matched = results.find((r) => r.isMatch)?.candidate;
+    // bcrypt is deliberately CPU-expensive, so try the lookup's owner alone first, and only then the
+    // PINs that have no current lookup yet (concurrently: bcrypt runs on libuv's thread pool).
+    const firstMatch = async (users: typeof eligible) => {
+      const results = await Promise.all(
+        users.map(async (candidate) => ({
+          candidate,
+          isMatch: candidate.pinHash ? await bcrypt.compare(dto.pin, candidate.pinHash) : false,
+        })),
+      );
+      return results.find((r) => r.isMatch)?.candidate;
+    };
+    const matched =
+      (await firstMatch(eligible.filter((c) => c.pinLookup === lookup))) ??
+      (await firstMatch(eligible.filter((c) => c.pinLookup !== lookup)));
 
     if (!matched) {
       const failures = (state?.count ?? 0) + 1;
@@ -964,6 +970,11 @@ export class AuthService {
     }
 
     this.pinFailures.delete(dto.organizationId);
+
+    if (matched.pinLookup !== lookup) {
+      // Only speeds up the next sign-in, so a failed write mustn't block this one.
+      await this.prisma.user.update({ where: { id: matched.id }, data: { pinLookup: lookup } }).catch(() => {});
+    }
 
     // Shorter-lived than the default password-login token since this is a shared terminal.
     const accessToken = this.generateToken(matched, 16 * 60 * 60);

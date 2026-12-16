@@ -517,6 +517,9 @@ model User {
   // PIN-eligible staff since bcrypt hashes aren't directly queryable (fine at realistic org sizes).
   pinHash             String?    @map("pin_hash")
   pinSetAt            DateTime?  @map("pin_set_at")
+  // Keyed fingerprint of the PIN, so sign-in can find its owner without trying every hash. Null for
+  // PINs set before it existed, until their next sign-in. See common/pin-lookup.
+  pinLookup           String?    @map("pin_lookup")
   // True when `email` is an auto-generated internal placeholder (PIN-eligible roles created
   // without a real email) rather than one the person actually reads — no invite/verification
   // email is ever sent to it, and the UI shouldn't show it as a real address.
