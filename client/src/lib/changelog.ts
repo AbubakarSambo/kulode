@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.18.1': {
+    version: '1.18.1',
+    date: '2026-12-16',
+    title: 'Transfer Customers on the Customers Page',
+    type: 'patch',
+    features: [
+      {
+        title: 'Transfer Customers Now Listed',
+        description: 'Customers added from transfers now show on the Customers page.',
+        tag: 'Stability',
+      },
+    ],
+  },
   '1.18.0': {
     version: '1.18.0',
     date: '2026-12-16',
