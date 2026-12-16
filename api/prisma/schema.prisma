@@ -338,6 +338,8 @@ model Organization {
   // After a Moniepoint POS or transfer closes an order, the waiter gets a few minutes to add the
   // customer with no reason or supervisor PIN (when loyalty is on), and sees a reminder. Off by default.
   attachCustomerAfterAutoClose Boolean @default(false) @map("attach_customer_after_auto_close")
+  // Add a customer on their own when the same sender pays for orders by transfer on a second day.
+  createCustomersFromTransfers Boolean @default(false) @map("create_customers_from_transfers")
   // A wallet payment that puts the customer into debt needs a supervisor or manager to approve it.
   creditSaleApproval      Boolean   @default(false) @map("credit_sale_approval")
   // How long (seconds) after adding an item the same waiter can take it back off without a
@@ -481,6 +483,7 @@ model Organization {
   printers                        Printer[]
   printAgentLogs                  PrintAgentLog[]
   moniepointUnreconciledTransfers MoniepointUnreconciledTransfer[]
+  moniepointSenders MoniepointSender[]
   userMemberships                 UserOrganization[]
   impersonationSessions           ImpersonationSession[]
 
@@ -706,6 +709,9 @@ model Customer {
   walletBalance    Decimal             @default(0) @map("wallet_balance") @db.Decimal(12, 2)
   // Who first saved this customer (null for customers that pre-date attribution).
   createdById      String?             @map("created_by")
+  // Set when TariOne added this customer itself from repeat Moniepoint transfers. Until they have a
+  // phone number they're left out of the till's customer pickers: the name is the payer's, unchecked.
+  autoAddedAt      DateTime?           @map("auto_added_at")
   // Loyalty membership is a deliberate step (staff switch it on), separate from having a phone
   // number on file. lifetimeSpend is a cache of the loyalty ledger.
   isMember         Boolean             @default(false) @map("is_member")
@@ -740,6 +746,7 @@ model Customer {
   loyaltyMessages           LoyaltyMessage[]
   wrapped                   CustomerWrapped[]
   creditChanges             CustomerCreditChange[]
+  moniepointSenders         MoniepointSender[]
 
   @@unique([organizationId, phone])
   @@index([organizationId])
@@ -2560,4 +2567,29 @@ model MoniepointReferenceClaim {
 
   @@id([organizationId, reference])
   @@map("moniepoint_reference_claims")
+}
+
+// Who sent each Moniepoint payment, kept for every delivery, matched or not. The order it paid for
+// is the Payment with the same reference.
+model MoniepointSender {
+  id                   String                               @id @default(uuid())
+  organizationId       String                               @map("organization_id")
+  transactionReference String                               @map("transaction_reference")
+  source               MoniepointUnreconciledTransferSource
+  amount               Decimal                              @db.Decimal(12, 2)
+  senderName           String?                              @map("sender_name")
+  // As Moniepoint sends it: masked to the last four digits.
+  accountNumber        String?                              @map("account_number")
+  bank                 String?
+  // Name, last four digits and bank together; null when any is missing (card payments).
+  payerKey             String?                              @map("payer_key")
+  customerId           String?                              @map("customer_id")
+  createdAt            DateTime                             @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  customer     Customer?    @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, transactionReference])
+  @@index([organizationId, payerKey])
+  @@map("moniepoint_senders")
 }

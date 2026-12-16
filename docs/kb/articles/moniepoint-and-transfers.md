@@ -121,6 +121,23 @@ With **Add the customer after a card or transfer payment** switched on (Settings
 has **5 minutes** after Moniepoint closes an order to attach the customer, with no reason or supervisor
 PIN, and sees a reminder. Useful for loyalty.
 
+## Adding repeat transfer payers as customers
+
+Off unless switched on: **Add repeat transfer payers as customers** (Settings → Organization).
+
+- When the same account pays for orders by Moniepoint transfer on a **second business day** (a day starts
+  at 5am), Tarione adds a customer under the sender's name and tags them **Auto from transfer**. "The same
+  account" means the same sender name, last four digits of the account and bank.
+- Their transfer-paid orders that had no customer, including earlier ones, are attached to them once paid in
+  full. An order that already has a customer is never changed.
+- Until they have a **phone number**, they show on the Customers page but not in the customer lists used at
+  the till or in Unreconciled Transfers. Adding a phone number makes them a normal customer; the tag stays.
+- The name is the **payer's**, which may be a friend, a relative or a company rather than the guest.
+- Only payments received from the time this feature arrived count. Card payments don't say who paid.
+- If a waiter attaches someone within the 5-minute window after an automatic close (see above), they can
+  replace an auto-added customer who has no phone number.
+- Deleting an auto-added customer stops that account being added again.
+
 ## Troubleshooting
 
 **A card payment or transfer didn't close the order**
@@ -155,6 +172,14 @@ Each Moniepoint business can be connected to only one Tarione business. **Escala
 - No undo for an automatic match.
 
 ## Internal notes (not for customers)
+
+- `moniepoint/moniepoint-senders.ts`: every successful delivery with a transaction reference is saved in
+  `moniepoint_senders` (name, masked account, bank), whether or not the setting is on. The customer is made
+  only when the setting is on (`Organization.createCustomersFromTransfers`), from payments tied to an order
+  (`DAYS_BEFORE_CUSTOMER` = 2), after a webhook or Apply to Order. A payment linked to a hand close by
+  `linkHandPaymentToWaitingTransfer` doesn't trigger it until that sender's next payment.
+  `Customer.autoAddedAt` marks them; `GET /customers` hides those without a phone unless
+  `includeUnconfirmed=true`. There is no merge with an existing customer of the same name.
 
 - `api/src/modules/moniepoint/moniepoint.service.ts`: `AMOUNT_MATCH_TOLERANCE_KOBO` = ₦50, candidates are
   orders in `PAYABLE_STATUSES` (open, in kitchen, ready, closed unpaid) by outstanding balance;

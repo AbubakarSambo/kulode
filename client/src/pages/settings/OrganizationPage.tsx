@@ -26,6 +26,7 @@ const organizationSchema = z.object({
   showTakingsStrip: z.boolean().optional(),
   waitersOwnTablesOnly: z.boolean().optional(),
   attachCustomerAfterAutoClose: z.boolean().optional(),
+  createCustomersFromTransfers: z.boolean().optional(),
   creditSaleApproval: z.boolean().optional(),
   itemUndoWindowSeconds: z.number().int().min(0).max(600).optional(),
   shiftStartTime: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'Use HH:mm format').optional(),
@@ -111,6 +112,7 @@ export function OrganizationPage() {
       showTakingsStrip: false,
       waitersOwnTablesOnly: false,
       attachCustomerAfterAutoClose: false,
+      createCustomersFromTransfers: false,
       creditSaleApproval: false,
       itemUndoWindowSeconds: 20,
       shiftStartTime: '00:00',
@@ -146,6 +148,7 @@ export function OrganizationPage() {
         showTakingsStrip: organization.showTakingsStrip ?? false,
         waitersOwnTablesOnly: organization.waitersOwnTablesOnly ?? false,
         attachCustomerAfterAutoClose: organization.attachCustomerAfterAutoClose ?? false,
+        createCustomersFromTransfers: organization.createCustomersFromTransfers ?? false,
         creditSaleApproval: organization.creditSaleApproval ?? false,
         itemUndoWindowSeconds: organization.itemUndoWindowSeconds ?? 20,
         shiftStartTime: organization.shiftStartTime || '00:00',
@@ -177,6 +180,7 @@ export function OrganizationPage() {
         showTakingsStrip: !!data.showTakingsStrip,
         waitersOwnTablesOnly: !!data.waitersOwnTablesOnly,
         attachCustomerAfterAutoClose: !!data.attachCustomerAfterAutoClose,
+        createCustomersFromTransfers: !!data.createCustomersFromTransfers,
         creditSaleApproval: !!data.creditSaleApproval,
         itemUndoWindowSeconds: Math.max(0, Math.min(600, Math.round(Number(data.itemUndoWindowSeconds) || 0))),
         taxRate: Number(data.taxRate) || 0,
@@ -639,6 +643,22 @@ export function OrganizationPage() {
                   A card swipe or bank transfer closes the order the moment it lands. With this on, the order
                   reminds the waiter to add the customer for 5 minutes, and with loyalty on they can do it
                   without a supervisor's PIN, so the customer still earns their credit.
+                </p>
+              </div>
+              <div className="space-y-3 border-t border-border pt-4">
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={watch('createCustomersFromTransfers') || false}
+                    onChange={(e) => setValue('createCustomersFromTransfers', e.target.checked, { shouldDirty: true })}
+                    className="h-4 w-4 rounded border-gray-300"
+                  />
+                  <span className="text-sm font-medium">Add repeat transfer payers as customers</span>
+                </label>
+                <p className="text-xs text-muted-foreground">
+                  When the same account pays for orders by Moniepoint transfer on a second day, TariOne adds
+                  a customer under the sender's name and tags them "Auto from transfer". They stay out of the
+                  till's customer list until you give them a phone number. Card payments don't say who paid.
                 </p>
               </div>
               <div className="space-y-3 border-t border-border pt-4">

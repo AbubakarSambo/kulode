@@ -17,6 +17,7 @@ export interface UpdateOrganizationData {
   showTakingsStrip?: boolean
   waitersOwnTablesOnly?: boolean
   attachCustomerAfterAutoClose?: boolean
+  createCustomersFromTransfers?: boolean
   creditSaleApproval?: boolean
   itemUndoWindowSeconds?: number
   shiftStartTime?: string
