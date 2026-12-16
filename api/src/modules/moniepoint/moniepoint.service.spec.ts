@@ -1,3 +1,4 @@
+import { createHmac } from 'crypto';
 import { BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { MoniepointService } from './moniepoint.service';
@@ -13,7 +14,7 @@ function createMockPrisma() {
   const prisma = {
     organization: { findFirst: jest.fn().mockResolvedValue({ id: ORG }) },
     order: { findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
-    payment: { create: jest.fn(), findMany: jest.fn().mockResolvedValue([]), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    payment: { create: jest.fn(), findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     restaurantTable: { update: jest.fn() },
     moniepointUnreconciledTransfer: {
       findFirst: jest.fn(),
@@ -23,6 +24,7 @@ function createMockPrisma() {
       create: jest.fn(),
       findUniqueOrThrow: jest.fn().mockResolvedValue({ id: 't-1', status: 'RESOLVED' }),
     },
+    moniepointReferenceClaim: { createMany: jest.fn().mockResolvedValue({ count: 1 }), deleteMany: jest.fn() },
     $transaction: jest.fn(),
   };
   prisma.$transaction.mockImplementation((fn: (tx: typeof prisma) => unknown) => fn(prisma));
@@ -104,6 +106,7 @@ describe('MoniepointService', () => {
         data: {
           transactionStatus: 'COMPLETED',
           responseCode: '20000',
+          responseMessage: 'SOMETHING ELSE',
           amount: 1269000,
           transactionReference: 'REF-1',
           businessId: 42,
@@ -118,6 +121,63 @@ describe('MoniepointService', () => {
       expect(logged).not.toContain('A GUEST');
       expect(prisma.payment.create).not.toHaveBeenCalled();
       expect(prisma.moniepointUnreconciledTransfer.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the same transaction delivered more than once', () => {
+    const delivery = (overrides: Record<string, unknown> = {}) =>
+      JSON.stringify({
+        eventType: 'V1_POS_TRANSFER_TRANSACTION',
+        data: {
+          transactionStatus: 'COMPLETED',
+          responseCode: '20000',
+          responseMessage: 'APPROVED',
+          amount: 1269000,
+          transactionReference: 'REF-1',
+          businessId: 42,
+          ...overrides,
+        },
+      });
+    const openOrder = { id: ORDER, total: 12690, amountPaid: 0, tableId: null, source: 'Dine In', table: null };
+
+    it('closes the order on COMPLETED / 20000 / APPROVED', async () => {
+      const { service, prisma } = build();
+      prisma.order.findMany.mockResolvedValue([openOrder]);
+
+      await expect(service.processIncomingWebhook(delivery(), '', '', '')).resolves.toMatchObject({ reconciled: true });
+      expect(prisma.payment.create.mock.calls[0][0].data).toMatchObject({ amount: 12690, moniepointReference: 'REF-1' });
+    });
+
+    it.each([
+      ['a payment already has the reference', (p: ReturnType<typeof createMockPrisma>) => p.payment.findFirst.mockResolvedValue({ id: 'pay-1' })],
+      ['it is already waiting for review', (p: ReturnType<typeof createMockPrisma>) => p.moniepointUnreconciledTransfer.findFirst.mockResolvedValue({ id: 't-1' })],
+      ['another delivery is processing it', (p: ReturnType<typeof createMockPrisma>) => p.moniepointReferenceClaim.createMany.mockResolvedValue({ count: 0 })],
+    ])('records nothing when %s', async (_name, arrange) => {
+      const { service, prisma } = build();
+      prisma.order.findMany.mockResolvedValue([openOrder]);
+      arrange(prisma);
+
+      await expect(service.processIncomingWebhook(delivery(), '', '', '')).resolves.toMatchObject({ reason: 'Already processed' });
+      expect(prisma.payment.create).not.toHaveBeenCalled();
+      expect(prisma.moniepointUnreconciledTransfer.create).not.toHaveBeenCalled();
+    });
+
+    it('releases the claim when recording fails, so a retry can get through', async () => {
+      const { service, prisma } = build();
+      prisma.order.findMany.mockResolvedValue([openOrder]);
+      prisma.payment.create.mockRejectedValue(new Error('db down'));
+
+      await expect(service.processIncomingWebhook(delivery(), '', '', '')).rejects.toThrow('db down');
+      expect(prisma.moniepointReferenceClaim.deleteMany).toHaveBeenLastCalledWith({ where: { organizationId: ORG, reference: 'REF-1' } });
+    });
+  });
+
+  describe('verifyWebhookSignature', () => {
+    it('signs id, timestamp and body joined with a double underscore', () => {
+      const { service } = build();
+      const signature = createHmac('sha256', 'secret').update('id-1__123__{}').digest('base64');
+
+      expect(service.verifyWebhookSignature('{}', 'id-1', '123', signature, 'secret').valid).toBe(true);
     });
   });
 

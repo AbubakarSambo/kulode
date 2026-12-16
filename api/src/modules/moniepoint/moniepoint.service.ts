@@ -37,6 +37,8 @@ const WEBHOOK_EVENT_TYPE = 'V1_POS_PURCHASE_TRANSACTION';
 // unconfirmed.
 const TRANSFER_WEBHOOK_EVENT_TYPES = ['V1_TRANSFER_TRANSACTION', 'V1_POS_TRANSFER_TRANSACTION'];
 
+const STALE_CLAIM_MS = 2 * 60 * 1000;
+
 // Mirrors OrdersService's PAYABLE_STATUSES — an order can still be auto-reconciled while
 // OPEN/IN_KITCHEN/READY, or once a waiter has handed it to a cashier via markAwaitingPayment
 // (CLOSED_UNPAID).
@@ -393,16 +395,12 @@ export class MoniepointService {
   }
 
   /**
-   * Best-effort signature check. Moniepoint's docs confirm the header names and that it's a
-   * Base64-encoded HMAC-SHA256, but their "Code Sample for Signature Verification" section
-   * (which spells out exactly what string gets signed) wasn't retrievable — so the concatenation
-   * below (`${webhookId}.${timestamp}.${rawBody}`, the common pattern used by Svix/Stripe-style
-   * webhook providers) is an educated guess, NOT confirmed. Returns both signatures so the
-   * caller can log them side by side on the first real delivery and correct this if they don't
-   * match — see the TODO(security) on the controller.
+   * Signature check as Moniepoint documents it (Webhooks page): Base64 HMAC-SHA256 of
+   * `<webhook id>__<timestamp>__<raw body>` with the subscription's secret. Mismatches are still
+   * only logged: see the TODO(security) on the controller.
    */
   verifyWebhookSignature(rawBody: string, webhookId: string, timestamp: string, receivedSignature: string, secret: string): { valid: boolean; computedSignature: string } {
-    const signedPayload = `${webhookId}.${timestamp}.${rawBody}`;
+    const signedPayload = `${webhookId}__${timestamp}__${rawBody}`;
     const computedSignature = createHmac('sha256', secret).update(signedPayload).digest('base64');
     return { valid: computedSignature === receivedSignature, computedSignature };
   }
@@ -437,14 +435,11 @@ export class MoniepointService {
       const organization = businessId ? await this.prisma.organization.findFirst({ where: { moniepointBusinessId: businessId } }) : null;
       if (organization?.moniepointWebhookSecretEncrypted) {
         const secret = decryptSecret(organization.moniepointWebhookSecretEncrypted, this.encryptionKey);
-        const { valid, computedSignature } = this.verifyWebhookSignature(rawBody, webhookId, timestamp, signature, secret);
-        if (!valid) {
-          this.logger.warn(
-            `Moniepoint webhook signature MISMATCH for org ${organization.id} — received="${signature}" computed="${computedSignature}". ` +
-              `Not rejecting yet (algorithm unconfirmed — see SECURITY GAP), but this needs correcting before going live.`,
-          );
+        const { valid } = this.verifyWebhookSignature(rawBody, webhookId, timestamp, signature, secret);
+        if (valid) {
+          this.logger.log(`Moniepoint webhook signature verified for org ${organization.id}`);
         } else {
-          this.logger.log(`Moniepoint webhook signature verified OK for org ${organization.id}`);
+          this.logger.warn(`Moniepoint webhook signature MISMATCH for org ${organization.id} (webhook ${webhookId}). Not rejecting yet.`);
         }
       } else {
         this.logger.warn(`Could not verify webhook signature — no org/webhook secret resolved from businessId=${businessId ?? 'unknown'}`);
@@ -456,12 +451,16 @@ export class MoniepointService {
     }
     // Real deliveries have been observed using both 'APPROVED' and 'SUCCESSFUL' for success,
     // alongside a responseCode of '00' — accept any of the three rather than assuming one.
-    const isSuccess = transactionStatus === 'APPROVED' || transactionStatus === 'SUCCESSFUL' || responseCode === '00';
+    // Moniepoint's own sample POS transfer is COMPLETED / 20000 / APPROVED; all three must match.
+    const isCompletedApproved =
+      transactionStatus === 'COMPLETED' && responseCode === '20000' && String(data?.responseMessage).toUpperCase() === 'APPROVED';
+    const isSuccess =
+      transactionStatus === 'APPROVED' || transactionStatus === 'SUCCESSFUL' || responseCode === '00' || isCompletedApproved;
     if (!isSuccess) {
       // Amount and reference are logged so a status we don't recognise (e.g. COMPLETED) can be
       // matched against the payment in Moniepoint. Sender details stay out of the logs.
       this.logger.log(
-        `Moniepoint webhook not a success (status=${transactionStatus ?? 'unknown'}, responseCode=${responseCode ?? 'unknown'}) — nothing to reconcile. ` +
+        `Moniepoint webhook not a success (status=${transactionStatus ?? 'unknown'}, responseCode=${responseCode ?? 'unknown'}, responseMessage=${data?.responseMessage ?? 'none'}) — nothing to reconcile. ` +
           `amountKobo=${data?.amount ?? 'none'} ref=${data?.transactionReference ?? 'none'} businessId=${data?.businessId ?? 'none'} ` +
           `eventType=${eventType ?? 'unknown'} fields=${Object.keys(data ?? {}).join(',')}`,
       );
@@ -472,7 +471,7 @@ export class MoniepointService {
       (typeof eventType === 'string' && eventType.toUpperCase().includes('TRANSFER')) ||
       (typeof dataTransactionType === 'string' && dataTransactionType.toUpperCase().includes('TRANSFER'));
 
-    return this.attemptAmountReconciliation(data, looksLikeTransfer ? 'TRANSFER' : 'CARD');
+    return this.reconcileOnce(data, looksLikeTransfer ? 'TRANSFER' : 'CARD');
   }
 
   /**
@@ -484,6 +483,49 @@ export class MoniepointService {
    * left for manual reconciliation rather than guessed at, since a wrong auto-match would mark the
    * wrong order paid.
    */
+  /**
+   * Moniepoint can tell us about one transaction more than once (a retry, or COMPLETED as well as
+   * APPROVED), so a transaction reference is only ever processed once per business. What's already
+   * recorded covers a later delivery; the claim row covers two arriving at the same moment.
+   */
+  private async reconcileOnce(data: any, source: 'TRANSFER' | 'CARD'): Promise<{ received: boolean; reconciled?: boolean; reason?: string }> {
+    const reference: string | undefined = data?.transactionReference || undefined;
+    const businessId: string | undefined = data?.businessId !== undefined ? String(data.businessId) : undefined;
+    const organization =
+      reference && businessId ? await this.prisma.organization.findFirst({ where: { moniepointBusinessId: businessId } }) : null;
+    // Without a reference or a business there is nothing to compare; reconciliation reports the latter.
+    if (!reference || !organization) return this.attemptAmountReconciliation(data, source);
+
+    const organizationId = organization.id;
+    const duplicate = () => {
+      this.logger.log(`Moniepoint transaction ${reference} for org ${organizationId} was already processed — ignored`);
+      return { received: true, reason: 'Already processed' };
+    };
+
+    const [payment, queued] = await Promise.all([
+      this.prisma.payment.findFirst({ where: { organizationId, moniepointReference: reference }, select: { id: true } }),
+      this.prisma.moniepointUnreconciledTransfer.findFirst({ where: { organizationId, transactionReference: reference }, select: { id: true } }),
+    ]);
+    if (payment || queued) return duplicate();
+
+    // A claim with nothing recorded behind it after this long was left by a delivery that died.
+    await this.prisma.moniepointReferenceClaim.deleteMany({
+      where: { organizationId, reference, createdAt: { lt: new Date(Date.now() - STALE_CLAIM_MS) } },
+    });
+    const claim = await this.prisma.moniepointReferenceClaim.createMany({
+      data: [{ organizationId, reference }],
+      skipDuplicates: true,
+    });
+    if (claim.count === 0) return duplicate();
+
+    try {
+      return await this.attemptAmountReconciliation(data, source);
+    } catch (err) {
+      await this.prisma.moniepointReferenceClaim.deleteMany({ where: { organizationId, reference } });
+      throw err;
+    }
+  }
+
   private async attemptAmountReconciliation(data: any, source: 'TRANSFER' | 'CARD'): Promise<{ received: boolean; reconciled?: boolean; reason?: string }> {
     // data.amount is in kobo — confirmed from real webhook payloads (e.g. amount:1081000 for a
     // ₦10,810 purchase). Orders store totals in plain Naira, so convert before comparing.
