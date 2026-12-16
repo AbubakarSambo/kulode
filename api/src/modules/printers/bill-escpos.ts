@@ -38,8 +38,12 @@ export interface BillReceipt {
     receiptBankName?: string | null;
     receiptBankAccountNumber?: string | null;
     receiptBankAccountName?: string | null;
+    receiptFooterMessage?: string | null;
   };
 }
+
+/** Kept in step with client/src/lib/printBill.ts and the settings page placeholder. */
+const DEFAULT_FOOTER_MESSAGE = 'Thank you for dining with us!';
 
 const ESC = '\x1b';
 const GS = '\x1d';
@@ -241,7 +245,7 @@ export function formatBillEscPos(receipt: BillReceipt, paperWidthMm = 80): strin
   }
 
   out.push(divider);
-  out.push(CENTER, 'Thank you for dining with us!\n', '\n');
+  out.push(CENTER, centered(org.receiptFooterMessage?.trim() || DEFAULT_FOOTER_MESSAGE, width), '\n');
   if (org.address) out.push(centered(org.address, width));
   if (org.phone) out.push(centered(`Tel: ${org.phone}`, width));
   if (org.email) out.push(centered(org.email, width));

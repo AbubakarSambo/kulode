@@ -483,6 +483,7 @@ export interface ReceiptData {
     receiptBankName?: string | null
     receiptBankAccountNumber?: string | null
     receiptBankAccountName?: string | null
+    receiptFooterMessage?: string | null
   }
   deliveryFee?: number
   deliveryAreaName?: string | null

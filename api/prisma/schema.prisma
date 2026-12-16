@@ -310,6 +310,8 @@ model Organization {
   receiptBankName          String? @map("receipt_bank_name")
   receiptBankAccountNumber String? @map("receipt_bank_account_number")
   receiptBankAccountName   String? @map("receipt_bank_account_name")
+  // Closing line on the printed bill and receipt. Null prints the default.
+  receiptFooterMessage     String? @map("receipt_footer_message")
 
   // Platform settings
   platformFeePercent      Decimal   @default(0.00) @map("platform_fee_percent") @db.Decimal(5, 2)
