@@ -6,7 +6,7 @@ Every error message the API sends back, grouped by area. Most are shown to the u
 
 Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 conflict.
 
-440 messages; 10 have a meaning and fix.
+444 messages; 10 have a meaning and fix.
 
 ## ai
 
@@ -104,6 +104,10 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | Collected by must be an active staff member of this organization | 400 |  |  | `modules/customers/phone-capture.service.ts` |
 | Customer already exists | 409 | `PHONE_EXISTS` |  | `modules/customers/phone-capture.service.ts` |
 | Customer not found | 404 |  |  | `modules/customers/customers.service.ts`, `modules/customers/phone-capture.service.ts` |
+| Link to a customer you added, not another one from a transfer | 400 |  |  | `modules/customers/customers.service.ts` |
+| Only a customer added from a transfer, with no phone number or wallet history, can be linked | 400 |  |  | `modules/customers/customers.service.ts` |
+| Pick a different customer | 400 |  |  | `modules/customers/customers.service.ts` |
+| This customer has just been linked or removed | 400 |  |  | `modules/customers/customers.service.ts` |
 | capturedAt is outside the allowed window | 400 |  |  | `modules/customers/phone-capture.service.ts` |
 
 ## delivery-areas

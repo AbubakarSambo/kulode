@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.18.0': {
+    version: '1.18.0',
+    date: '2026-12-16',
+    title: 'Link Transfer Customers',
+    type: 'minor',
+    features: [
+      {
+        title: 'Link to an Existing Customer',
+        description: 'When someone added from a transfer is already in your Customers, open them and tap "Link to existing customer". Their orders and later transfers move across.',
+        tag: 'New Feature',
+      },
+    ],
+  },
   '1.17.0': {
     version: '1.17.0',
     date: '2026-12-16',

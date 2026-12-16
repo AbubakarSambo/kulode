@@ -150,6 +150,11 @@ export const customersApi = {
     return response.data.data
   },
 
+  linkTo: async (id: string, targetCustomerId: string): Promise<{ id: string; name: string }> => {
+    const response = await apiClient.post<ApiResponse<{ id: string; name: string }>>(`/customers/${id}/link`, { targetCustomerId })
+    return response.data.data
+  },
+
   delete: async (id: string): Promise<void> => {
     await apiClient.delete(`/customers/${id}`)
   },

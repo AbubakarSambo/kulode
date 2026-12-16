@@ -3,7 +3,7 @@ import { parseSender, saveSender, syncSenderCustomer } from './moniepoint-sender
 const ORG = 'org-1';
 const meta = JSON.stringify({ customerName: 'A  GUEST', customerAccountNumber: '******1234', customerBank: 'Some Bank' });
 
-function mockPrisma({ on = true, payments = [] as { orderId: string; createdAt: Date }[], customerId = null as string | null, active = 1 } = {}) {
+function mockPrisma({ on = true, payments = [] as { orderId: string; createdAt: Date; order?: { customerId: string | null } }[], customerId = null as string | null, active = 1 } = {}) {
   const prisma = {
     organization: { findUnique: jest.fn().mockResolvedValue({ createCustomersFromTransfers: on }) },
     moniepointSender: {
@@ -66,6 +66,12 @@ describe('syncSenderCustomer', () => {
     const prisma = mockPrisma({ payments: [paid('o1', '2026-12-01T12:00:00Z')] });
     await syncSenderCustomer(prisma as never, ORG, 'r2');
     expect(prisma.customer.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('adds nobody when staff already named the customer on the order', async () => {
+    const prisma = mockPrisma({ payments: [{ ...paid('o1', '2026-12-01T12:00:00Z'), order: { customerId: 'c-regular' } }] });
+    await syncSenderCustomer(prisma as never, ORG, 'r2');
+    expect(prisma.customer.create).not.toHaveBeenCalled();
   });
 
   it('adds a tagged customer and names only paid orders that have none', async () => {

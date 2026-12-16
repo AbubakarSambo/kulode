@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { CustomersService } from './customers.service';
-import { CreateCustomerDto, UpdateCustomerDto, UpdateCustomerCreditDto, CustomerFilterDto, QuickAddCustomerDto, CapturePhoneDto, LookupPhoneQueryDto, MessageConsentDto, BulkConsentDto } from './dto';
+import { CreateCustomerDto, UpdateCustomerDto, UpdateCustomerCreditDto, CustomerFilterDto, QuickAddCustomerDto, CapturePhoneDto, LookupPhoneQueryDto, MessageConsentDto, BulkConsentDto, LinkCustomerDto } from './dto';
 import { PhoneCaptureService } from './phone-capture.service';
 import { PhoneCreditSource } from '@prisma/client';
 import { CurrentUser, CurrentUserData, Can } from '../../common';
@@ -160,6 +160,18 @@ export class CustomersController {
     @CurrentUser() user: CurrentUserData,
   ) {
     return this.customersService.setMessageConsent(id, user.organizationId, user.id, dto.consent);
+  }
+
+  @Post(':id/link')
+  @ApiOperation({ summary: 'Move a customer added from a transfer onto an existing customer' })
+  @ApiResponse({ status: 201, description: 'The customer they were linked to' })
+  @Can('CUSTOMER_LINK')
+  async linkToCustomer(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: LinkCustomerDto,
+    @CurrentUser('organizationId') organizationId: string,
+  ) {
+    return this.customersService.linkToCustomer(organizationId, id, dto.targetCustomerId);
   }
 
   @Patch(':id/credit')

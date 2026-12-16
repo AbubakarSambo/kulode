@@ -35,6 +35,7 @@ import { CreditHistory } from '@/components/pos/CreditHistory'
 import { MessageConsentRow } from '@/components/pos/MessageConsentRow'
 import { customersApi, walletApi, organizationsApi } from '@/api'
 import { AutoAddedBadge } from '@/components/pos/AutoAddedBadge'
+import { LinkCustomerModal } from '@/components/pos/LinkCustomerModal'
 import type { CustomerStats } from '@/api'
 import { toastCustomerSaveError } from '@/lib/phoneErrors'
 import { formatCurrency, formatCompactCurrency, formatDate, formatWalletNote, cn } from '@/lib/utils'
@@ -609,6 +610,8 @@ export function CustomerDetailPage() {
   const queryClient = useQueryClient()
   const [editOpen, setEditOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [linkOpen, setLinkOpen] = useState(false)
+  const user = useAuthStore((s) => s.user)
 
   const { data: customer, isLoading } = useQuery({
     queryKey: ['customers', id],
@@ -695,6 +698,12 @@ export function CustomerDetailPage() {
                 <div className="text-muted-foreground">Customer since</div>
                 <div className="font-medium text-foreground">{formatDate(customer.createdAt)}</div>
               </div>
+
+              {customer.autoAddedAt && !customer.phone && can(user, 'CUSTOMER_LINK') && (
+                <Button variant="outline" size="sm" className="w-full" onClick={() => setLinkOpen(true)}>
+                  Link to existing customer
+                </Button>
+              )}
 
               <div className="flex gap-2 pt-2">
                 <Button
@@ -804,6 +813,16 @@ export function CustomerDetailPage() {
           </Button>
         </form>
       </Modal>
+
+      <LinkCustomerModal
+        customer={customer}
+        isOpen={linkOpen}
+        onClose={() => setLinkOpen(false)}
+        onLinked={(targetId) => {
+          setLinkOpen(false)
+          navigate(`/pos/customers/${targetId}`)
+        }}
+      />
 
       <ConfirmDialog
         isOpen={deleteOpen}

@@ -132,6 +132,11 @@ Off unless switched on: **Add transfer payers as customers** (Settings → Organ
   full. An order that already has a customer is never changed.
 - Until they have a **phone number**, they show on the Customers page but not in the customer lists used at
   the till or in Unreconciled Transfers. Adding a phone number makes them a normal customer; the tag stays.
+- If staff had already put a customer on the order when the payment arrived, no record is added.
+- **Already saved under another record?** A **Supervisor and up** opens the tagged customer and taps **Link to
+  existing customer**. Their orders move to the customer chosen, later transfers from that account go there
+  too, and the tagged record is removed. It can't be undone, and only works while the tagged record has no
+  phone number, loyalty membership or wallet history.
 - The name is the **payer's**, which may be a friend, a relative or a company rather than the guest.
 - Only payments received from the time this feature arrived count. Card payments don't say who paid.
 - If a waiter attaches someone within the 5-minute window after an automatic close (see above), they can
@@ -179,7 +184,8 @@ Each Moniepoint business can be connected to only one Tarione business. **Escala
   (one is enough), after a webhook or Apply to Order. A payment linked to a hand close by
   `linkHandPaymentToWaitingTransfer` doesn't trigger it until that sender's next payment.
   `Customer.autoAddedAt` marks them; `GET /customers` hides those without a phone unless
-  `includeUnconfirmed=true`. There is no merge with an existing customer of the same name.
+  `includeUnconfirmed=true`. Nothing links to an existing customer automatically; `POST /customers/:id/link` (`CUSTOMER_LINK`,
+  Supervisor and up, `CustomersService.linkToCustomer`) does it by hand.
 
 - `api/src/modules/moniepoint/moniepoint.service.ts`: `AMOUNT_MATCH_TOLERANCE_KOBO` = ₦50, candidates are
   orders in `PAYABLE_STATUSES` (open, in kitchen, ready, closed unpaid) by outstanding balance;
