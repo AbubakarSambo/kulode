@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.16.1': {
+    version: '1.16.1',
+    date: '2026-12-16',
+    title: 'Missed Transfer Fix',
+    type: 'patch',
+    features: [
+      {
+        title: 'Transfers That Did Not Close an Order',
+        description: 'Some successful Moniepoint transfers were being missed. They now close the matching order.',
+        tag: 'Stability',
+      },
+    ],
+  },
   '1.16.0': {
     version: '1.16.0',
     date: '2026-12-16',

@@ -19,6 +19,8 @@ A business with a **Moniepoint** account can connect it to Tarione. When a card 
 Moniepoint terminal, or a transfer lands in its Moniepoint account, Moniepoint tells Tarione, and Tarione
 **closes the matching open order by itself**. Nobody picks the order on the terminal.
 
+A transaction is recorded once, even if Moniepoint reports it more than once.
+
 Payments Tarione can't match confidently go to **Unreconciled Transfers** for a person to sort out.
 
 ## Who can do what
@@ -186,6 +188,9 @@ Each Moniepoint business can be connected to only one Tarione business. **Escala
   by hand instead of applying, the webhook arriving a minute after staff closed the order, and small
   shortfalls (₦2.50, ₦30) topped up by hand. Most of the rest had no webhook at all (see the POS TRANSFER
   note below).
+- Success is APPROVED, SUCCESSFUL, responseCode 00, or COMPLETED + 20000 + APPROVED (the shape of
+  Moniepoint's sample transfer; the last was being discarded until 16 Dec 2026). One transactionReference is
+  processed once per business (`reconcileOnce`); a delivery with no reference isn't de-duplicated.
 - Webhook signature is checked and logged but **not enforced** (`TODO(security)` in the controller).
 - Full onboarding and webhook troubleshooting with curl: `docs/moniepoint-onboarding.md` (parts of its
   route-gating notes are older than the permission ladder: the pages are Cashier and up now).
