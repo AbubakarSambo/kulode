@@ -115,7 +115,7 @@ export class UpdateOrganizationDto {
   @IsBoolean()
   attachCustomerAfterAutoClose?: boolean;
 
-  @ApiPropertyOptional({ example: false, description: 'Add a customer on their own when the same sender pays by Moniepoint transfer on a second day' })
+  @ApiPropertyOptional({ example: false, description: 'Add a customer on their own the first time a sender pays for an order by Moniepoint transfer' })
   @IsOptional()
   @IsBoolean()
   createCustomersFromTransfers?: boolean;

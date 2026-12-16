@@ -338,7 +338,7 @@ model Organization {
   // After a Moniepoint POS or transfer closes an order, the waiter gets a few minutes to add the
   // customer with no reason or supervisor PIN (when loyalty is on), and sees a reminder. Off by default.
   attachCustomerAfterAutoClose Boolean @default(false) @map("attach_customer_after_auto_close")
-  // Add a customer on their own when the same sender pays for orders by transfer on a second day.
+  // Add a customer on their own the first time a sender pays for an order by transfer.
   createCustomersFromTransfers Boolean @default(false) @map("create_customers_from_transfers")
   // A wallet payment that puts the customer into debt needs a supervisor or manager to approve it.
   creditSaleApproval      Boolean   @default(false) @map("credit_sale_approval")
@@ -709,7 +709,7 @@ model Customer {
   walletBalance    Decimal             @default(0) @map("wallet_balance") @db.Decimal(12, 2)
   // Who first saved this customer (null for customers that pre-date attribution).
   createdById      String?             @map("created_by")
-  // Set when TariOne added this customer itself from repeat Moniepoint transfers. Until they have a
+  // Set when TariOne added this customer itself from Moniepoint transfers. Until they have a
   // phone number they're left out of the till's customer pickers: the name is the payer's, unchecked.
   autoAddedAt      DateTime?           @map("auto_added_at")
   // Loyalty membership is a deliberate step (staff switch it on), separate from having a phone

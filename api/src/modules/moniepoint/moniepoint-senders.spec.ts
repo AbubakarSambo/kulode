@@ -56,13 +56,19 @@ describe('syncSenderCustomer', () => {
     expect(prisma.customer.create).not.toHaveBeenCalled();
   });
 
-  it('counts two payments either side of midnight as one day', async () => {
-    const prisma = mockPrisma({ payments: [paid('o1', '2026-12-01T22:30:00Z'), paid('o2', '2026-12-01T23:30:00Z')] });
+  it('adds nobody for money that has not paid for an order', async () => {
+    const prisma = mockPrisma({ payments: [] });
     await syncSenderCustomer(prisma as never, ORG, 'r2');
     expect(prisma.customer.create).not.toHaveBeenCalled();
   });
 
-  it('adds a tagged customer on the second day and names only paid orders that have none', async () => {
+  it('adds a customer on their first order', async () => {
+    const prisma = mockPrisma({ payments: [paid('o1', '2026-12-01T12:00:00Z')] });
+    await syncSenderCustomer(prisma as never, ORG, 'r2');
+    expect(prisma.customer.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('adds a tagged customer and names only paid orders that have none', async () => {
     const prisma = mockPrisma({ payments: twoDays });
     await syncSenderCustomer(prisma as never, ORG, 'r2');
     expect(prisma.customer.create.mock.calls[0][0].data).toMatchObject({ name: 'A GUEST', autoAddedAt: expect.any(Date) });

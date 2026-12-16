@@ -1,12 +1,6 @@
 import { OrderStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
-// A business day starts at 5am Lagos (UTC+1), so two payments either side of midnight are one visit.
-const BUSINESS_DAY_OFFSET_MS = 4 * 60 * 60 * 1000;
-
-// Days on which a sender must have paid for an order before they become a customer.
-const DAYS_BEFORE_CUSTOMER = 2;
-
 export function parseSender(metaData: unknown) {
   let meta: Record<string, unknown> = {};
   try {
@@ -39,7 +33,7 @@ export async function saveSender(
 }
 
 /**
- * Turns a repeat sender into a customer and puts them on the orders they paid for that have no
+ * Turns a sender who has paid for an order into a customer and puts them on the orders they paid for that have no
  * customer. Does nothing unless the business has switched it on. Staff's own choice of customer on
  * an order is never replaced.
  */
@@ -69,13 +63,13 @@ export async function syncSenderCustomer(prisma: PrismaService, organizationId: 
     });
     const payments = await tx.payment.findMany({
       where: { organizationId, orderId: { not: null }, moniepointReference: { in: history.map((h) => h.transactionReference) } },
-      select: { orderId: true, createdAt: true },
+      select: { orderId: true },
     });
 
     let customerId = history.find((h) => h.customerId)?.customerId ?? null;
     if (!customerId) {
-      const days = new Set(payments.map((p) => new Date(p.createdAt.getTime() - BUSINESS_DAY_OFFSET_MS).toISOString().slice(0, 10)));
-      if (days.size < DAYS_BEFORE_CUSTOMER) return;
+      // Money that paid for no order (still waiting for review) makes nobody a customer.
+      if (payments.length === 0) return;
       const customer = await tx.customer.create({
         data: { organizationId, name: senderName, autoAddedAt: new Date() },
         select: { id: true },

@@ -50,7 +50,7 @@ Loyalty membership and message consent are covered in `loyalty.md`; collecting p
 
 ### Customers tagged "Auto from transfer"
 
-With **Add repeat transfer payers as customers** switched on (see `moniepoint-and-transfers.md`), Tarione
+With **Add transfer payers as customers** switched on (see `moniepoint-and-transfers.md`), Tarione
 adds some customers itself, under the name on the bank transfer. They show on the Customers page but can't
 be picked at the till until a phone number is added.
 

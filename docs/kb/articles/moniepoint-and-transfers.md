@@ -121,13 +121,13 @@ With **Add the customer after a card or transfer payment** switched on (Settings
 has **5 minutes** after Moniepoint closes an order to attach the customer, with no reason or supervisor
 PIN, and sees a reminder. Useful for loyalty.
 
-## Adding repeat transfer payers as customers
+## Adding transfer payers as customers
 
-Off unless switched on: **Add repeat transfer payers as customers** (Settings → Organization).
+Off unless switched on: **Add transfer payers as customers** (Settings → Organization).
 
-- When the same account pays for orders by Moniepoint transfer on a **second business day** (a day starts
-  at 5am), Tarione adds a customer under the sender's name and tags them **Auto from transfer**. "The same
-  account" means the same sender name, last four digits of the account and bank.
+- The **first time** an account pays for an order by Moniepoint transfer, Tarione adds a customer under the
+  sender's name and tags them **Auto from transfer**. Later payments from the same account go to that
+  customer. "The same account" means the same sender name, last four digits of the account and bank.
 - Their transfer-paid orders that had no customer, including earlier ones, are attached to them once paid in
   full. An order that already has a customer is never changed.
 - Until they have a **phone number**, they show on the Customers page but not in the customer lists used at
@@ -176,7 +176,7 @@ Each Moniepoint business can be connected to only one Tarione business. **Escala
 - `moniepoint/moniepoint-senders.ts`: every successful delivery with a transaction reference is saved in
   `moniepoint_senders` (name, masked account, bank), whether or not the setting is on. The customer is made
   only when the setting is on (`Organization.createCustomersFromTransfers`), from payments tied to an order
-  (`DAYS_BEFORE_CUSTOMER` = 2), after a webhook or Apply to Order. A payment linked to a hand close by
+  (one is enough), after a webhook or Apply to Order. A payment linked to a hand close by
   `linkHandPaymentToWaitingTransfer` doesn't trigger it until that sender's next payment.
   `Customer.autoAddedAt` marks them; `GET /customers` hides those without a phone unless
   `includeUnconfirmed=true`. There is no merge with an existing customer of the same name.

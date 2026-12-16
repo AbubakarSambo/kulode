@@ -16,12 +16,12 @@ export const changelogData: Record<string, ChangelogEntry> = {
   '1.17.0': {
     version: '1.17.0',
     date: '2026-12-16',
-    title: 'Repeat Transfer Payers',
+    title: 'Customers From Transfers',
     type: 'minor',
     features: [
       {
-        title: 'Add Repeat Payers as Customers',
-        description: 'Turn it on under Organization settings and anyone who pays by Moniepoint transfer on a second day is added to Customers, tagged "Auto from transfer".',
+        title: 'Add Transfer Payers as Customers',
+        description: 'Turn it on under Organization settings and anyone who pays for an order by Moniepoint transfer is added to Customers, tagged "Auto from transfer".',
         tag: 'New Feature',
       },
     ],

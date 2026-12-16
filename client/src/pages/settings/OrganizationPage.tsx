@@ -653,11 +653,11 @@ export function OrganizationPage() {
                     onChange={(e) => setValue('createCustomersFromTransfers', e.target.checked, { shouldDirty: true })}
                     className="h-4 w-4 rounded border-gray-300"
                   />
-                  <span className="text-sm font-medium">Add repeat transfer payers as customers</span>
+                  <span className="text-sm font-medium">Add transfer payers as customers</span>
                 </label>
                 <p className="text-xs text-muted-foreground">
-                  When the same account pays for orders by Moniepoint transfer on a second day, TariOne adds
-                  a customer under the sender's name and tags them "Auto from transfer". They stay out of the
+                  The first time an account pays for an order by Moniepoint transfer, TariOne adds a
+                  customer under the sender's name and tags them "Auto from transfer". They stay out of the
                   till's customer list until you give them a phone number. Card payments don't say who paid.
                 </p>
               </div>
