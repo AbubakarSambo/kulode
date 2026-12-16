@@ -40,6 +40,8 @@ function createTxMock() {
     loyaltyReward: { updateMany: jest.fn() },
     restaurantTable: { update: jest.fn() },
     payment: { create: jest.fn(), findFirst: jest.fn(), update: jest.fn() },
+    // closeWithPayment looks for a Moniepoint payment waiting for this hand payment; none by default.
+    moniepointUnreconciledTransfer: { findMany: jest.fn().mockResolvedValue([]), updateMany: jest.fn() },
     user: { findUnique: jest.fn() },
     // Only reassignPayment reads these directly (WalletService itself is mocked wholesale, so
     // its own tx.customer/tx.walletTransaction usage never reaches this mock).
@@ -621,7 +623,7 @@ describe('OrdersService — status transitions across the waiter/cashier split',
     const dto = { paymentMethod: 'CASH' as const, clientRequestId: 'req-1' };
 
     beforeEach(() => {
-      prisma.__tx.payment.create.mockResolvedValue({ id: 'payment-1', amount: 5000, paymentMethod: 'CASH', paymentDate: new Date() });
+      prisma.__tx.payment.create.mockResolvedValue({ id: 'payment-1', amount: 5000, paymentMethod: 'CASH', paymentDate: new Date(), createdAt: new Date() });
       prisma.__tx.order.findUniqueOrThrow.mockResolvedValue(
         orderWith({ status: 'CLOSED_PAID', closedAt: new Date() }),
       );
@@ -643,6 +645,52 @@ describe('OrdersService — status transitions across the waiter/cashier split',
       // Everything else a close does still happens: stock comes off and the table is freed.
       expect(inventoryService.deductForOrder).toHaveBeenCalledWith(prisma.__tx, ORDER_ID, ORG_ID);
       expect(prisma.__tx.restaurantTable.update).toHaveBeenCalled();
+    });
+
+    it('links a Moniepoint payment that arrived just before and is waiting as "No matching order"', async () => {
+      prisma.order.findFirst.mockResolvedValue(orderWith({ status: 'OPEN', total: 5000 }));
+      prisma.__tx.order.updateMany.mockResolvedValue({ count: 1 });
+      prisma.__tx.moniepointUnreconciledTransfer.findMany.mockResolvedValue([{ id: 'transfer-1', transactionReference: 'mp-ref-1' }]);
+      prisma.__tx.moniepointUnreconciledTransfer.updateMany.mockResolvedValue({ count: 1 });
+
+      await service.closeWithPayment(ORG_ID, ORDER_ID, USER_ID, dto);
+
+      expect(prisma.__tx.moniepointUnreconciledTransfer.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ organizationId: ORG_ID, status: 'PENDING_REVIEW', matchReason: 'No matching order', amount: { gte: 4999, lte: 5001 } }),
+        }),
+      );
+      expect(prisma.__tx.moniepointUnreconciledTransfer.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'transfer-1', status: 'PENDING_REVIEW' },
+          data: expect.objectContaining({ status: 'RESOLVED', resolutionType: 'ORDER', resolvedOrderId: ORDER_ID }),
+        }),
+      );
+      expect(prisma.__tx.payment.update).toHaveBeenCalledWith({ where: { id: 'payment-1' }, data: { moniepointReference: 'mp-ref-1' } });
+    });
+
+    it('leaves waiting transfers alone when two of them fit the amount', async () => {
+      prisma.order.findFirst.mockResolvedValue(orderWith({ status: 'OPEN', total: 5000 }));
+      prisma.__tx.order.updateMany.mockResolvedValue({ count: 1 });
+      prisma.__tx.moniepointUnreconciledTransfer.findMany.mockResolvedValue([
+        { id: 'transfer-1', transactionReference: 'a' },
+        { id: 'transfer-2', transactionReference: 'b' },
+      ]);
+
+      await service.closeWithPayment(ORG_ID, ORDER_ID, USER_ID, dto);
+
+      expect(prisma.__tx.moniepointUnreconciledTransfer.updateMany).not.toHaveBeenCalled();
+      expect(prisma.__tx.payment.update).not.toHaveBeenCalled();
+    });
+
+    it('does not look for a waiting transfer when the payment is wallet or Moniepoint money itself', async () => {
+      prisma.order.findFirst.mockResolvedValue(orderWith({ status: 'OPEN', total: 5000, customerId: 'c1' }));
+      prisma.__tx.order.updateMany.mockResolvedValue({ count: 1 });
+      prisma.__tx.payment.create.mockResolvedValue({ id: 'payment-1', amount: 5000, paymentMethod: 'MONIEPOINT_POS', paymentDate: new Date(), createdAt: new Date() });
+
+      await service.closeWithPayment(ORG_ID, ORDER_ID, USER_ID, { paymentMethod: 'MONIEPOINT_POS' as never, clientRequestId: 'req-1' });
+
+      expect(prisma.__tx.moniepointUnreconciledTransfer.findMany).not.toHaveBeenCalled();
     });
 
     it('credits loyalty after the payment that completes an order, and attaches what was earned to the response', async () => {

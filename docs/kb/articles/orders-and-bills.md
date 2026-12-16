@@ -155,6 +155,12 @@ type. Only people who can see Unreconciled Transfers (Cashier and up) see this b
 use the same payment, only the first succeeds; the other sees "This payment has just been applied by
 someone else".
 
+If a cashier records the payment under the business's own type (such as "Moniepoint transfer") instead, and
+exactly one Moniepoint payment of the same amount (within ₦1) arrived in the last **15 minutes** and was left
+as "No matching order", Tarione links the two on its own: nothing is added to the order, and the Moniepoint
+payment moves to Resolved. The payment then shows **Moniepoint matched** on the POS Payments list. See
+`moniepoint-and-transfers.md`.
+
 ## Bills and receipts
 
 **Print Bill** (before payment) and **Print Receipt** (after) are on the order. See `printing.md` for where
