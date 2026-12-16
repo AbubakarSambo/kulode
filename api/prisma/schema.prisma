@@ -2550,3 +2550,14 @@ model InboundWhatsappMessage {
   @@index([organizationId])
   @@map("inbound_whatsapp_messages")
 }
+
+// One row per Moniepoint transaction reference being or already processed, so two deliveries
+// arriving together can't both record the same money.
+model MoniepointReferenceClaim {
+  organizationId String   @map("organization_id")
+  reference      String
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@id([organizationId, reference])
+  @@map("moniepoint_reference_claims")
+}
