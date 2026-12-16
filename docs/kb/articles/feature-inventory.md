@@ -116,6 +116,9 @@ These explain most "I can't find X" questions, so the bot needs them before anyt
   POS transfers close matching open orders by amount.
 - **Unreconciled transfers** (`Unreconciled Transfers`): payments that didn't match an order; assign to an
   order, put on a customer's wallet, or ignore. Option to attach a customer after an automatic close.
+- **Transfer payers as customers** (switch in Settings → Organization, off by default): someone who pays for an
+  order by Moniepoint transfer is added to Customers, tagged **Auto from transfer**, and can be linked to an
+  existing customer.
 - **Paystack** (Settings → Paystack): settlement account for online payments and invoice payment links.
 - **POS payments list** (`Payments`).
 
