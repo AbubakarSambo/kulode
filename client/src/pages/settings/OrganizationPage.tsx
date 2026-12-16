@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { ImagePlus, X, Lock } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Header } from '@/components/layout'
+import { DEFAULT_FOOTER_MESSAGE } from '@/lib/printBill'
 import { Button, Input, Label, Textarea, Card, CardContent, CardHeader, CardTitle } from '@/components/ui'
 import { organizationsApi } from '@/api'
 import { useSubscription } from '@/hooks/useSubscription'
@@ -39,6 +40,7 @@ const organizationSchema = z.object({
   receiptBankName: z.string().max(255).optional(),
   receiptBankAccountNumber: z.string().max(50).optional(),
   receiptBankAccountName: z.string().max(255).optional(),
+  receiptFooterMessage: z.string().max(200).optional(),
   ownerWhatsappPhone: z.string().max(500).optional(),
   ownerReportEmail: z
     .string()
@@ -123,6 +125,7 @@ export function OrganizationPage() {
       receiptBankName: '',
       receiptBankAccountNumber: '',
       receiptBankAccountName: '',
+      receiptFooterMessage: '',
       ownerWhatsappPhone: '',
       ownerReportEmail: '',
     },
@@ -157,6 +160,7 @@ export function OrganizationPage() {
         receiptBankName: organization.receiptBankName || '',
         receiptBankAccountNumber: organization.receiptBankAccountNumber || '',
         receiptBankAccountName: organization.receiptBankAccountName || '',
+        receiptFooterMessage: organization.receiptFooterMessage || '',
         ownerWhatsappPhone: organization.ownerWhatsappPhone || '',
         ownerReportEmail: organization.ownerReportEmail || '',
       })
@@ -711,6 +715,26 @@ export function OrganizationPage() {
                   error={errors.receiptBankAccountName?.message}
                 />
               </div>
+            </CardContent>
+          </Card>
+
+          {/* Receipt Message */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Receipt Message</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              <Label htmlFor="receiptFooterMessage">Closing Message</Label>
+              <Input
+                id="receiptFooterMessage"
+                maxLength={200}
+                placeholder={DEFAULT_FOOTER_MESSAGE}
+                {...register('receiptFooterMessage')}
+                error={errors.receiptFooterMessage?.message}
+              />
+              <p className="text-xs text-muted-foreground">
+                Printed near the bottom of bills and receipts. Leave blank to print "{DEFAULT_FOOTER_MESSAGE}"
+              </p>
             </CardContent>
           </Card>
 

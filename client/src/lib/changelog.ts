@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.16.0': {
+    version: '1.16.0',
+    date: '2026-12-16',
+    title: 'Your Own Receipt Message',
+    type: 'minor',
+    features: [
+      {
+        title: 'Choose the Closing Line on Receipts',
+        description: 'Change the "Thank you for dining with us!" line on printed bills and receipts in Settings, under Organization.',
+        tag: 'New Feature',
+      },
+    ],
+  },
   '1.15.9': {
     version: '1.15.9',
     date: '2026-12-16',

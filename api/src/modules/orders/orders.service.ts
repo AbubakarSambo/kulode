@@ -2564,6 +2564,7 @@ export class OrdersService {
         receiptBankName: true,
         receiptBankAccountNumber: true,
         receiptBankAccountName: true,
+        receiptFooterMessage: true,
       },
     });
     if (!organization) throw new NotFoundException('Organization not found');
@@ -2627,6 +2628,7 @@ export class OrdersService {
             receiptBankName: true,
             receiptBankAccountNumber: true,
             receiptBankAccountName: true,
+            receiptFooterMessage: true,
           },
         },
       },

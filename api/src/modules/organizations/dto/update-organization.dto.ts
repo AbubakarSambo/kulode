@@ -220,6 +220,15 @@ export class UpdateOrganizationDto {
   receiptBankAccountName?: string;
 
   @ApiPropertyOptional({
+    example: 'Thank you for dining with us!',
+    description: 'Closing line on the printed bill and receipt. Empty prints the default.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  receiptFooterMessage?: string;
+
+  @ApiPropertyOptional({
     example: '08130000101, +2348030001111',
     description:
       'Comma-separated WhatsApp number(s) the manager sends the daily sales summary to (e.g. the owner/boss)',

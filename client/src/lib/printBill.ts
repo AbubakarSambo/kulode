@@ -27,6 +27,8 @@ export function isReceiptSettled(receipt: Pick<ReceiptData, 'payments' | 'total'
  * below is what does that. Title says "Pro Forma Receipt" pre-payment (no payments recorded yet —
  * the guest-check moment) and "Receipt" once a payment exists — matches local POS convention.
  */
+export const DEFAULT_FOOTER_MESSAGE = 'Thank you for dining with us!'
+
 export function printBill(receipt: ReceiptData) {
   const isPaid = isReceiptSettled(receipt)
   const title = isPaid ? 'Receipt' : 'Pro Forma Receipt'
@@ -169,7 +171,7 @@ export function printBill(receipt: ReceiptData) {
         }
         ${loyaltyText ? `<div class="divider"></div><div class="center">${escapeHtml(loyaltyText)}</div>` : ''}
         <div class="divider"></div>
-        <div class="center">Thank you for dining with us!</div>
+        <div class="center">${escapeHtml(receipt.organization.receiptFooterMessage?.trim() || DEFAULT_FOOTER_MESSAGE)}</div>
         <div class="footer-cols">
           <div>${escapeHtml(receipt.organization.name)}${receipt.organization.address ? `<br/>${escapeHtml(receipt.organization.address)}` : ''}</div>
           <div class="right">${receipt.organization.phone ? `Tel: ${escapeHtml(receipt.organization.phone)}<br/>` : ''}${receipt.organization.email ? escapeHtml(receipt.organization.email) : ''}</div>

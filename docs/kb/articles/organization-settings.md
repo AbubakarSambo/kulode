@@ -62,6 +62,12 @@ overnight. Default 00:00 to 23:59. See `reports-dashboard-business-day.md`.
 **Bank Name**, **Account Name**, **Account Number** printed on the bill so guests can pay by transfer. This
 is only what's printed; it's separate from the Paystack payout account.
 
+## Receipt Message
+
+**Closing Message** is the line printed near the bottom of POS bills and receipts, up to 200 characters.
+Left blank, it prints "Thank you for dining with us!". It doesn't change invoices or emails. Use plain
+letters and numbers: a thermal printer can print emoji and other special symbols as "?".
+
 ## Invoice Defaults
 
 **Invoice Prefix**, **Default Payment Terms** and **Default Invoice Notes** (added to new invoices), and

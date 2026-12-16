@@ -53,6 +53,15 @@ describe('formatBillEscPos', () => {
     expect(lines.find((l) => l.startsWith('TOTAL'))).toMatch(/NGN 12,900\.00$/);
   });
 
+  it('closes with the default message, or the one the business has set', () => {
+    expect(textLines(formatBillEscPos(receipt()))).toContain('Thank you for dining with us!');
+
+    const custom = receipt({ organization: { name: 'The Courtyard', receiptFooterMessage: 'Come again soon' } });
+    const lines = textLines(formatBillEscPos(custom));
+    expect(lines).toContain('Come again soon');
+    expect(lines).not.toContain('Thank you for dining with us!');
+  });
+
   it('prints an order that came to nothing as a receipt once it is closed, without asking for payment', () => {
     const lines = textLines(
       formatBillEscPos(

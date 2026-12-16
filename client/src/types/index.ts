@@ -213,6 +213,7 @@ export interface Organization {
   receiptBankName?: string
   receiptBankAccountNumber?: string
   receiptBankAccountName?: string
+  receiptFooterMessage?: string
   ownerWhatsappPhone?: string
   ownerReportEmail?: string
   businessType?: string

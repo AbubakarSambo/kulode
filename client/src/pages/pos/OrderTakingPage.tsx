@@ -372,6 +372,7 @@ export function OrderTakingPage() {
         receiptBankName: organization.receiptBankName,
         receiptBankAccountNumber: organization.receiptBankAccountNumber,
         receiptBankAccountName: organization.receiptBankAccountName,
+        receiptFooterMessage: organization.receiptFooterMessage,
       },
     }
     void printBillPreview(receipt)
