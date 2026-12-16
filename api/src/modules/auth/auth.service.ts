@@ -601,7 +601,9 @@ export class AuthService {
     const user = await this.prisma.$transaction(async (tx) => {
       await tx.user.update({
         where: { id: tokenRecord.userId },
-        data: { passwordHash },
+        // The reset link only reaches the account's inbox, so using it verifies the email too. Without
+        // this, an invited user who resets instead of using the invite can't sign in again.
+        data: { passwordHash, isEmailVerified: true },
       });
 
       await tx.emailVerificationToken.update({
