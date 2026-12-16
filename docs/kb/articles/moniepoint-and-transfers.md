@@ -152,8 +152,11 @@ order.
 **"A transfer came in but no customer was added"**
 Check that **Add transfer payers as customers** was on **before** the payment arrived; switching it on doesn't
 go back over earlier ones. Also no record is added if the payment was by card, is still in Unreconciled
-Transfers, the order already had a customer, or the order isn't paid in full yet (it's attached on their next
-payment). A record that was deleted isn't added again.
+Transfers, or the order already had a customer. A record that was deleted isn't added again.
+
+**"The customer was added but the order doesn't show them"**
+An order is only attached once it's paid in full. A part payment can add the customer while the order is still
+owing; it's attached when they next pay by transfer.
 
 **"The same person shows twice"**
 Each bank account is treated as a different payer, as is a name the bank writes differently. Add a phone
