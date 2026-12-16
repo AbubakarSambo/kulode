@@ -83,6 +83,9 @@ Moving items between orders or merging bills does not print new dockets.
 
 ## How bills print
 
+The closing line on bills and receipts can be changed under Settings → Organization → **Receipt Message**
+(see `organization-settings.md`).
+
 When a staff member prints a bill or receipt:
 
 - If a printer is set to **print bills** and the agent is online, the bill goes to that printer (to
