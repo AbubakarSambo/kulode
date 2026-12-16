@@ -32,7 +32,7 @@ import { computeOrderCharges, discountForTargetTotal, splitPaidOrderCharges } fr
 import { creditOrderSpendSafe, reverseOrderSpend } from '../loyalty/loyalty.earn';
 import { loyaltyReceipt } from '../loyalty/loyalty.receipt';
 import { discountReasonWith, memberDiscountFor, stripMemberLabel } from '../loyalty/loyalty.discount';
-import { paginate, runIdempotent, resolvePayment, hasPermission, APPROVER_PIN_ROLES, businessDateFor, SHIFT_HOURS_SELECT, shiftHoursOf } from '../../common';
+import { paginate, runIdempotent, findIdempotentResult, resolvePayment, hasPermission, APPROVER_PIN_ROLES, businessDateFor, SHIFT_HOURS_SELECT, shiftHoursOf } from '../../common';
 
 // How far back a manager can move items from a paid wallet order to another customer.
 export const MOVE_TO_CUSTOMER_WINDOW_DAYS = 30;
@@ -73,6 +73,9 @@ function formatSheetTime(date: Date): string {
 function resolveSalesArea1(categoryName: string | undefined): string {
   return categoryName?.toLowerCase().includes('bar') ? 'Bar' : 'Kitchen';
 }
+
+// What the order mutations return, and so what a saved idempotent result holds.
+type OrderWithDetails = Prisma.OrderGetPayload<{ include: OrdersService['orderInclude'] }>;
 
 @Injectable()
 export class OrdersService {
@@ -361,6 +364,9 @@ export class OrdersService {
   }
 
   async create(organizationId: string, userId: string, dto: CreateOrderDto) {
+    const replay = await findIdempotentResult<OrderWithDetails>(this.prisma, organizationId, 'ORDER_CREATE', dto.clientRequestId);
+    if (replay) return replay;
+
     // No explicit type given (e.g. tapping a table on the floor plan) — resolve this org's actual
     // table-requiring type rather than assuming it's still literally named "Dine In".
     const source = dto.source ?? (await this.orderTypesService.getDefaultTableType(organizationId)).name;
@@ -476,6 +482,9 @@ export class OrdersService {
   }
 
   async addItems(organizationId: string, id: string, dto: AddOrderItemsDto, userId?: string) {
+    const replay = await findIdempotentResult<OrderWithDetails>(this.prisma, organizationId, 'ORDER_ADD_ITEMS', dto.clientRequestId);
+    if (replay) return replay;
+
     const order = await this.prisma.order.findFirst({ where: { id, organizationId } });
     if (!order) throw new NotFoundException('Order not found');
     // CLOSED_UNPAID (marked "awaiting payment") is still addable — e.g. a guest orders dessert
@@ -2365,6 +2374,9 @@ export class OrdersService {
       throw new BadRequestException('clientRequestId is required to close an order');
     }
     const clientRequestId = dto.clientRequestId;
+
+    const replay = await findIdempotentResult<OrderWithDetails>(this.prisma, organizationId, 'ORDER_CLOSE', clientRequestId);
+    if (replay) return replay;
 
     const order = await this.prisma.order.findFirst({
       where: { id, organizationId },

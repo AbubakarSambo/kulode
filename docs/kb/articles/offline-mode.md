@@ -40,7 +40,9 @@ or opening it fresh with no internet won't load it. Keep the till open when the 
 
 - Saved actions are sent in the order they were made, as soon as the device is back online and every 30
   seconds after that.
-- Each is sent with its own ID, so retries never create a duplicate order or a double payment.
+- Each is sent with its own ID, so retries never add items twice, create a duplicate order or take a
+  double payment. This includes a request that reached Tarione but whose reply was lost on a weak
+  connection.
 - The banner shows "(n) actions waiting to sync — will send automatically once…".
 - If the server rejects one (for example the item was removed from the menu, or the order was already closed
   on another device), the banner shows "(action) failed to sync: (reason)" with **Retry** and **Discard**.
@@ -56,6 +58,11 @@ They show once this device is back online and has synced. Check the banner on th
 **"(action) failed to sync"**
 Read the reason. Retry if it was temporary; otherwise discard and redo it online. **Escalate** if money was
 taken for an order that failed to sync.
+
+**Items showed up twice on a bill or docket**
+Before version 1.15.2, a weak connection could add the same items twice. Check the order and remove the
+extra line. **Escalate** if the guest has already paid for it. If it still happens after the till has
+been reloaded, escalate.
 
 **The app won't open without internet**
 That's expected: it must be open before the connection drops.
