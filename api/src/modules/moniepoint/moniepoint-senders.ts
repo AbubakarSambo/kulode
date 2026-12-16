@@ -1,6 +1,12 @@
 import { OrderStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
+// Banks send names in capitals. A name that already has small letters is left as it came.
+export function toDisplayName(name: string): string {
+  if (name !== name.toUpperCase()) return name;
+  return name.toLowerCase().replace(/(^|[^\p{L}\p{N}])(\p{L})/gu, (_, before, letter) => before + letter.toUpperCase());
+}
+
 export function parseSender(metaData: unknown) {
   let meta: Record<string, unknown> = {};
   try {
@@ -72,7 +78,7 @@ export async function syncSenderCustomer(prisma: PrismaService, organizationId: 
       // And if staff had already named the customer on every one, there's nothing to add.
       if (!payments.some((p) => !p.order?.customerId)) return;
       const customer = await tx.customer.create({
-        data: { organizationId, name: senderName, autoAddedAt: new Date() },
+        data: { organizationId, name: toDisplayName(senderName), autoAddedAt: new Date() },
         select: { id: true },
       });
       customerId = customer.id;

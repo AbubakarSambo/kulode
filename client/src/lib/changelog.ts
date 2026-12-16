@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.18.2': {
+    version: '1.18.2',
+    date: '2026-12-16',
+    title: 'Tidier Customer Names',
+    type: 'patch',
+    features: [
+      {
+        title: 'Names No Longer in All Capitals',
+        description: 'Customers added from transfers are now written as "Ada Obi" rather than "ADA OBI".',
+        tag: 'UI Polish',
+      },
+    ],
+  },
   '1.18.1': {
     version: '1.18.1',
     date: '2026-12-16',
