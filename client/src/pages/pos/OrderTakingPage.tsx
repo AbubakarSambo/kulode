@@ -558,9 +558,12 @@ export function OrderTakingPage() {
           </div>
         </div>
 
-        <div className="flex max-h-[45vh] w-full flex-col overflow-y-auto border-t border-border bg-card p-4 sm:p-6 lg:max-h-none lg:w-96 lg:overflow-y-visible lg:border-l lg:border-t-0">
+        <div className="flex max-h-[55vh] w-full flex-col overflow-hidden border-t border-border bg-card lg:max-h-none lg:w-96 lg:border-l lg:border-t-0">
+          {/* Only this part scrolls: the Print / Send Order row below stays pinned, so on a small
+              tablet the buttons are never pushed off the bottom of the summary. */}
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 pb-2 sm:p-6 sm:pb-2">
           <h2 className="mb-3 text-sm font-semibold text-muted-foreground">Order Summary</h2>
-          <div className="space-y-3 lg:flex-1 lg:overflow-y-auto">
+          <div className="space-y-3">
             {cart.length === 0 && <p className="text-sm text-muted-foreground">No items added yet</p>}
             {cart.map((line) => (
               <div key={line.menuItemId} className="space-y-1.5">
@@ -699,7 +702,10 @@ export function OrderTakingPage() {
             </CardContent>
           </Card>
 
-          <div className="mt-4 flex gap-2">
+          </div>
+
+          <div className="shrink-0 border-t border-border p-4 pt-3 sm:px-6">
+          <div className="flex gap-2">
             <Button
               variant="outline"
               className="h-14 shrink-0 px-4 text-base"
@@ -720,6 +726,7 @@ export function OrderTakingPage() {
           {cart.length > 0 && sourceRequiresTable && !effectiveTableId && (
             <p className="mt-2 text-xs font-medium text-amber-600">Select a table above to send this order</p>
           )}
+          </div>
         </div>
       </div>
 
