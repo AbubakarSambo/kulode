@@ -157,6 +157,14 @@ If the agent was offline for more than 10 minutes, jobs waiting longer than that
 never print. This stops a pile of old dockets printing at once when the agent comes back. Customers can't
 reprint a failed docket from the app (see Limits); the kitchen needs to be told by hand.
 
+**A docket sometimes prints a few seconds late**
+
+When the agent can't reach a printer (for example the printer briefly drops off the network), Tarione
+tries that docket again, up to 3 tries in all, about 15 seconds apart. If it still can't reach the printer,
+or more than 10 minutes have passed since the order, the docket is marked failed and the kitchen needs to be
+told by hand. If dockets keep failing for one printer, its network connection is the usual cause: use a
+network cable instead of Wi-Fi, and keep the printer close to the router.
+
 **The bill opens a print dialog instead of printing**
 
 No printer is set to print bills, or the agent is offline. Switch on "Print customer bills and receipts
@@ -179,6 +187,11 @@ here" on the cashier's printer and check the agent is online.
 - Docket triggers: `orders.service.ts` (`dispatchPrintDockets`, `dispatchCancellationDocket`) and
   `online-order-desk.service.ts` (on accept).
 - Stale cutoff 10 min (`STALE_JOB_MS`); agent online window 90 s (`AGENT_ONLINE_WINDOW_MS`).
+- Automatic retry (`reportJobResult`): a failed NEW/CANCELLED docket (not a test print or bill) goes back to
+  PENDING while `attempts < MAX_DOCKET_ATTEMPTS` (3) and the job is under 10 minutes old.
+  `claimPendingJobs` holds a retried job back until `updatedAt` is `DOCKET_RETRY_DELAY_MS` (15 s) old. The
+  last error text stays on the row while it waits. The manual retry endpoint resets `attempts` to 0. A job
+  stuck in DISPATCHED (agent claimed it but never reported) is still never retried or failed out.
 - `POST /printers/print-jobs/:jobId/retry` exists but no screen calls it.
 - When no printer matches, the API only logs a warning; the customer sees nothing.
 - Claiming jobs (`claimPendingJobs`): each job is marked DISPATCHED with a conditional update on
