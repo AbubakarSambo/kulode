@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { classifyPaymentMethod } from '../../common/payment-method-kind';
 
 // A Moniepoint payment that matches no open order is linked to an order staff already closed by hand
 // for the same amount, if that hand payment was recorded at most this long before the webhook
@@ -12,6 +13,31 @@ export const LATE_WEBHOOK_LINK_WINDOW_MS = 15 * 60 * 1000;
 
 // Payment methods that are never a person recording Moniepoint money by hand.
 export const NOT_HAND_RECORDED_METHODS = ['MONIEPOINT_POS', 'MONIEPOINT_TRANSFER', 'PAYSTACK', 'WALLET', 'NO_CHARGE'];
+
+type MoniepointSource = 'TRANSFER' | 'CARD';
+
+/**
+ * Moniepoint is the record of how the money arrived, so when it confirms a payment staff recorded by
+ * hand, a hand method that says otherwise is replaced: Cash for a transfer or a card, "Card (MP)" for a
+ * transfer, "Bank Transfer" for a card. Returns the reserved Moniepoint method to store, or null to
+ * leave the payment as the cashier recorded it: the method already agrees (including the business's own
+ * "Moniepoint transfer" type, kept so their reports still group it), the name is one we can't read as
+ * cash, card or transfer, or the type is a complimentary one (no money should have come in at all).
+ */
+export async function moniepointMethodToCorrectTo(
+  db: Pick<Prisma.TransactionClient, 'paymentType'>,
+  organizationId: string,
+  handMethod: string,
+  source: MoniepointSource,
+): Promise<string | null> {
+  const handKind = classifyPaymentMethod(handMethod);
+  const moniepointKind = source === 'CARD' ? 'card' : 'transfer';
+  const disagrees = handKind === 'cash' || ((handKind === 'card' || handKind === 'transfer') && handKind !== moniepointKind);
+  if (!disagrees) return null;
+  const type = await db.paymentType.findFirst({ where: { organizationId, name: handMethod }, select: { isComplimentary: true } });
+  if (type?.isComplimentary) return null;
+  return source === 'CARD' ? 'MONIEPOINT_POS' : 'MONIEPOINT_TRANSFER';
+}
 
 /**
  * The other order of events: Moniepoint's webhook arrived first and no open order owed that amount
@@ -29,7 +55,7 @@ export const NOT_HAND_RECORDED_METHODS = ['MONIEPOINT_POS', 'MONIEPOINT_TRANSFER
 export async function linkHandPaymentToWaitingTransfer(
   tx: Prisma.TransactionClient,
   payment: { id: string; organizationId: string; orderId: string; amount: Prisma.Decimal | number; paymentMethod: string; createdAt: Date },
-): Promise<{ transferId: string; transactionReference: string | null } | null> {
+): Promise<{ transferId: string; transactionReference: string | null; paymentMethod: string } | null> {
   if (NOT_HAND_RECORDED_METHODS.includes(payment.paymentMethod)) return null;
   const amount = Number(payment.amount);
 
@@ -41,11 +67,12 @@ export async function linkHandPaymentToWaitingTransfer(
       amount: { gte: amount - 1, lte: amount + 1 },
       createdAt: { gte: new Date(payment.createdAt.getTime() - LATE_WEBHOOK_LINK_WINDOW_MS) },
     },
-    select: { id: true, transactionReference: true },
+    select: { id: true, transactionReference: true, source: true },
     take: 2,
   });
   if (waiting.length !== 1) return null;
   const transfer = waiting[0];
+  const corrected = await moniepointMethodToCorrectTo(tx, payment.organizationId, payment.paymentMethod, transfer.source);
 
   // Claim the transfer, so a person resolving it at the same moment, or a second hand payment of
   // the same amount, can't take it twice.
@@ -56,14 +83,18 @@ export async function linkHandPaymentToWaitingTransfer(
       resolutionType: 'ORDER',
       resolvedOrderId: payment.orderId,
       resolvedAt: new Date(),
-      resolutionNotes: `Order was closed by hand (${payment.paymentMethod}) after this payment arrived; linked automatically, nothing added`,
+      resolutionNotes: `Order was closed by hand (${payment.paymentMethod}) after this payment arrived; linked automatically, nothing added` +
+        (corrected ? `. Moniepoint says this came in by ${corrected === 'MONIEPOINT_POS' ? 'card' : 'transfer'}, so the payment was changed from ${payment.paymentMethod}` : ''),
     },
   });
   if (claimed.count === 0) return null;
 
   await tx.payment.update({
     where: { id: payment.id },
-    data: { moniepointReference: transfer.transactionReference ?? `linked:${Date.now()}` },
+    data: {
+      moniepointReference: transfer.transactionReference ?? `linked:${Date.now()}`,
+      ...(corrected ? { paymentMethod: corrected, originalPaymentMethod: payment.paymentMethod } : {}),
+    },
   });
-  return { transferId: transfer.id, transactionReference: transfer.transactionReference };
+  return { transferId: transfer.id, transactionReference: transfer.transactionReference, paymentMethod: corrected ?? payment.paymentMethod };
 }

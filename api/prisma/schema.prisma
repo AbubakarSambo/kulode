@@ -1163,6 +1163,10 @@ model Payment {
   // Moniepoint's transactionReference for an auto-reconciled card/transfer payment (set on
   // confirmation) — see MoniepointService.closeOrderForAutoMatch.
   moniepointReference String?  @map("moniepoint_reference")
+  // What the cashier picked when Moniepoint's confirmation showed the money came in another way
+  // (e.g. "Cash" for a transfer). paymentMethod then holds MONIEPOINT_TRANSFER/MONIEPOINT_POS and this
+  // keeps the cashier's choice. Null on every payment that was never corrected.
+  originalPaymentMethod String? @map("original_payment_method")
 
   createdAt DateTime @default(now()) @map("created_at")
 

@@ -406,6 +406,8 @@ export interface Payment {
   platformFees?: number
   netAmount?: number
   moniepointReference?: string
+  // What the cashier picked, when Moniepoint's confirmation showed the money came in another way
+  originalPaymentMethod?: string
   invoice?: {
     id: string
     invoiceNumber: string
