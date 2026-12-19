@@ -132,6 +132,11 @@ export function PosPaymentsPage() {
                                 Moniepoint matched
                               </Badge>
                             )}
+                            {payment.originalPaymentMethod && (
+                              <Badge variant="outline" className="text-[10px]" title="Moniepoint confirmed this came in another way, so the payment was changed from what the cashier picked">
+                                was {formatPaymentMethod(payment.originalPaymentMethod)}
+                              </Badge>
+                            )}
                           </div>
                         </td>
                         <td className="px-4 py-3 text-xs text-muted-foreground">
@@ -174,6 +179,11 @@ export function PosPaymentsPage() {
                           {!payment.isAutoRecorded && payment.moniepointReference && (
                             <Badge variant="secondary" className="text-[10px]" title="Recorded by hand and matched to its Moniepoint payment">
                               Moniepoint matched
+                            </Badge>
+                          )}
+                          {payment.originalPaymentMethod && (
+                            <Badge variant="outline" className="text-[10px]" title="Moniepoint confirmed this came in another way, so the payment was changed from what the cashier picked">
+                              was {formatPaymentMethod(payment.originalPaymentMethod)}
                             </Badge>
                           )}
                         </div>

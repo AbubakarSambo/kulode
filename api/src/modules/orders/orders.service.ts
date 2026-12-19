@@ -2436,6 +2436,7 @@ export class OrdersService {
         : {};
 
     let linkedMoniepointTransfer = false;
+    let recordedMethod = dto.paymentMethod;
     const closed = await runIdempotent(this.prisma, organizationId, 'ORDER_CLOSE', clientRequestId, async (tx) => {
       // Conditional update guards against a concurrent close/cancel racing past the check above —
       // only an order still in a payable status actually transitions, so double-submits (e.g. a
@@ -2474,7 +2475,10 @@ export class OrdersService {
       // A Moniepoint payment that arrived a moment before this one was recorded is waiting in
       // Unreconciled Transfers as "No matching order": link it to this payment instead.
       if (payment && dto.paymentMethod !== 'WALLET') {
-        linkedMoniepointTransfer = !!(await linkHandPaymentToWaitingTransfer(tx, { ...payment, organizationId, orderId: id }));
+        const linked = await linkHandPaymentToWaitingTransfer(tx, { ...payment, organizationId, orderId: id });
+        linkedMoniepointTransfer = !!linked;
+        // Moniepoint may have said this came in another way than the cashier picked (Cash vs transfer).
+        if (linked) recordedMethod = linked.paymentMethod;
       }
 
       if (payment && dto.paymentMethod === 'WALLET') {
@@ -2519,7 +2523,7 @@ export class OrdersService {
             toNumber(updated.entertainmentTaxAmount),
             toNumber(updated.serviceChargeAmount),
             '',
-            prepaid ? 'PAYSTACK' : nothingToPay ? 'No charge' : dto.paymentMethod,
+            prepaid ? 'PAYSTACK' : nothingToPay ? 'No charge' : recordedMethod,
           ];
         });
         await this.sheetSync.enqueueMany(tx, organizationId, 'ORDER_ITEMS', sheetRows);

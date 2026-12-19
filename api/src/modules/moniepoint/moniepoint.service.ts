@@ -17,7 +17,7 @@ import { WalletService } from '../wallet/wallet.service';
 import { encryptSecret, decryptSecret, resolvePayment } from '../../common';
 import { SetupMoniepointDto } from './dto';
 import { saveSender, syncSenderCustomer } from './moniepoint-senders';
-import { LATE_WEBHOOK_LINK_WINDOW_MS, NOT_HAND_RECORDED_METHODS } from './hand-payment-link';
+import { LATE_WEBHOOK_LINK_WINDOW_MS, NOT_HAND_RECORDED_METHODS, moniepointMethodToCorrectTo } from './hand-payment-link';
 
 // Confirmed from Moniepoint's "Webhooks" developer docs. Purchases specifically — see
 // Push Payment Request API Reference for the PURCHASE transactionType this mirrors.
@@ -642,8 +642,10 @@ export class MoniepointService {
    *
    * Links only when exactly one hand-recorded payment for this amount (within ₦1) was made in the
    * last LATE_WEBHOOK_LINK_WINDOW_MS and isn't already linked to a Moniepoint payment. Nothing is
-   * added to the order: the hand payment keeps its method and amount and gains Moniepoint's
-   * reference; the transfer is recorded as resolved against that order. Returns false (and the
+   * added to the order: the hand payment keeps its amount and gains Moniepoint's reference, and its
+   * method is changed to Moniepoint's when the cashier picked one that disagrees (Cash for a transfer,
+   * see moniepointMethodToCorrectTo), the cashier's choice kept in originalPaymentMethod; the transfer
+   * is recorded as resolved against that order. Returns false (and the
    * caller queues it as before) when there is no single fit.
    */
   private async linkToHandRecordedPayment(
@@ -677,10 +679,14 @@ export class MoniepointService {
     const at = payment.createdAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Lagos' });
 
     return this.prisma.$transaction(async (tx) => {
+      const corrected = await moniepointMethodToCorrectTo(tx, organizationId, payment.paymentMethod, source);
       // Claim the hand payment, so a second delivery or a second same-amount payment can't link to it.
       const claimed = await tx.payment.updateMany({
         where: { id: payment.id, moniepointReference: null },
-        data: { moniepointReference: transactionReference ?? `linked:${Date.now()}` },
+        data: {
+          moniepointReference: transactionReference ?? `linked:${Date.now()}`,
+          ...(corrected ? { paymentMethod: corrected, originalPaymentMethod: payment.paymentMethod } : {}),
+        },
       });
       if (claimed.count === 0) return false;
       await tx.moniepointUnreconciledTransfer.create({
@@ -695,7 +701,9 @@ export class MoniepointService {
           resolutionType: 'ORDER',
           resolvedOrderId: payment.orderId,
           resolvedAt: new Date(),
-          resolutionNotes: `Already recorded by hand on ${where} as ${payment.paymentMethod} at ${at}; linked automatically, nothing added`,
+          resolutionNotes:
+            `Already recorded by hand on ${where} as ${payment.paymentMethod} at ${at}; linked automatically, nothing added` +
+            (corrected ? `. Moniepoint says this came in by ${source === 'CARD' ? 'card' : 'transfer'}, so the payment was changed from ${payment.paymentMethod}` : ''),
         },
       });
       this.logger.log(`Payment of ₦${amount} for org ${organizationId} linked to hand-recorded payment ${payment.id} (ref ${transactionReference ?? 'none'})`);

@@ -42,6 +42,7 @@ function createTxMock() {
     payment: { create: jest.fn(), findFirst: jest.fn(), update: jest.fn() },
     // closeWithPayment looks for a Moniepoint payment waiting for this hand payment; none by default.
     moniepointUnreconciledTransfer: { findMany: jest.fn().mockResolvedValue([]), updateMany: jest.fn() },
+    paymentType: { findFirst: jest.fn().mockResolvedValue(null) },
     user: { findUnique: jest.fn() },
     // Only reassignPayment reads these directly (WalletService itself is mocked wholesale, so
     // its own tx.customer/tx.walletTransaction usage never reaches this mock).
@@ -662,7 +663,7 @@ describe('OrdersService — status transitions across the waiter/cashier split',
     it('links a Moniepoint payment that arrived just before and is waiting as "No matching order"', async () => {
       prisma.order.findFirst.mockResolvedValue(orderWith({ status: 'OPEN', total: 5000 }));
       prisma.__tx.order.updateMany.mockResolvedValue({ count: 1 });
-      prisma.__tx.moniepointUnreconciledTransfer.findMany.mockResolvedValue([{ id: 'transfer-1', transactionReference: 'mp-ref-1' }]);
+      prisma.__tx.moniepointUnreconciledTransfer.findMany.mockResolvedValue([{ id: 'transfer-1', transactionReference: 'mp-ref-1', source: 'TRANSFER' }]);
       prisma.__tx.moniepointUnreconciledTransfer.updateMany.mockResolvedValue({ count: 1 });
 
       await service.closeWithPayment(ORG_ID, ORDER_ID, USER_ID, dto);
@@ -678,7 +679,11 @@ describe('OrdersService — status transitions across the waiter/cashier split',
           data: expect.objectContaining({ status: 'RESOLVED', resolutionType: 'ORDER', resolvedOrderId: ORDER_ID }),
         }),
       );
-      expect(prisma.__tx.payment.update).toHaveBeenCalledWith({ where: { id: 'payment-1' }, data: { moniepointReference: 'mp-ref-1' } });
+      // The cashier picked cash, Moniepoint says it was a transfer: Moniepoint wins, the cashier's pick is kept.
+      expect(prisma.__tx.payment.update).toHaveBeenCalledWith({
+        where: { id: 'payment-1' },
+        data: { moniepointReference: 'mp-ref-1', paymentMethod: 'MONIEPOINT_TRANSFER', originalPaymentMethod: 'CASH' },
+      });
     });
 
     it('leaves waiting transfers alone when two of them fit the amount', async () => {
