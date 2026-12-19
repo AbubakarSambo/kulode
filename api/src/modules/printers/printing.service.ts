@@ -42,6 +42,14 @@ const FEED_LINES = '\n\n\n\n\n\n';
 // docket for an order from an hour ago once the agent reconnects.
 const STALE_JOB_MS = 10 * 60 * 1000;
 
+// A docket whose printer could not be reached (a printer that briefly drops off the network
+// is the usual cause) is put back in the queue instead of being left failed for someone to
+// notice. Total tries per docket, and the pause before each retry so a printer that is
+// restarting its network link gets a moment. Retries stop once the job is older than
+// STALE_JOB_MS, so a late docket never prints for an order that has long since been served.
+const MAX_DOCKET_ATTEMPTS = 3;
+const DOCKET_RETRY_DELAY_MS = 15 * 1000;
+
 // Kulode's backend runs off-premise and has no route to a printer's private LAN IP (e.g.
 // 192.168.1.50) — only something physically on that network can reach it. So instead of
 // printing directly, this service just queues one PrintJob row per (order, printer) and a
@@ -259,9 +267,11 @@ export class PrintingService {
     const job = await this.prisma.printJob.findFirst({ where: { id: jobId, printer: { organizationId } } });
     if (!job) return;
 
+    // attempts back to 0: a reprint someone asked for gets the full automatic-retry allowance
+    // again and is picked up on the next poll, without the pause automatic retries wait for.
     await this.prisma.printJob.update({
       where: { id: job.id },
-      data: { status: 'PENDING', error: null },
+      data: { status: 'PENDING', error: null, attempts: 0 },
     });
   }
 
@@ -271,8 +281,17 @@ export class PrintingService {
   async claimPendingJobs(organizationId: string) {
     const staleCutoff = new Date(Date.now() - STALE_JOB_MS);
 
+    // A job waiting on an automatic retry (attempts > 0) is held back until its pause is over;
+    // updatedAt is when it was put back in the queue.
+    const retryReadyCutoff = new Date(Date.now() - DOCKET_RETRY_DELAY_MS);
+
     const jobs = await this.prisma.printJob.findMany({
-      where: { status: 'PENDING', printer: { organizationId }, createdAt: { gte: staleCutoff } },
+      where: {
+        status: 'PENDING',
+        printer: { organizationId },
+        createdAt: { gte: staleCutoff },
+        OR: [{ attempts: 0 }, { updatedAt: { lte: retryReadyCutoff } }],
+      },
       include: {
         printer: {
           select: { id: true, name: true, station: true, connectionType: true, ipAddress: true, port: true, devicePath: true },
@@ -330,10 +349,20 @@ export class PrintingService {
     if (!job) return;
     const orgLabel = `${job.printer.organization.name} (${organizationId})`;
 
+    const jobType = (job.payload as { type?: string } | null)?.type;
+    // Only kitchen/bar dockets are retried. A test print has nobody waiting on it and a bill is
+    // better re-sent by the cashier than to appear on its own a minute later.
+    const willRetry =
+      status === 'FAILED' &&
+      !!job.orderId &&
+      (jobType === 'NEW' || jobType === 'CANCELLED') &&
+      job.attempts + 1 < MAX_DOCKET_ATTEMPTS &&
+      Date.now() - job.createdAt.getTime() < STALE_JOB_MS;
+
     await this.prisma.printJob.update({
       where: { id: job.id },
       data: {
-        status,
+        status: willRetry ? 'PENDING' : status,
         error: status === 'FAILED' ? (error ?? 'Unknown error') : null,
         printedAt: status === 'SENT' ? new Date() : job.printedAt,
         attempts: { increment: 1 },
@@ -346,7 +375,11 @@ export class PrintingService {
       attempts: job.attempts + 1,
     });
 
-    if (status === 'FAILED') {
+    if (willRetry) {
+      this.logger.warn(
+        `Print agent reported failure for job ${jobId} (org ${orgLabel}), retrying (attempt ${job.attempts + 1} of ${MAX_DOCKET_ATTEMPTS}): ${error}`,
+      );
+    } else if (status === 'FAILED') {
       this.logger.warn(`Print agent reported failure for job ${jobId} (org ${orgLabel}): ${error}`);
     } else {
       this.logger.log(`Print agent confirmed job ${jobId} printed successfully (org ${orgLabel})`);
