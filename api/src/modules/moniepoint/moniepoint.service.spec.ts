@@ -16,6 +16,7 @@ function createMockPrisma() {
     moniepointSender: { createMany: jest.fn() },
     order: { findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     payment: { create: jest.fn(), findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    paymentType: { findFirst: jest.fn().mockResolvedValue(null) },
     restaurantTable: { update: jest.fn() },
     moniepointUnreconciledTransfer: {
       findFirst: jest.fn(),
@@ -255,6 +256,39 @@ describe('MoniepointService', () => {
       });
       expect(prisma.payment.create).not.toHaveBeenCalled();
       expect(prisma.order.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('changes a hand payment recorded as Cash to Moniepoint Transfer, keeping what the cashier picked', async () => {
+      const { service, prisma } = build();
+      prisma.payment.findMany.mockResolvedValue([{ ...handPayment, paymentMethod: 'Cash' }]);
+
+      await service.processIncomingWebhook(webhook(38657.5), '', '', '');
+
+      expect(prisma.payment.updateMany.mock.calls[0][0].data).toEqual({
+        moniepointReference: 'AP_TRSF|1|abc',
+        paymentMethod: 'MONIEPOINT_TRANSFER',
+        originalPaymentMethod: 'Cash',
+      });
+      expect(prisma.moniepointUnreconciledTransfer.create.mock.calls[0][0].data.resolutionNotes).toContain('changed from Cash');
+    });
+
+    it('changes a hand payment recorded as a card type to Moniepoint Transfer when Moniepoint says transfer', async () => {
+      const { service, prisma } = build();
+      prisma.payment.findMany.mockResolvedValue([{ ...handPayment, paymentMethod: 'Card (MP)' }]);
+
+      await service.processIncomingWebhook(webhook(38657.5), '', '', '');
+
+      expect(prisma.payment.updateMany.mock.calls[0][0].data).toMatchObject({ paymentMethod: 'MONIEPOINT_TRANSFER', originalPaymentMethod: 'Card (MP)' });
+    });
+
+    it('leaves a hand payment alone when its type is a complimentary one', async () => {
+      const { service, prisma } = build();
+      prisma.payment.findMany.mockResolvedValue([{ ...handPayment, paymentMethod: 'Cash' }]);
+      prisma.paymentType.findFirst.mockResolvedValue({ isComplimentary: true });
+
+      await service.processIncomingWebhook(webhook(38657.5), '', '', '');
+
+      expect(prisma.payment.updateMany.mock.calls[0][0].data).toEqual({ moniepointReference: 'AP_TRSF|1|abc' });
     });
 
     it('queues it as before when two hand-closed orders fit', async () => {

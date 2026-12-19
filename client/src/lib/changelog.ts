@@ -13,6 +13,20 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.18.3': {
+    version: '1.18.3',
+    date: '2026-12-22',
+    title: 'Moniepoint Decides How a Payment Came In',
+    type: 'patch',
+    features: [
+      {
+        title: 'Cash Payments That Were Really Transfers',
+        description:
+          'When a cashier records an order as cash but Moniepoint confirms the money came in as a transfer or by card, the payment now shows as the Moniepoint payment, so your cash count stays right. The POS Payments list shows what the cashier originally picked.',
+        tag: 'Stability',
+      },
+    ],
+  },
   '1.18.2': {
     version: '1.18.2',
     date: '2026-12-16',

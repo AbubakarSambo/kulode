@@ -158,7 +158,9 @@ someone else".
 If a cashier records the payment under the business's own type (such as "Moniepoint transfer") instead, and
 exactly one Moniepoint payment of the same amount (within ₦1) arrived in the last **15 minutes** and was left
 as "No matching order", Tarione links the two on its own: nothing is added to the order, and the Moniepoint
-payment moves to Resolved. The payment then shows **Moniepoint matched** on the POS Payments list. See
+payment moves to Resolved. The payment then shows **Moniepoint matched** on the POS Payments list. If the cashier's
+type disagrees with how Moniepoint says the money came in (for example **Cash** for a transfer), the payment is
+changed to Moniepoint Transfer or Moniepoint Pos and shows **was Cash** beside it. See
 `moniepoint-and-transfers.md`.
 
 ## Bills and receipts

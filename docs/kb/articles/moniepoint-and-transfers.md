@@ -61,9 +61,18 @@ owes:
 type, such as a "Moniepoint transfer" type) as soon as the guest shows the transfer, and Moniepoint's
 confirmation arrives a few minutes later. When no open order owes the amount, Tarione looks for a payment
 recorded by hand for the same amount (within ₦1) in the last **15 minutes**. If there is **exactly one**,
-the Moniepoint payment is linked to it: nothing is added to the order, the hand payment keeps its type and
-amount, and the Moniepoint payment does not appear in Unreconciled Transfers. If there are none, or more than
-one, it goes to Unreconciled Transfers as before.
+the Moniepoint payment is linked to it: nothing is added to the order, the hand payment keeps its amount,
+and the Moniepoint payment does not appear in Unreconciled Transfers. If there are none, or more than one, it
+goes to Unreconciled Transfers as before.
+
+**Moniepoint decides how the money came in.** If the cashier's payment type disagrees with what Moniepoint
+reports, the payment is changed to **Moniepoint Transfer** or **Moniepoint Pos** when the two are linked
+(either way round). That covers **Cash** for a transfer or a card, a card type for a transfer, and a transfer
+type for a card. A type that already agrees stays as the business named it, for example "Moniepoint transfer"
+for a transfer. A type Tarione can't read as cash, card or transfer stays as it was, and so does a
+complimentary type. The point is the cash count: a transfer recorded as cash makes the till look short at the
+end of the shift. On the **POS Payments** list the changed payment shows **was Cash** (or whatever the cashier
+picked) next to its type. The cashier's choice is kept, and the Unreconciled Transfers row says it was changed.
 
 The same works the other way round. If Moniepoint's confirmation arrives first and no open order owes the
 amount yet, it waits in Unreconciled Transfers as "No matching order". If a cashier then closes an order by
@@ -219,7 +228,14 @@ Each Moniepoint business can be connected to only one Tarione business. **Escala
   NO_CHARGE, amount within ₦1, created in the last `LATE_WEBHOOK_LINK_WINDOW_MS` (15 min). Exactly one →
   claims it by setting its `moniepointReference` (atomic) and writes a RESOLVED/ORDER queue row with
   `resolvedById` null and a note. Any type counts, including Cash: a cash payment for the exact amount in
-  the same 15 minutes could be linked by mistake (nothing changes on the money, only the link).
+  the same 15 minutes could be linked by mistake, and since Dec 2026 that also changes its method (below).
+- Method override (`moniepointMethodToCorrectTo` in `hand-payment-link.ts`, used by both link directions): a
+  hand payment whose type classifies (`classifyPaymentMethod`) as cash, or as card/transfer but not the kind
+  Moniepoint reported, becomes `MONIEPOINT_POS` (CARD source) or `MONIEPOINT_TRANSFER`, with the cashier's
+  type saved in `Payment.originalPaymentMethod`. No change for an agreeing type, an `other` (unreadable)
+  name, or a `PaymentType.isComplimentary` type. No undo screen yet: the original is in the column, so a
+  wrong link can be put back by a developer. Decided with the owner 19 Dec 2026: Moniepoint is the record of
+  how the money arrived; the risk accepted is a coincidental same-amount cash sale being relabelled.
   Why 15 min: one restaurant, 22 Nov – 13 Dec 2026, 373 hand-recorded Moniepoint payments: 20 webhooks came
   within 10 min of the hand close (14 within 5), none at 10–30 min, later same-amount payments at chance
   rate (same search three days earlier).
