@@ -95,7 +95,8 @@ Paystack payments are checked before an order is made. These don't start an orde
 The refund is requested from Paystack automatically where possible. If Paystack refuses or it needs a
 person, it's flagged. **Mark as refunded** records that the money went back.
 
-Voiding a paid online order at the till also flags it for a refund.
+Cancelling or voiding a paid online order also flags it for a refund, and it appears under **Refunds**.
+The refund is requested from Paystack automatically within about a minute, the same way as a decline.
 
 ## Delivery areas
 
@@ -115,7 +116,12 @@ It prints only when staff **accept** it.
 Check the phone number on the order. A failed message doesn't undo the action; staff can phone the guest.
 
 **The guest wants a refund**
-Decline (if not yet accepted) refunds automatically. Otherwise **escalate**.
+- Not accepted yet: **Decline** (Cashier and up). The guest is told and the money is refunded automatically.
+- Already accepted: **Cancel order** (Supervisor and up, until the order is marked ready). It is flagged under
+  **Refunds** and requested from Paystack automatically. A Manager or above can press **Mark as refunded**
+  once the money has gone back some other way.
+- **Escalate** (money) if **Refunds** shows an error, the guest says the money hasn't arrived, or
+  the order is past ready and can't be cancelled.
 
 **The link says the restaurant isn't taking orders**
 "This restaurant is not taking online orders": the main switch is off.
