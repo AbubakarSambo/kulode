@@ -190,7 +190,7 @@ function DraftCard({ draft, token }: { draft: SupportDraft; token: string }) {
         <span className="rounded-full bg-white px-2.5 py-1 text-[#434655]">{draft.topic}</span>
         <span className="rounded-full bg-white px-2.5 py-1 text-[#434655]">{draft.confidence} confidence</span>
         {draft.handoff && <span className="rounded-full bg-[#ffddb8] px-2.5 py-1 text-[#121c28]">Hand off</span>}
-        {draft.toolsUsed.map((name, i) => (
+        {(draft.toolsUsed ?? []).map((name, i) => (
           <span key={`${name}-${i}`} className="rounded-full bg-[#6ffbbe] px-2.5 py-1 text-[#121c28]">
             {name.replace(/_/g, ' ')}
           </span>
@@ -203,7 +203,7 @@ function DraftCard({ draft, token }: { draft: SupportDraft; token: string }) {
         <p className="text-xs text-[#434655]">Why hand off: {draft.handoffReason}</p>
       )}
       {draft.accountCheck && <p className="text-xs text-[#434655]">Check in the account: {draft.accountCheck}</p>}
-      {draft.articles.length > 0 && <p className="text-xs text-[#434655]">Articles: {draft.articles.join(', ')}</p>}
+      {(draft.articles?.length ?? 0) > 0 && <p className="text-xs text-[#434655]">Articles: {draft.articles.join(', ')}</p>}
 
       {draft.turnId && (
         <button
