@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { BillReceipt, formatBillEscPos } from './bill-escpos';
 import { AGENT_ONLINE_WINDOW_MS } from './print-agent.guard';
+import { printerRoutesItem } from './printing-routing';
 
 export interface DocketOrderContext {
   id: string;
@@ -122,14 +123,9 @@ export class PrintingService {
 
     const jobsCreated = await Promise.all(
       printers.map(async (printer) => {
-        const printerItems =
-          printer.categories.length === 0
-            ? items
-            : items.filter((item) => {
-                const categoryIds = item.menuItemId ? categoryIdsByMenuItem.get(item.menuItemId) : undefined;
-                if (!categoryIds) return false;
-                return printer.categories.some((c) => categoryIds.has(c.categoryId));
-              });
+        const printerItems = items.filter((item) =>
+          printerRoutesItem(printer, item.menuItemId ? categoryIdsByMenuItem.get(item.menuItemId) : undefined),
+        );
 
         if (printerItems.length === 0) return false;
 
