@@ -93,3 +93,20 @@ export function maxUsersFor(effectivePlan: keyof typeof PLAN_LIMITS, subscriptio
   if (subscriptionStatus === 'TRIALING' && effectivePlan !== 'FREE') return Infinity;
   return PLAN_LIMITS[effectivePlan].maxUsers;
 }
+
+export type PlanTierKey = keyof typeof PLAN_LIMITS;
+
+/**
+ * The plan an organization is actually on right now: an ended trial, an expired subscription, or a
+ * cancelled one past its end date all drop to FREE. Same rule as PlanGuard, written once as a pure
+ * function (the guard and the invoice limit still carry their own copies).
+ */
+export function effectivePlanFor(
+  org: { planTier: PlanTierKey; subscriptionStatus: string; trialEndDate: Date | null; subscriptionEndDate: Date | null },
+  now: Date = new Date(),
+): PlanTierKey {
+  if (org.subscriptionStatus === 'TRIALING' && org.trialEndDate && now > org.trialEndDate) return 'FREE';
+  if (org.subscriptionStatus === 'EXPIRED') return 'FREE';
+  if (org.subscriptionStatus === 'CANCELLED' && org.subscriptionEndDate && now > org.subscriptionEndDate) return 'FREE';
+  return org.planTier;
+}
