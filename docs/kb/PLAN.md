@@ -124,8 +124,12 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
    in the account, and whether to hand off. Drafts and verdicts are kept outside the repo, in
    `~/.tarione-support/drafts.jsonl`, because they hold customer questions. Next: run real questions through
    it and use the verdicts to decide what to fix and which channel comes first.
-6. Read-only lookups, with tenant-scoping tests. Started: `diagnose_item_printing`, and the loop that calls it
-   (above). Still to build: more tools (Moniepoint payment match, plan and role), prompt-injection and
+6. Read-only lookups, with tenant-scoping tests. Built: `diagnose_item_printing`, `get_account_context` (plan as
+   it is right now, read-only or not, restaurant or retail, which pages the plan closes; it takes no input
+   and reads only plan facts) and the loop that calls them (above). The agent was telling the admin to "check
+   the plan" because it could not see it; checked against the real model that it calls the account tool once
+   for plan questions and not for how-to questions. Still to build: more tools (Moniepoint payment match,
+   the signed-in person's role, why an order closed), prompt-injection and
    cross-tenant tests against a real model, rate limits, and the replay set (the 13 synthetic questions in
    the question log plus real ones, re-run when the prompt or `docs/kb` changes, comparing articles cited,
    tool used and hand-off). To switch draft mode on in an environment: set `DEEPSEEK_API_KEY` and

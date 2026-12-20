@@ -1,10 +1,11 @@
 import { Injectable, Logger, NotFoundException, ServiceUnavailableException, BadRequestException } from '@nestjs/common';
 import OpenAI from 'openai';
 import { PrismaService } from '../prisma/prisma.service';
-import { AgentTraceService, TraceHandle } from './agent-trace.service';
+import { AgentTraceService, StepSummary, TraceHandle } from './agent-trace.service';
 import { loadKnowledgeBase } from './kb-loader';
 import { INSTRUCTIONS, PROMPT_VERSION, TOOL_DEFINITIONS } from './prompt';
 import { DiagnoseItemPrintingTool, summarizeDiagnosis } from './tools/diagnose-item-printing';
+import { GetAccountContextTool, summarizeAccountContext } from './tools/get-account-context';
 
 const DEFAULT_MODEL = 'deepseek-v4-pro';
 const MAX_ROUNDS = 4;
@@ -73,6 +74,7 @@ export class SupportAgentService {
     private prisma: PrismaService,
     private trace: AgentTraceService,
     private diagnoseItemPrinting: DiagnoseItemPrintingTool,
+    private accountContext: GetAccountContextTool,
   ) {}
 
   // Created on first use, so a missing key can't stop the API from booting (see AiService).
@@ -215,18 +217,17 @@ export class SupportAgentService {
     } catch {
       return JSON.stringify({ error: 'The arguments were not valid JSON' });
     }
-    if (name !== 'diagnose_item_printing') {
+    // Each tool gets only the business from the request. get_account_context takes no input at all.
+    const tools: Record<string, { run: () => Promise<unknown>; summarize: (result: any) => StepSummary }> = {
+      diagnose_item_printing: { run: () => this.diagnoseItemPrinting.run({ organizationId }, args), summarize: summarizeDiagnosis },
+      get_account_context: { run: () => this.accountContext.run({ organizationId }), summarize: summarizeAccountContext },
+    };
+    const tool = Object.prototype.hasOwnProperty.call(tools, name) ? tools[name] : undefined;
+    if (!tool) {
       return JSON.stringify({ error: `Unknown tool: ${name}` });
     }
     try {
-      const result = await this.trace.traceStep(
-        handle,
-        'tool',
-        name,
-        args,
-        () => this.diagnoseItemPrinting.run({ organizationId }, args),
-        summarizeDiagnosis,
-      );
+      const result = await this.trace.traceStep(handle, 'tool', name, args, tool.run, tool.summarize);
       return JSON.stringify(result);
     } catch (error) {
       this.logger.warn(`Tool ${name} failed: ${(error as Error).message}`);
