@@ -1,0 +1,250 @@
+import { Injectable, Logger, NotFoundException, ServiceUnavailableException, BadRequestException } from '@nestjs/common';
+import OpenAI from 'openai';
+import { PrismaService } from '../prisma/prisma.service';
+import { AgentTraceService, TraceHandle } from './agent-trace.service';
+import { loadKnowledgeBase } from './kb-loader';
+import { INSTRUCTIONS, PROMPT_VERSION, TOOL_DEFINITIONS } from './prompt';
+import { DiagnoseItemPrintingTool, summarizeDiagnosis } from './tools/diagnose-item-printing';
+
+const DEFAULT_MODEL = 'deepseek-v4-pro';
+const MAX_ROUNDS = 4;
+const MAX_QUESTION_LENGTH = 2000;
+
+export type DraftInput = { organizationId: string; question: string; userId?: string | null; source?: 'real' | 'synthetic' };
+
+export type DraftResult = {
+  turnId: string | null;
+  topic: string;
+  reply: string;
+  articles: string[];
+  accountCheck: string;
+  handoff: boolean;
+  handoffReason: string;
+  confidence: 'high' | 'medium' | 'low';
+  toolsUsed: string[];
+};
+
+type Chat = OpenAI.Chat.Completions.ChatCompletionMessageParam;
+
+type ModelAnswer = {
+  topic: string;
+  reply: string;
+  articles: string[];
+  account_check: string;
+  handoff: boolean;
+  handoff_reason: string;
+  confidence: 'high' | 'medium' | 'low';
+};
+
+function validAnswer(d: any): d is ModelAnswer {
+  return (
+    d &&
+    typeof d.topic === 'string' &&
+    typeof d.reply === 'string' &&
+    d.reply.trim() !== '' &&
+    Array.isArray(d.articles) &&
+    d.articles.every((a: unknown) => typeof a === 'string') &&
+    typeof d.account_check === 'string' &&
+    typeof d.handoff === 'boolean' &&
+    typeof d.handoff_reason === 'string' &&
+    ['high', 'medium', 'low'].includes(d.confidence)
+  );
+}
+
+function parseAnswer(content: string): ModelAnswer | null {
+  const text = content.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  try {
+    const parsed = JSON.parse(text);
+    return validAnswer(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+// Draft mode: a platform admin pastes a customer's question and names the business it is about; the
+// agent answers from the knowledge base and from read-only tools that read only that business. A
+// person reads every draft. Nothing here sends anything to a customer.
+@Injectable()
+export class SupportAgentService {
+  private readonly logger = new Logger(SupportAgentService.name);
+  private llm: OpenAI | null = null;
+
+  constructor(
+    private prisma: PrismaService,
+    private trace: AgentTraceService,
+    private diagnoseItemPrinting: DiagnoseItemPrintingTool,
+  ) {}
+
+  // Created on first use, so a missing key can't stop the API from booting (see AiService).
+  private client(): OpenAI {
+    if (!this.llm) {
+      if (!process.env.DEEPSEEK_API_KEY) {
+        throw new ServiceUnavailableException('The support agent is not configured on this environment (DEEPSEEK_API_KEY missing)');
+      }
+      this.llm = new OpenAI({ apiKey: process.env.DEEPSEEK_API_KEY, baseURL: 'https://api.deepseek.com' });
+    }
+    return this.llm;
+  }
+
+  async draft(input: DraftInput): Promise<DraftResult> {
+    // The kill switch: off unless SUPPORT_AGENT_ENABLED=true. Nothing is read or written when off.
+    if (process.env.SUPPORT_AGENT_ENABLED !== 'true') {
+      throw new ServiceUnavailableException('The support agent is switched off');
+    }
+    const question = (input.question ?? '').trim();
+    if (question.length === 0 || question.length > MAX_QUESTION_LENGTH) {
+      throw new BadRequestException(`The question must be 1 to ${MAX_QUESTION_LENGTH} characters`);
+    }
+    const org = await this.prisma.organization.findUnique({ where: { id: input.organizationId }, select: { id: true } });
+    if (!org) throw new NotFoundException('Organization not found');
+
+    const kb = loadKnowledgeBase();
+    const model = process.env.SUPPORT_AGENT_MODEL || DEFAULT_MODEL;
+    const handle = await this.trace.startTurn({
+      organizationId: org.id,
+      channel: 'draft',
+      question,
+      source: input.source ?? 'real',
+      userId: input.userId ?? null,
+      promptVersion: PROMPT_VERSION,
+      kbCommit: kb.version,
+      model,
+    });
+
+    const t0 = Date.now();
+    const tokens = { in: 0, out: 0 };
+    const toolsUsed: string[] = [];
+    let result: DraftResult;
+
+    try {
+      // Instructions and knowledge base first and unchanging, so the provider's prefix cache serves them.
+      const messages: Chat[] = [
+        { role: 'system', content: `${INSTRUCTIONS}\n\n<knowledge_base>\n${kb.text}\n</knowledge_base>` },
+        { role: 'user', content: `<customer_message>\n${question}\n</customer_message>` },
+      ];
+      result = await this.loop(handle, org.id, model, messages, tokens, toolsUsed);
+    } catch (error) {
+      await this.trace.finishTurn(handle, { handoff: true, handoffReason: 'The agent failed', latencyMs: Date.now() - t0, tokensIn: tokens.in, tokensOut: tokens.out });
+      throw error;
+    }
+
+    await this.trace.finishTurn(handle, {
+      answer: result.reply,
+      handoff: result.handoff,
+      handoffReason: result.handoffReason,
+      latencyMs: Date.now() - t0,
+      tokensIn: tokens.in,
+      tokensOut: tokens.out,
+    });
+    return { ...result, turnId: handle?.turnId ?? null };
+  }
+
+  private async loop(
+    handle: TraceHandle | null,
+    organizationId: string,
+    model: string,
+    messages: Chat[],
+    tokens: { in: number; out: number },
+    toolsUsed: string[],
+  ): Promise<DraftResult> {
+    let asked = false; // the format reminder is sent at most once per turn
+    for (let round = 1; round <= MAX_ROUNDS; round++) {
+      const response = await this.trace.traceStep(
+        handle,
+        'model',
+        model,
+        { round },
+        () => this.client().chat.completions.create({ model, messages, tools: TOOL_DEFINITIONS, max_tokens: 16000 }),
+        (r) => ({
+          summary: {
+            round,
+            toolCalls: r.choices[0]?.message?.tool_calls?.length ?? 0,
+            tokensIn: r.usage?.prompt_tokens ?? 0,
+            tokensOut: r.usage?.completion_tokens ?? 0,
+          },
+        }),
+      );
+      tokens.in += response.usage?.prompt_tokens ?? 0;
+      tokens.out += response.usage?.completion_tokens ?? 0;
+
+      const message = response.choices[0]?.message;
+      const calls = message?.tool_calls?.filter((c) => c.type === 'function') ?? [];
+
+      if (!message || calls.length === 0) {
+        const parsed = parseAnswer(message?.content ?? '');
+        if (parsed) {
+          return {
+            turnId: null,
+            topic: parsed.topic,
+            reply: parsed.reply,
+            articles: parsed.articles,
+            accountCheck: parsed.account_check,
+            handoff: parsed.handoff,
+            handoffReason: parsed.handoff_reason,
+            confidence: parsed.confidence,
+            toolsUsed,
+          };
+        }
+        // The model sometimes answers in plain words after using a tool. Ask once for the JSON object.
+        if (!asked && message?.content?.trim() && round < MAX_ROUNDS) {
+          asked = true;
+          messages.push({ role: 'assistant', content: message.content });
+          messages.push({
+            role: 'user',
+            content: 'That was not the required format. Reply again with only the JSON object described in the instructions, with the same content.',
+          });
+          continue;
+        }
+        return this.unparsed(message?.content ?? '', toolsUsed, 'The model did not answer in the expected format');
+      }
+
+      messages.push({ role: 'assistant', content: message.content ?? null, tool_calls: message.tool_calls });
+      for (const call of calls) {
+        toolsUsed.push(call.function.name);
+        messages.push({ role: 'tool', tool_call_id: call.id, content: await this.runTool(handle, organizationId, call.function.name, call.function.arguments) });
+      }
+    }
+    return this.unparsed('', toolsUsed, 'The agent used all its tool rounds without an answer');
+  }
+
+  // The business comes from the request, never from the model's arguments.
+  private async runTool(handle: TraceHandle | null, organizationId: string, name: string, rawArgs: string): Promise<string> {
+    let args: unknown;
+    try {
+      args = rawArgs ? JSON.parse(rawArgs) : {};
+    } catch {
+      return JSON.stringify({ error: 'The arguments were not valid JSON' });
+    }
+    if (name !== 'diagnose_item_printing') {
+      return JSON.stringify({ error: `Unknown tool: ${name}` });
+    }
+    try {
+      const result = await this.trace.traceStep(
+        handle,
+        'tool',
+        name,
+        args,
+        () => this.diagnoseItemPrinting.run({ organizationId }, args),
+        summarizeDiagnosis,
+      );
+      return JSON.stringify(result);
+    } catch (error) {
+      this.logger.warn(`Tool ${name} failed: ${(error as Error).message}`);
+      return JSON.stringify({ error: 'The tool failed. Do not guess; hand off if this is needed to answer.' });
+    }
+  }
+
+  private unparsed(content: string, toolsUsed: string[], reason: string): DraftResult {
+    return {
+      turnId: null,
+      topic: 'Unknown',
+      reply: content.trim(),
+      articles: [],
+      accountCheck: '',
+      handoff: true,
+      handoffReason: reason,
+      confidence: 'low',
+      toolsUsed,
+    };
+  }
+}

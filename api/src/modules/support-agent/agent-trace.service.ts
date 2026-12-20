@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { redactText, redactValue } from './redact';
@@ -87,8 +87,29 @@ export class AgentTraceService {
     }
   }
 
-  async setVerdict(turnId: string, organizationId: string | null, verdict: 'right' | 'edited' | 'wrong'): Promise<void> {
-    await this.prisma.agentTurn.updateMany({ where: { id: turnId, organizationId }, data: { verdict } });
+  // The owner's judgment of a draft, and what was actually sent. Scoped to the turn's own organization.
+  async recordOutcome(
+    turnId: string,
+    input: { verdict?: 'right' | 'edited' | 'wrong'; finalAnswerSent?: string },
+  ): Promise<void> {
+    const turn = await this.prisma.agentTurn.findUnique({ where: { id: turnId }, select: { organizationId: true } });
+    if (!turn) throw new NotFoundException('Turn not found');
+    await this.prisma.agentTurn.updateMany({
+      where: { id: turnId, organizationId: turn.organizationId },
+      data: {
+        verdict: input.verdict,
+        finalAnswerRedacted: input.finalAnswerSent != null ? redactText(input.finalAnswerSent) : undefined,
+      },
+    });
+  }
+
+  async getTurn(turnId: string) {
+    const turn = await this.prisma.agentTurn.findUnique({
+      where: { id: turnId },
+      include: { steps: { orderBy: { seq: 'asc' } } },
+    });
+    if (!turn) throw new NotFoundException('Turn not found');
+    return turn;
   }
 
   // Runs `fn`, records how long it took and what it returned (as `summarize` describes it), and

@@ -2,7 +2,7 @@ import { AgentTraceService } from './agent-trace.service';
 
 describe('AgentTraceService', () => {
   const prisma = {
-    agentTurn: { create: jest.fn(), updateMany: jest.fn() },
+    agentTurn: { create: jest.fn(), updateMany: jest.fn(), findUnique: jest.fn() },
     agentStep: { create: jest.fn() },
   };
   const service = new AgentTraceService(prisma as any);
@@ -79,8 +79,18 @@ describe('AgentTraceService', () => {
     expect(arg.data).toMatchObject({ answerRedacted: 'ring [phone]', handoff: true, handoffReason: 'money', tokensIn: 10 });
   });
 
-  it('sets a verdict only for its own organization', async () => {
-    await service.setVerdict('turn-1', 'org-1', 'edited');
-    expect(prisma.agentTurn.updateMany).toHaveBeenCalledWith({ where: { id: 'turn-1', organizationId: 'org-1' }, data: { verdict: 'edited' } });
+  it('records the verdict and the sent text (redacted) only for the turn\'s own organization', async () => {
+    prisma.agentTurn.findUnique.mockResolvedValue({ organizationId: 'org-1' });
+    await service.recordOutcome('turn-1', { verdict: 'edited', finalAnswerSent: 'ring 08031234567' });
+    expect(prisma.agentTurn.updateMany).toHaveBeenCalledWith({
+      where: { id: 'turn-1', organizationId: 'org-1' },
+      data: { verdict: 'edited', finalAnswerRedacted: 'ring [phone]' },
+    });
+  });
+
+  it('rejects an outcome for an unknown turn', async () => {
+    prisma.agentTurn.findUnique.mockResolvedValue(null);
+    await expect(service.recordOutcome('nope', { verdict: 'right' })).rejects.toThrow('Turn not found');
+    expect(prisma.agentTurn.updateMany).not.toHaveBeenCalled();
   });
 });

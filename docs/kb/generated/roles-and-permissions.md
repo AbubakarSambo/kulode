@@ -604,6 +604,14 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 | POST | `/subscription/verify-payment` | Any signed-in user | owner only |
 | GET | `/subscription/payment-history` | Any signed-in user |  |
 
+### `api/src/modules/support-agent/support-agent.controller.ts`
+
+| Method | Path | Who | Other gates |
+|---|---|---|---|
+| POST | `/platform/support-agent/draft` | `PlatformAdminGuard` |  |
+| GET | `/platform/support-agent/turns/:turnId` | `PlatformAdminGuard` |  |
+| PATCH | `/platform/support-agent/turns/:turnId` | `PlatformAdminGuard` |  |
+
 ### `api/src/modules/tables/tables.controller.ts`
 
 | Method | Path | Who | Other gates |
