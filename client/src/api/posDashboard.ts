@@ -22,6 +22,12 @@ export interface PosDashboardSummary {
     complimentary: { count: number; amount: number }
     owed: { amount: number; onWalletCredit: number }
   }
+  // Live balance owed right now (unpaid bills + customer wallet debt), the same on every period.
+  outstandingNow: {
+    unpaidBills: { count: number; amount: number }
+    walletDebt: { count: number; amount: number }
+    total: number
+  }
   byPaymentMethod: { method: string; total: number; count: number }[]
   byOrderType: { type: string; total: number; count: number }[]
   topItems: { id: string; name: string; quantity: number; revenue: number; orders: number }[]

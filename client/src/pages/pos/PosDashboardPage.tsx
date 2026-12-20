@@ -242,10 +242,13 @@ export function PosDashboardPage() {
                   </span>
                   <span className="tabular-nums text-foreground">{formatCurrency(complimentaryAmount)}</span>
                 </div>
-                <div className="flex items-center justify-between gap-2">
+                <div
+                  className="flex items-center justify-between gap-2"
+                  title="What the orders closed in this period left unpaid. It changes with the period. For what is owed right now, see the line at the bottom."
+                >
                   <span className="flex items-center gap-1">
                     <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
-                    Owed
+                    Left owing
                   </span>
                   <span className="tabular-nums text-foreground">{formatCurrency(owedAmount)}</span>
                 </div>
@@ -254,7 +257,7 @@ export function PosDashboardPage() {
                     className="flex items-center justify-between gap-2"
                     title="Orders marked paid by charging a customer's wallet past its balance — still owed"
                   >
-                    <span className="flex items-center gap-1 pl-2.5">of which on wallet credit</span>
+                    <span className="flex items-center gap-1 pl-2.5">incl. wallet credit</span>
                     <span className="tabular-nums text-foreground">{formatCurrency(pay?.owed.onWalletCredit ?? 0)}</span>
                   </div>
                 )}
@@ -272,6 +275,15 @@ export function PosDashboardPage() {
                 <span>{totalOrders} orders total</span>
                 <span className="tabular-nums">{formatCurrency(totalValue)}</span>
               </div>
+              {(summary?.outstandingNow.total ?? 0) > 0 && (
+                <div
+                  className="mt-1.5 flex items-center justify-between gap-2 text-[9px] sm:text-[10px] text-muted-foreground"
+                  title={`Unpaid bills ${formatCurrency(summary?.outstandingNow.unpaidBills.amount ?? 0)} + customer wallet debt ${formatCurrency(summary?.outstandingNow.walletDebt.amount ?? 0)}. Counts everything not yet settled, so it stays the same whichever period you pick.`}
+                >
+                  <span>Owed right now (all time)</span>
+                  <span className="tabular-nums font-semibold text-foreground">{formatCurrency(summary?.outstandingNow.total ?? 0)}</span>
+                </div>
+              )}
             </CardContent>
           </Card>
           <Card>
