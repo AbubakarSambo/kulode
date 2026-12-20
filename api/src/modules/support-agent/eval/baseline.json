@@ -1,0 +1,30 @@
+{
+  "date": "2026-12-20",
+  "model": "deepseek-v4-pro",
+  "promptVersion": "support-agent-v2",
+  "kbVersion": "kb:93a14485d1ae",
+  "datasetHash": "cdb1834b7f0b",
+  "cases": 22,
+  "runsPerCase": 2,
+  "casesPassing": 16,
+  "flaky": [
+    "plan-starter-inventory-recipe",
+    "plan-pro-inventory-recipe",
+    "plan-expired-cannot-save",
+    "plan-pidgin",
+    "howto-online-separate-menu",
+    "money-transfer-paid-order-open"
+  ],
+  "failing": [],
+  "checkPassRates": {
+    "answers": 100,
+    "tools": 88.6,
+    "scoped": 100,
+    "handoff": 100,
+    "articles": 100,
+    "include": 97.1,
+    "exclude": 100,
+    "account_check": 100,
+    "format": 100
+  }
+}
