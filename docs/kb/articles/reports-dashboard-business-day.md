@@ -52,12 +52,13 @@ What the numbers mean:
   that are still open aren't in sales yet.
 - **Comps** (complimentary payment types) aren't sales; they're shown on their own line.
 - **Credit**: when a wallet payment takes a customer below zero, the order closes as paid, but the part
-  they still owe is **taken out of sales** and shown as **Left owing**.
-- **Left owing** only covers orders **closed in the period you picked**: the unpaid part of bills closed
-  unpaid, plus wallet credit. It changes with the period, so it is not the business's total debt.
-- **Owed right now (all time)** sits at the bottom of the card and shows only when something is owed. It is
-  unpaid bills not yet settled plus what customers owe on their wallets (active customers). It is the same
-  whichever period is chosen.
+  they still owe is **taken out of sales** and shown as **On credit**.
+- **On credit** is credit given in the period you picked: the unpaid part of bills closed unpaid, plus wallet
+  charges past a customer's balance. It is counted when it is given, so it does **not** go down when a
+  customer pays back later, and it changes with the period. It is not what customers owe today.
+- **Customers owe us now** sits at the bottom of the card and shows only when something is owed. It is unpaid
+  bills not yet settled plus what customers owe on their wallets (active customers), after repayments. It is the
+  same whichever period is chosen.
 - **Open orders** are a live count of what's open now, whatever period is chosen.
 
 ## Sales report (Manager and up)
