@@ -2,12 +2,14 @@ import { toast } from 'sonner'
 import { ordersApi } from '@/api/orders'
 import type { BillPrintResult, ReceiptData } from '@/api/orders'
 import { printBill } from '@/lib/printBill'
+import { printsBillsOnThisDevice } from '@/lib/localBillPrinting'
 
 // Two ways a bill reaches paper. If a printer in Settings > Printers is set to print bills, the
 // bill goes to it through the on-site print agent — the same route kitchen dockets take, so it
 // works from any phone or tablet and needs no printer installed on the device. Otherwise (or when
 // the agent is offline) it falls back to the browser's own print dialog, which only lists
-// printers installed on that one computer.
+// printers installed on that one computer. A computer can also be told to always use its own
+// print window (see localBillPrinting) — for a till that has its own printer plugged in.
 
 function announce(result: BillPrintResult): boolean {
   if (result.queued) {
@@ -24,6 +26,10 @@ function announce(result: BillPrintResult): boolean {
 
 /** Prints the bill (or, once paid, the receipt) for an order that exists on the server. */
 export async function printOrderBill(orderId: string): Promise<void> {
+  if (printsBillsOnThisDevice()) {
+    printBill(await ordersApi.getReceiptData(orderId))
+    return
+  }
   try {
     if (announce(await ordersApi.printBill(orderId))) return
   } catch {
@@ -35,6 +41,10 @@ export async function printOrderBill(orderId: string): Promise<void> {
 
 /** Prints a bill built on screen for an order that hasn't been placed yet. */
 export async function printBillPreview(receipt: ReceiptData): Promise<void> {
+  if (printsBillsOnThisDevice()) {
+    printBill(receipt)
+    return
+  }
   try {
     const result = await ordersApi.printBillPreview({
       source: receipt.source,

@@ -11,6 +11,7 @@ import { Modal } from '@/components/shared/Modal'
 import { printersApi, menuCategoriesApi, menuItemsApi } from '@/api'
 import { UnprintedItemsNotice } from '@/components/pos/UnprintedItemsNotice'
 import { unprintedMenuItems } from '@/lib/printRouting'
+import { printsBillsOnThisDevice, setPrintsBillsOnThisDevice } from '@/lib/localBillPrinting'
 import type { Printer, DiscoveredDevice } from '@/api'
 
 // ipAddress is intentionally optional, even for NETWORK printers — finding a printer's LAN IP
@@ -42,6 +43,37 @@ const AGENT_DOWNLOAD_URL =
 function lastSeenLabel(lastSeenAt: string | null): string {
   if (!lastSeenAt) return 'No computer has connected yet.'
   return `Last seen ${new Date(lastSeenAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}.`
+}
+
+// Bills normally follow Settings > Printers (a printer set to print bills gets every bill, from every
+// device). This is the exception for one computer: a till with its own printer plugged in that should
+// print its own bills. Saved in this browser only, so no other device changes.
+function ThisComputerBillsSection() {
+  const [on, setOn] = useState(printsBillsOnThisDevice)
+
+  const toggle = (next: boolean) => {
+    setPrintsBillsOnThisDevice(next)
+    setOn(next)
+    toast.success(next ? 'Bills on this computer will print in its own print window' : 'Bills on this computer follow your printer settings again')
+  }
+
+  return (
+    <Card className="mb-4">
+      <CardContent className="p-4">
+        <label className="flex min-h-[44px] cursor-pointer items-start gap-3">
+          <input type="checkbox" className="mt-1" checked={on} onChange={(e) => toggle(e.target.checked)} />
+          <span>
+            <span className="block font-medium">Print bills on this computer's own printer</span>
+            <span className="mt-1 block text-sm text-muted-foreground">
+              Turn this on at a till that has a printer plugged into it. Pressing Print bill or Print receipt on
+              this computer then opens its own print window and prints there, even if a printer above is set to
+              print bills. Every other phone, tablet and computer is not affected.
+            </span>
+          </span>
+        </label>
+      </CardContent>
+    </Card>
+  )
 }
 
 function PrintAgentSection() {
@@ -508,6 +540,7 @@ export function PrintersPage() {
 
       <div className="flex-1 overflow-auto p-4 sm:p-6">
         <PrintAgentSection />
+        <ThisComputerBillsSection />
         <FoundPrintersSection onAdd={openCreateFromDevice} />
         <UnprintedItemsNotice items={unprinted} />
         {isLoading ? (

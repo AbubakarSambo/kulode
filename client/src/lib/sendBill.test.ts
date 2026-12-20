@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { ordersApi } from '@/api/orders'
 import type { ReceiptData } from '@/api/orders'
 import { printBill } from '@/lib/printBill'
+import { setPrintsBillsOnThisDevice } from '@/lib/localBillPrinting'
 import { printOrderBill, printBillPreview } from './sendBill'
 
 vi.mock('@/api/orders', () => ({
@@ -97,5 +98,40 @@ describe('printBillPreview', () => {
     await printBillPreview(preview)
 
     expect(printBill).toHaveBeenCalledWith(preview)
+  })
+})
+
+describe('a computer set to print bills in its own print window', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+    setPrintsBillsOnThisDevice(true)
+  })
+
+  it('prints a saved order through the browser without asking the server to queue it', async () => {
+    vi.mocked(ordersApi.getReceiptData).mockResolvedValue(preview)
+
+    await printOrderBill('order-1')
+
+    expect(ordersApi.printBill).not.toHaveBeenCalled()
+    expect(printBill).toHaveBeenCalledWith(preview)
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it('prints a bill built on screen through the browser without asking the server to queue it', async () => {
+    await printBillPreview(preview)
+
+    expect(ordersApi.printBillPreview).not.toHaveBeenCalled()
+    expect(printBill).toHaveBeenCalledWith(preview)
+  })
+
+  it('goes back to the normal route once switched off', async () => {
+    setPrintsBillsOnThisDevice(false)
+    vi.mocked(ordersApi.printBill).mockResolvedValue({ queued: true, printers: ['Front Desk'], jobIds: ['j1'] })
+
+    await printOrderBill('order-1')
+
+    expect(ordersApi.printBill).toHaveBeenCalledWith('order-1')
+    expect(printBill).not.toHaveBeenCalled()
   })
 })

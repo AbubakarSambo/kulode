@@ -4,6 +4,8 @@ sources:
   - client/src/pages/settings/PrintersPage.tsx
   - client/src/components/pos/UnprintedItemsNotice.tsx
   - client/src/lib/printRouting.ts
+  - client/src/lib/localBillPrinting.ts
+  - client/src/lib/sendBill.ts
   - print-agent/agent.js
 ---
 
@@ -94,6 +96,18 @@ When a staff member prints a bill or receipt:
   printers installed on that device.
 - If a bill printer is set up but the agent is offline, they see "The print agent is offline … Printing
   from this device instead", and the device's print dialog opens.
+- If that computer has **Print bills on this computer's own printer** switched on, its own print dialog
+  always opens, whatever the printers above are set to (see below).
+
+### A till with its own printer
+
+Which printer gets a bill is a setting for the whole business, not for each computer. A till that has its own
+printer plugged in can be set apart: on that computer, go to Settings → Printers and tick **Print bills on
+this computer's own printer**. Pressing Print bill or Print receipt on it then opens its print dialog, and the
+person picks that printer (set it as the Windows default to save a step). The tick is saved in that browser
+only, so other phones, tablets and computers keep sending bills to the bill printer, and dockets are not
+affected. Untick it to go back. It is on only on the computer where it was ticked, and clearing the browser's
+data switches it off.
 
 ## Troubleshooting
 
@@ -167,8 +181,10 @@ network cable instead of Wi-Fi, and keep the printer close to the router.
 
 **The bill opens a print dialog instead of printing**
 
-No printer is set to print bills, or the agent is offline. Switch on "Print customer bills and receipts
-here" on the cashier's printer and check the agent is online.
+No printer is set to print bills, or the agent is offline, or that computer has **Print bills on this
+computer's own printer** ticked on the Printers page. Switch on "Print customer bills and receipts
+here" on the cashier's printer, check the agent is online, and untick the computer's own-printer setting
+if it should use the bill printer.
 
 ## Limits
 
