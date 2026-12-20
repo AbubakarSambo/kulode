@@ -64,7 +64,7 @@ export function PosDashboardPage() {
     { label: 'Paid', amount: pay?.paid.amount ?? 0, color: 'bg-success' },
     { label: 'Other', amount: pay?.other.amount ?? 0, color: 'bg-sky-500' },
     { label: 'Complimentary', amount: complimentaryAmount, color: 'bg-violet-500' },
-    { label: 'Owed', amount: owedAmount, color: 'bg-amber-500' },
+    { label: 'On credit', amount: owedAmount, color: 'bg-amber-500' },
     ...(showOpen ? [{ label: 'Open', amount: breakdown?.open.amount ?? 0, color: 'bg-slate-400' }] : []),
   ]
   const salesBarTotal = salesBarSegments.reduce((sum, s) => sum + s.amount, 0) || 1
@@ -93,7 +93,7 @@ export function PosDashboardPage() {
       // which is only actual payments received and silently excludes any still-unpaid order.
       `Total Sales: *${formatCurrency(closedValue)}*`,
       `Paid: ${formatCurrency((pay?.paid.amount ?? 0) + (pay?.other.amount ?? 0))}`,
-      `Owed: ${formatCurrency(owedAmount)}`,
+      `On credit: ${formatCurrency(owedAmount)}`,
       ...(complimentaryAmount > 0 ? [`Complimentary: ${formatCurrency(complimentaryAmount)}`] : []),
       ``,
       `${totalOrders} orders total`,
@@ -244,18 +244,18 @@ export function PosDashboardPage() {
                 </div>
                 <div
                   className="flex items-center justify-between gap-2"
-                  title="What the orders closed in this period left unpaid. It changes with the period. For what is owed right now, see the line at the bottom."
+                  title="Credit given in this period: the unpaid part of bills closed unpaid, plus wallet charges past a customer's balance. It is counted when given, so it does not go down when customers pay back. For what customers owe now, see the line at the bottom."
                 >
                   <span className="flex items-center gap-1">
                     <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
-                    Left owing
+                    On credit
                   </span>
                   <span className="tabular-nums text-foreground">{formatCurrency(owedAmount)}</span>
                 </div>
                 {(pay?.owed.onWalletCredit ?? 0) > 0 && (
                   <div
                     className="flex items-center justify-between gap-2"
-                    title="Orders marked paid by charging a customer's wallet past its balance — still owed"
+                    title="Orders marked paid by charging a customer's wallet past its balance, so the customer owes it"
                   >
                     <span className="flex items-center gap-1 pl-2.5">incl. wallet credit</span>
                     <span className="tabular-nums text-foreground">{formatCurrency(pay?.owed.onWalletCredit ?? 0)}</span>
@@ -278,9 +278,9 @@ export function PosDashboardPage() {
               {(summary?.outstandingNow.total ?? 0) > 0 && (
                 <div
                   className="mt-1.5 flex items-center justify-between gap-2 text-[9px] sm:text-[10px] text-muted-foreground"
-                  title={`Unpaid bills ${formatCurrency(summary?.outstandingNow.unpaidBills.amount ?? 0)} + customer wallet debt ${formatCurrency(summary?.outstandingNow.walletDebt.amount ?? 0)}. Counts everything not yet settled, so it stays the same whichever period you pick.`}
+                  title={`Unpaid bills ${formatCurrency(summary?.outstandingNow.unpaidBills.amount ?? 0)} + customer wallet debt ${formatCurrency(summary?.outstandingNow.walletDebt.amount ?? 0)}. Everything not yet settled, after repayments, so it stays the same whichever period you pick.`}
                 >
-                  <span>Owed right now (all time)</span>
+                  <span>Customers owe us now</span>
                   <span className="tabular-nums font-semibold text-foreground">{formatCurrency(summary?.outstandingNow.total ?? 0)}</span>
                 </div>
               )}
