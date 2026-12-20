@@ -42,6 +42,7 @@ import { CollectionModule } from './modules/collection';
 import { InvoiceCollectionsModule } from './modules/invoice-collections';
 import { LoyaltyModule } from './modules/loyalty';
 import { PrintersModule } from './modules/printers';
+import { SupportAgentModule } from './modules/support-agent/support-agent.module';
 import { OnlineOrderingModule } from './modules/online-ordering/online-ordering.module';
 import { DeliveryAreasModule } from './modules/delivery-areas/delivery-areas.module';
 import { OrderTypesModule } from './modules/order-types';
@@ -114,6 +115,7 @@ import {
     InvoiceCollectionsModule,
     LoyaltyModule,
     PrintersModule,
+    SupportAgentModule,
     OrderTypesModule,
     OnlineOrderingModule,
     DeliveryAreasModule,
