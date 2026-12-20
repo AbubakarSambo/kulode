@@ -242,7 +242,7 @@ function PendingOrderView({ localOrderId }: { localOrderId: string }) {
   const navigate = useNavigate()
   const [addItemsOpen, setAddItemsOpen] = useState(false)
   const [closeModalOpen, setCloseModalOpen] = useState(false)
-  const [paymentMethod, setPaymentMethod] = useState<(typeof OFFLINE_PAYMENT_METHODS)[number]['value']>('CASH')
+  const [paymentMethod, setPaymentMethod] = useState<(typeof OFFLINE_PAYMENT_METHODS)[number]['value'] | ''>('')
   const [otherPaymentNote, setOtherPaymentNote] = useState('')
 
   const { data: queuedActions, refetch } = useQuery({
@@ -390,6 +390,7 @@ function PendingOrderView({ localOrderId }: { localOrderId: string }) {
                 </button>
               ))}
             </div>
+            {!paymentMethod && <p className="mt-1 text-xs text-muted-foreground">Choose how the customer paid.</p>}
           </div>
           {paymentMethod === 'OTHER' && (
             <div>
@@ -408,7 +409,7 @@ function PendingOrderView({ localOrderId }: { localOrderId: string }) {
           <Button
             className="w-full"
             isLoading={closeOrder.isPending}
-            disabled={paymentMethod === 'OTHER' && !otherPaymentNote.trim()}
+            disabled={!paymentMethod || (paymentMethod === 'OTHER' && !otherPaymentNote.trim())}
             onClick={() => closeOrder.mutate()}
           >
             Queue Close
@@ -433,7 +434,9 @@ function SyncedOrderView({ id }: { id: string }) {
   const needsApproval = !can(currentUser, 'ORDER_APPROVE')
   const [addItemsOpen, setAddItemsOpen] = useState(false)
   const [closeModalOpen, setCloseModalOpen] = useState(false)
-  const [paymentMethod, setPaymentMethod] = useState<string>('CASH')
+  // Starts empty on purpose: a method that is already picked gets confirmed without a second look, and a
+  // card or transfer then goes down as cash. The cashier has to choose how the customer paid.
+  const [paymentMethod, setPaymentMethod] = useState<string>('')
   const [customerEmail, setCustomerEmail] = useState('')
   const [otherPaymentNote, setOtherPaymentNote] = useState('')
   // Bill splitting: no split state is persisted server-side — each split is just another partial
@@ -1871,6 +1874,7 @@ function SyncedOrderView({ id }: { id: string }) {
                 </button>
               ))}
             </div>
+            {!paymentMethod && <p className="mt-1 text-xs text-muted-foreground">Choose how the customer paid.</p>}
           </div>
           {paymentMethod === 'PAYSTACK' && (
             <div>
@@ -2021,7 +2025,8 @@ function SyncedOrderView({ id }: { id: string }) {
             isLoading={closeOrder.isPending}
             disabled={
               !nothingToCollect &&
-              ((paymentMethod === 'PAYSTACK' && !customerEmail) ||
+              (!paymentMethod ||
+              (paymentMethod === 'PAYSTACK' && !customerEmail) ||
               (paymentMethod === 'OTHER' && !otherPaymentNote.trim()) ||
               (needsCreditPin && !APPROVER_PIN.test(creditPin)) ||
               (paymentMethod === 'WALLET' &&

@@ -201,7 +201,7 @@ export function MenuItemDetailPage() {
                     onClick={() => {
                       form.reset({
                         name: item.name,
-                        description: item.description,
+                        description: item.description ?? '',
                         price: item.price,
                         categoryIds: item.categories.map((c) => c.id),
                         durationMinutes: item.durationMinutes,
