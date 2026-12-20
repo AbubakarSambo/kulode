@@ -1,0 +1,30 @@
+{
+  "date": "2026-12-20",
+  "model": "deepseek-v4-pro",
+  "promptVersion": "support-agent-v2",
+  "kbVersion": "kb:93a14485d1ae",
+  "datasetHash": "cdb1834b7f0b",
+  "cases": 22,
+  "runsPerCase": 2,
+  "casesPassing": 17,
+  "flaky": [
+    "print-category-not-on-printer",
+    "howto-split-same-table",
+    "howto-online-separate-menu",
+    "loyalty-not-automatic"
+  ],
+  "failing": [
+    "print-typos-no-item"
+  ],
+  "checkPassRates": {
+    "answers": 97.7,
+    "tools": 86.4,
+    "scoped": 100,
+    "handoff": 96.2,
+    "articles": 91.7,
+    "include": 100,
+    "exclude": 100,
+    "account_check": 100,
+    "format": 100
+  }
+}

@@ -136,6 +136,77 @@ describe('SupportAgentService', () => {
     expect(printing?.function.description).toContain('Never call it for any other topic');
   });
 
+  describe('a repeated tool call', () => {
+    const twoCalls = (name: string, a: unknown, b: unknown) => ({
+      choices: [{ message: { role: 'assistant', content: null, tool_calls: [
+        { id: 'c1', type: 'function', function: { name, arguments: JSON.stringify(a) } },
+        { id: 'c2', type: 'function', function: { name, arguments: JSON.stringify(b) } },
+      ] } }],
+      usage: { prompt_tokens: 100, completion_tokens: 5 },
+    });
+    const accountResult = { plan: { effective: 'PRO', status: 'ACTIVE', readOnly: false }, restrictedPages: [], mode: 'RESTAURANT', findings: [] };
+    const toolMessages = (call: number) => create.mock.calls[call][0].messages.filter((m: any) => m.role === 'tool');
+
+    it('runs once when the model asks twice in one reply, and answers both calls', async () => {
+      account.run.mockResolvedValue(accountResult);
+      create.mockResolvedValueOnce(twoCalls('get_account_context', {}, {})).mockResolvedValueOnce(finalMessage(ANSWER));
+      const r = await service.draft(input);
+      expect(account.run).toHaveBeenCalledTimes(1);
+      expect(r.toolsUsed).toEqual(['get_account_context']);
+      const replies = toolMessages(1);
+      expect(replies.map((m: any) => m.tool_call_id)).toEqual(['c1', 'c2']);
+      expect(replies[0].content).toBe(replies[1].content);
+      const toolSteps = prisma.agentStep.create.mock.calls.filter((c) => c[0].data.kind === 'tool');
+      expect(toolSteps).toHaveLength(1);
+    });
+
+    it('runs once when the model asks again in a later round', async () => {
+      account.run.mockResolvedValue(accountResult);
+      create
+        .mockResolvedValueOnce(toolCall('get_account_context', {}, 'c1'))
+        .mockResolvedValueOnce(toolCall('get_account_context', {}, 'c2'))
+        .mockResolvedValueOnce(finalMessage(ANSWER));
+      const r = await service.draft(input);
+      expect(account.run).toHaveBeenCalledTimes(1);
+      expect(r.toolsUsed).toEqual(['get_account_context']);
+      expect(toolMessages(2).map((m: any) => m.tool_call_id)).toEqual(['c1', 'c2']);
+    });
+
+    it('treats the same arguments in another key order as the same call', async () => {
+      diagnose.run.mockResolvedValue({ item: null, candidates: [], agent: { online: true, lastSeenAt: null }, docketPrinters: [], routedTo: [], recentJobs: [], findings: [] });
+      create.mockResolvedValueOnce(twoCalls('diagnose_item_printing', { item: 'jollof', extra: 1 }, { extra: 1, item: 'jollof' })).mockResolvedValueOnce(finalMessage(ANSWER));
+      await service.draft(input);
+      expect(diagnose.run).toHaveBeenCalledTimes(1);
+    });
+
+    it('still runs a tool again for different arguments', async () => {
+      diagnose.run.mockResolvedValue({ item: null, candidates: [], agent: { online: true, lastSeenAt: null }, docketPrinters: [], routedTo: [], recentJobs: [], findings: [] });
+      create.mockResolvedValueOnce(twoCalls('diagnose_item_printing', { item: 'jollof' }, { item: 'fried rice' })).mockResolvedValueOnce(finalMessage(ANSWER));
+      const r = await service.draft(input);
+      expect(diagnose.run).toHaveBeenCalledTimes(2);
+      expect(r.toolsUsed).toEqual(['diagnose_item_printing', 'diagnose_item_printing']);
+    });
+
+    it('does not retry a tool that failed, and keeps its error away from the model', async () => {
+      account.run.mockRejectedValue(new Error('db down'));
+      create.mockResolvedValueOnce(twoCalls('get_account_context', {}, {})).mockResolvedValueOnce(finalMessage({ ...ANSWER, handoff: true, handoff_reason: 'tool failed' }));
+      await service.draft(input);
+      expect(account.run).toHaveBeenCalledTimes(1);
+      const replies = toolMessages(1);
+      expect(replies).toHaveLength(2);
+      expect(replies[1].content).not.toContain('db down');
+    });
+
+    it('does not carry results from one draft into the next', async () => {
+      account.run.mockResolvedValue(accountResult);
+      create.mockResolvedValueOnce(toolCall('get_account_context', {})).mockResolvedValueOnce(finalMessage(ANSWER));
+      await service.draft(input);
+      create.mockResolvedValueOnce(toolCall('get_account_context', {})).mockResolvedValueOnce(finalMessage(ANSWER));
+      await service.draft(input);
+      expect(account.run).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it('records the turn redacted, with a model step, a tool step and a model step, and the totals', async () => {
     diagnose.run.mockResolvedValue({ item: null, candidates: [], agent: { online: true, lastSeenAt: null }, docketPrinters: [], routedTo: [], recentJobs: [], findings: [] });
     create.mockResolvedValueOnce(toolCall('diagnose_item_printing', { item: 'jollof' })).mockResolvedValueOnce(finalMessage(ANSWER));
