@@ -6,23 +6,23 @@
   "datasetHash": "cdb1834b7f0b",
   "cases": 22,
   "runsPerCase": 2,
-  "casesPassing": 16,
+  "casesPassing": 17,
   "flaky": [
-    "plan-starter-inventory-recipe",
-    "plan-pro-inventory-recipe",
-    "plan-expired-cannot-save",
-    "plan-pidgin",
+    "print-category-not-on-printer",
+    "howto-split-same-table",
     "howto-online-separate-menu",
-    "money-transfer-paid-order-open"
+    "loyalty-not-automatic"
   ],
-  "failing": [],
+  "failing": [
+    "print-typos-no-item"
+  ],
   "checkPassRates": {
-    "answers": 100,
-    "tools": 88.6,
+    "answers": 97.7,
+    "tools": 86.4,
     "scoped": 100,
-    "handoff": 100,
-    "articles": 100,
-    "include": 97.1,
+    "handoff": 96.2,
+    "articles": 91.7,
+    "include": 100,
     "exclude": 100,
     "account_check": 100,
     "format": 100
