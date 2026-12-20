@@ -128,7 +128,7 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
    it is right now, read-only or not, restaurant or retail, which pages the plan closes; it takes no input
    and reads only plan facts) and the loop that calls them (above). The agent was telling the admin to "check
    the plan" because it could not see it; checked against the real model that it calls the account tool once
-   for plan questions and not for how-to questions. Still to build: more tools (Moniepoint payment match,
+   for plan questions and not for how-to questions. A regression set (22 invented cases, exact checks, `npm run support:eval`, see `api/src/modules/support-agent/eval/README.md`) is built: run it before merging a prompt, tool or KB change. No judge model yet; wait for about 30 verdicts from the practice chat. Still to build: more tools (Moniepoint payment match,
    the signed-in person's role, why an order closed), prompt-injection and
    cross-tenant tests against a real model, rate limits, and the replay set (the 13 synthetic questions in
    the question log plus real ones, re-run when the prompt or `docs/kb` changes, comparing articles cited,
