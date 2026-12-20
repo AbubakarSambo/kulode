@@ -142,6 +142,10 @@ is recorded.
 is attached, and Paystack where set up. Wallet payments need a customer on the order; if the business turned
 on credit-sale approval, a wallet payment that puts the customer into debt needs a supervisor's PIN.
 
+No payment type is selected when the window opens. The cashier has to tap how the customer paid before the
+confirm button works ("Choose how the customer paid." shows until they do). This also applies to an order
+closed while offline. The point is that a card or transfer isn't recorded as cash by an untouched default.
+
 If the order has nothing to pay, or is already paid, closing it just records it as served.
 
 **Moniepoint payment waiting.** On a business connected to Moniepoint, Close & Pay also shows any Moniepoint

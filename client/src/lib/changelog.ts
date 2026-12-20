@@ -13,6 +13,26 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.18.5': {
+    version: '1.18.5',
+    date: '2026-12-20',
+    title: 'Choose How the Customer Paid',
+    type: 'patch',
+    features: [
+      {
+        title: 'No Payment Method Pre-Selected',
+        description:
+          'When closing an order, no payment method is selected any more, so a card or transfer payment is no longer recorded as cash because the cashier did not change the default. Tap how the customer paid, then confirm.',
+        tag: 'Stability',
+      },
+      {
+        title: 'Editing a Menu Item With No Description',
+        description:
+          'You can now save a menu item that has no description. Before, saving could fail silently.',
+        tag: 'Stability',
+      },
+    ],
+  },
   '1.18.4': {
     version: '1.18.4',
     date: '2026-12-20',
