@@ -132,6 +132,7 @@ describe('SupportAgentService', () => {
   it('tells the model to use the account tool for plan questions, and to keep the printing tool to printing', () => {
     expect(INSTRUCTIONS).toContain('get_account_context');
     expect(INSTRUCTIONS).toContain('a question that is not about printing never does');
+    expect(INSTRUCTIONS).toContain('Do not call it for anything else');
     const printing = TOOL_DEFINITIONS.find((t) => t.function.name === 'diagnose_item_printing');
     expect(printing?.function.description).toContain('Never call it for any other topic');
   });
@@ -214,7 +215,7 @@ describe('SupportAgentService', () => {
 
     expect(prisma.agentTurn.create.mock.calls[0][0].data).toMatchObject({
       organizationId: 'org-1', channel: 'draft', source: 'synthetic', userId: 'admin-1',
-      promptVersion: 'support-agent-v2', questionRedacted: expect.stringContaining('[phone]'),
+      promptVersion: 'support-agent-v3', questionRedacted: expect.stringContaining('[phone]'),
     });
     expect(prisma.agentTurn.create.mock.calls[0][0].data.kbCommit).toMatch(/^kb:[0-9a-f]{12}$/);
     expect(prisma.agentTurn.create.mock.calls[0][0].data.questionRedacted).not.toContain('08031234567');

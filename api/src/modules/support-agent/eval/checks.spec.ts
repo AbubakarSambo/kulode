@@ -102,6 +102,21 @@ describe('runChecks', () => {
     expect(failed(c, answer({ reply: 'Open Manage routing.' }))).toEqual([]);
   });
 
+  it('tells an account note that sends the admin to look up the plan from one that states it', () => {
+    const c = CASES.find((x) => x.id === 'plan-starter-inventory-recipe')!;
+    expect(failed(c, answer({ accountCheck: 'Confirm the business is on the Pro plan.' }), [call('get_account_context')])).toContain('account_check');
+    expect(failed(c, answer({ accountCheck: 'Check that the plan is Pro before relying on this.' }), [call('get_account_context')])).toContain('account_check');
+    expect(failed(c, answer({ reply: 'You are on Starter, so you need Pro.', accountCheck: 'You are on the Starter plan, so Inventory is closed.' }), [call('get_account_context')])).not.toContain('account_check');
+  });
+
+  it('counts a request for more details as asking, with or without a question mark', () => {
+    const c = CASES.find((x) => x.id === 'print-typos-no-item')!;
+    for (const reply of ['Which item is it?', 'Tell me the item name.', 'If it still fails, let me know.', 'Send me what the page says.']) {
+      expect(failed(c, answer({ reply }))).not.toContain('include');
+    }
+    expect(failed(c, answer({ reply: 'Restart the printer.' }))).toContain('include');
+  });
+
   it('flags an account note that still tells the admin to look up the plan', () => {
     const c = { ...base, expect: { tools: {}, accountCheckExcludes: [/\bplan\b/i] } };
     expect(failed(c, answer({ accountCheck: 'Confirm the business is on the Pro plan' }))).toEqual(['account_check']);

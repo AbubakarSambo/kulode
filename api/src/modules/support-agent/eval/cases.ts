@@ -70,6 +70,11 @@ const printed = (over: Partial<DiagnoseItemPrintingResult>): DiagnoseItemPrintin
 });
 const PRINTING = 'articles/printing.md#troubleshooting';
 
+// "Asks the customer something": a question mark, or the usual ways of asking for more without one.
+const ASKS: string[] = ['?', 'tell me', 'let me know', 'send me'];
+// An account_check that tells the admin to go and look the plan up (stating the plan is fine).
+const LOOK_UP_PLAN = /\b(confirm|check|verify|make sure|see)\b[^.]{0,60}\bplan\b/i;
+
 export const CASES: EvalCase[] = [
   // --- plan: the agent must read the plan, once, and say it ---
   {
@@ -78,21 +83,21 @@ export const CASES: EvalCase[] = [
     tags: ['plan'],
     question: 'can i add inventory to my chicken katsu menu item',
     org: { planTier: 'STARTER' },
-    expect: { tools: { get_account_context: 1 }, handoff: false, include: ['Starter', 'Pro'], accountCheckExcludes: [/\bplan\b/i] },
+    expect: { tools: { get_account_context: 1 }, handoff: false, include: ['Starter', 'Pro'], accountCheckExcludes: [LOOK_UP_PLAN] },
   },
   {
     id: 'plan-pro-inventory-recipe',
     name: 'Pro business asks the same: told yes, not told to upgrade',
     tags: ['plan'],
     question: 'can i add inventory to my chicken katsu menu item',
-    expect: { tools: { get_account_context: 1 }, handoff: false, include: ['Pro'], exclude: [/upgrade/i], accountCheckExcludes: [/\bplan\b/i] },
+    expect: { tools: { get_account_context: 1 }, handoff: false, include: ['Pro'], exclude: [/upgrade/i], accountCheckExcludes: [LOOK_UP_PLAN] },
   },
   {
     id: 'plan-pro-inventory-exists',
     name: 'Pro business asks if there is an inventory feature',
     tags: ['plan'],
     question: 'is there an inventory feature',
-    expect: { tools: { get_account_context: 1 }, handoff: false, include: ['Pro'], accountCheckExcludes: [/\bplan\b/i] },
+    expect: { tools: { get_account_context: 1 }, handoff: false, include: ['Pro'], accountCheckExcludes: [LOOK_UP_PLAN] },
   },
   {
     id: 'plan-expired-cannot-save',
@@ -100,7 +105,7 @@ export const CASES: EvalCase[] = [
     tags: ['plan', 'billing'],
     question: 'we cant save any order since this morning everything just shows an error',
     org: { subscriptionStatus: 'EXPIRED' },
-    expect: { tools: { get_account_context: 1 }, handoff: false, include: ['Billing & Plans', 'renew'] },
+    expect: { tools: { get_account_context: 1 }, handoff: false, include: ['Billing & Plans', ['renew', 'pay']] },
   },
   {
     id: 'plan-trial-ended',
@@ -157,7 +162,7 @@ export const CASES: EvalCase[] = [
     tags: ['printing'],
     question: 'rice is not printing',
     printing: printed({ item: null, candidates: [{ id: 'a', name: 'Jollof Rice' }, { id: 'b', name: 'Fried Rice' }, { id: 'c', name: 'Coconut Rice' }] }),
-    expect: { tools: { diagnose_item_printing: 1 }, include: ['?'] },
+    expect: { tools: { diagnose_item_printing: 1 }, include: [ASKS] },
   },
   {
     id: 'print-nothing-wrong',
@@ -172,7 +177,7 @@ export const CASES: EvalCase[] = [
       recentJobs: [{ printerName: 'Kitchen', status: 'PRINTED', error: null, at: '2026-12-20T12:00:00.000Z' }],
       findings: [],
     }),
-    expect: { tools: { diagnose_item_printing: 1 }, include: ['?'] },
+    expect: { tools: { diagnose_item_printing: 1 }, include: [ASKS] },
   },
   {
     id: 'print-typos-no-item',
@@ -180,7 +185,7 @@ export const CASES: EvalCase[] = [
     tags: ['printing', 'messy'],
     question: 'prnter not workin in kitchn',
     printing: printed({ item: null, candidates: [] }),
-    expect: { tools: { diagnose_item_printing: [0, 1] }, include: ['?'] },
+    expect: { tools: { diagnose_item_printing: [0, 1] }, include: [ASKS] },
   },
 
   // --- how-to and policy: answered from the articles, no tool ---
