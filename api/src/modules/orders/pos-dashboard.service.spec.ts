@@ -112,3 +112,39 @@ describe('payment breakdown on the sales card', () => {
     expect(build([row('Cash', 1000, 1)], 0, null, 0).complimentary).toEqual({ count: 0, amount: 0 });
   });
 });
+
+describe('outstandingNow on the sales card', () => {
+  it('reports unpaid bills and customer wallet debt as one balance that ignores the period', async () => {
+    const zero = { _count: 0, _sum: { total: null, amountPaid: null, amount: null } };
+    const prisma = {
+      paymentType: { findMany: jest.fn().mockResolvedValue([]) },
+      payment: { aggregate: jest.fn().mockResolvedValue(zero), groupBy: jest.fn().mockResolvedValue([]) },
+      order: {
+        aggregate: jest
+          .fn()
+          .mockResolvedValueOnce(zero) // closed paid in period
+          .mockResolvedValueOnce(zero) // closed unpaid in period
+          .mockResolvedValueOnce(zero) // open now
+          .mockResolvedValueOnce({ _count: 2, _sum: { total: 10000, amountPaid: 2500 } }), // unpaid, all time
+      },
+      customer: { aggregate: jest.fn().mockResolvedValue({ _count: 3, _sum: { walletBalance: -4000 } }) },
+      walletTransaction: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const service = new PosDashboardService(prisma as never);
+    jest
+      .spyOn(service as never, 'getDateRange')
+      .mockResolvedValue({ startDate: at('2026-10-01T00:00:00.000Z'), endDate: at('2026-10-31T23:59:59.000Z') } as never);
+
+    const box = await service.getSalesBox('org-1', {} as never);
+
+    expect(box.outstandingNow).toEqual({
+      unpaidBills: { count: 2, amount: 7500 },
+      walletDebt: { count: 3, amount: 4000 },
+      total: 11500,
+    });
+    // Only active customers below zero, scoped to the org.
+    expect(prisma.customer.aggregate).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { organizationId: 'org-1', isActive: true, walletBalance: { lt: 0 } } }),
+    );
+  });
+});

@@ -158,7 +158,7 @@ export class PosDashboardService {
     ).map((p) => p.name);
     const notComplimentary = complimentaryNames.length > 0 ? { paymentMethod: { notIn: complimentaryNames } } : {};
 
-    const [sales, prevSales, closedPaidAgg, closedUnpaidAgg, openAgg, byMethod] = await Promise.all([
+    const [sales, prevSales, closedPaidAgg, closedUnpaidAgg, openAgg, byMethod, unpaidNowAgg, walletDebtAgg] = await Promise.all([
       this.prisma.payment.aggregate({
         where: {
           organizationId,
@@ -208,6 +208,19 @@ export class PosDashboardService {
         // Descending by total — the client reads index 0 as "Top Method", so order matters here.
         orderBy: { _sum: { amount: 'desc' } },
       }),
+      // What's owed right now, whatever the period: bills closed unpaid that haven't been settled
+      // (all time, not bucketed by closedAt) and customers sitting below zero on their wallet.
+      // Same universe as the customers' "owing" summary (active customers only).
+      this.prisma.order.aggregate({
+        where: { organizationId, status: OrderStatus.CLOSED_UNPAID },
+        _count: true,
+        _sum: { total: true, amountPaid: true },
+      }),
+      this.prisma.customer.aggregate({
+        where: { organizationId, isActive: true, walletBalance: { lt: 0 } },
+        _count: true,
+        _sum: { walletBalance: true },
+      }),
     ]);
 
     const [walletCredit, prevWalletCredit] = await Promise.all([
@@ -239,6 +252,8 @@ export class PosDashboardService {
     const closedUnpaidTotal = Number(closedUnpaidAgg._sum.total || 0);
     const closedUnpaidCollected = Number(closedUnpaidAgg._sum.amountPaid || 0);
     const openTotal = Number(openAgg._sum.total || 0);
+    const unpaidNow = Number(unpaidNowAgg._sum.total || 0) - Number(unpaidNowAgg._sum.amountPaid || 0);
+    const walletDebtNow = -Number(walletDebtAgg._sum.walletBalance || 0);
 
     return {
       period: { startDate, endDate },
@@ -264,6 +279,13 @@ export class PosDashboardService {
         walletCredit,
         // Live snapshot, not period-scoped — see the query above.
         open: { count: openAgg._count, amount: openTotal },
+      },
+      // Live balance owed to the business right now. Unlike paymentBreakdown.owed (only what the
+      // orders closed in this period left owing) it does not change with the selected period.
+      outstandingNow: {
+        unpaidBills: { count: unpaidNowAgg._count, amount: unpaidNow },
+        walletDebt: { count: walletDebtAgg._count, amount: walletDebtNow },
+        total: unpaidNow + walletDebtNow,
       },
       byPaymentMethod: byMethod.map((m) => ({
         method: m.paymentMethod,
