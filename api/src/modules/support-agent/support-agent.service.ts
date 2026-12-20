@@ -54,12 +54,21 @@ function validAnswer(d: any): d is ModelAnswer {
 
 function parseAnswer(content: string): ModelAnswer | null {
   const text = content.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
-  try {
-    const parsed = JSON.parse(text);
-    return validAnswer(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
+  const attempt = (candidate: string): ModelAnswer | null => {
+    try {
+      const parsed = JSON.parse(candidate);
+      return validAnswer(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
+  };
+  const whole = attempt(text);
+  if (whole) return whole;
+  // The model sometimes wraps the object in a sentence ("Here is the answer: {...}"): take the
+  // outermost braces. Prose with no valid answer object in it is still not an answer.
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  return start >= 0 && end > start ? attempt(text.slice(start, end + 1)) : null;
 }
 
 // The same arguments written in a different key order or with different spacing are the same call.
@@ -163,6 +172,7 @@ export class SupportAgentService {
     toolsUsed: string[],
   ): Promise<DraftResult> {
     let asked = false; // the format reminder is sent at most once per turn
+    let forceJson = false; // set with the reminder: the next call must answer in JSON mode
     const seen = new Map<string, string>(); // tool name + arguments -> the result already sent to the model
     for (let round = 1; round <= MAX_ROUNDS; round++) {
       const response = await this.trace.traceStep(
@@ -170,7 +180,9 @@ export class SupportAgentService {
         'model',
         model,
         { round },
-        () => this.client().chat.completions.create({ model, messages, tools: TOOL_DEFINITIONS, max_tokens: 16000 }),
+        // After a plain-words answer the retry asks for JSON mode and offers no tools: it only has to
+        // put the same answer into the required shape, and JSON mode makes prose impossible.
+        () => this.client().chat.completions.create({ model, messages, max_tokens: 16000, ...(forceJson ? { response_format: { type: 'json_object' as const } } : { tools: TOOL_DEFINITIONS }) }),
         (r) => ({
           summary: {
             round,
@@ -204,6 +216,7 @@ export class SupportAgentService {
         // The model sometimes answers in plain words after using a tool. Ask once for the JSON object.
         if (!asked && message?.content?.trim() && round < MAX_ROUNDS) {
           asked = true;
+          forceJson = true;
           messages.push({ role: 'assistant', content: message.content });
           messages.push({
             role: 'user',

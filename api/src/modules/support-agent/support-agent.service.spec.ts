@@ -267,6 +267,44 @@ describe('SupportAgentService', () => {
     expect(r.handoffReason).toContain('expected format');
   });
 
+  it('asks for JSON mode, with no tools offered, on the format retry only', async () => {
+    create.mockResolvedValueOnce(finalMessage('Sure, it is the printer.')).mockResolvedValueOnce(finalMessage(ANSWER));
+    await service.draft(input);
+    const first = create.mock.calls[0][0];
+    const retry = create.mock.calls[1][0];
+    expect(first.tools).toBeDefined();
+    expect(first.response_format).toBeUndefined();
+    expect(retry.response_format).toEqual({ type: 'json_object' });
+    expect(retry.tools).toBeUndefined();
+  });
+
+  it('keeps the tool history when it retries after a tool round', async () => {
+    account.run.mockResolvedValue({ plan: { effective: 'PRO' }, restrictedPages: [], findings: [] });
+    create
+      .mockResolvedValueOnce(toolCall('get_account_context', {}))
+      .mockResolvedValueOnce(finalMessage('You are on Pro, so yes.'))
+      .mockResolvedValueOnce(finalMessage(ANSWER));
+    const r = await service.draft(input);
+    expect(r.handoff).toBe(false);
+    expect(r.toolsUsed).toEqual(['get_account_context']);
+    const retry = create.mock.calls[2][0];
+    expect(retry.messages.some((m: any) => m.role === 'tool')).toBe(true);
+    expect(retry.response_format).toEqual({ type: 'json_object' });
+  });
+
+  it('takes the answer out of a sentence that wraps it, without a retry', async () => {
+    create.mockResolvedValueOnce(finalMessage('Here is the answer:\n' + JSON.stringify(ANSWER) + '\nHope that helps.'));
+    const r = await service.draft(input);
+    expect(r).toMatchObject({ handoff: false, topic: 'Printing / routing' });
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not take a braced snippet in prose for an answer', async () => {
+    create.mockResolvedValue(finalMessage('Use the {Manage routing} button, it is under {Printers}.'));
+    const r = await service.draft(input);
+    expect(r).toMatchObject({ handoff: true, confidence: 'low' });
+  });
+
   it('accepts an answer wrapped in a code fence', async () => {
     create.mockResolvedValueOnce(finalMessage('```json\n' + JSON.stringify(ANSWER) + '\n```'));
     expect((await service.draft(input)).handoff).toBe(false);
