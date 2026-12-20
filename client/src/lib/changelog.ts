@@ -13,6 +13,20 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.18.4': {
+    version: '1.18.4',
+    date: '2026-12-20',
+    title: 'A Till Can Print Its Own Bills',
+    type: 'patch',
+    features: [
+      {
+        title: 'Print Bills on This Computer\'s Own Printer',
+        description:
+          'A till with its own printer plugged in can now print its bills there, while every other device keeps sending bills to your bill printer. Tick the new option on the Printers page on that computer.',
+        tag: 'New Feature',
+      },
+    ],
+  },
   '1.18.3': {
     version: '1.18.3',
     date: '2026-12-22',
