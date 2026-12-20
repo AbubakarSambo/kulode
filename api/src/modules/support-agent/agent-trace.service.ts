@@ -1,0 +1,149 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { redactText, redactValue } from './redact';
+
+export type TurnChannel = 'draft' | 'in_app' | 'whatsapp';
+
+export type StartTurnInput = {
+  organizationId: string | null;
+  channel: TurnChannel;
+  question: string;
+  source?: 'real' | 'synthetic';
+  userId?: string | null;
+  identityConfidence?: string | null;
+  promptVersion?: string | null;
+  kbCommit?: string | null;
+  model?: string | null;
+};
+
+export type FinishTurnInput = {
+  answer?: string | null;
+  finalAnswerSent?: string | null;
+  handoff?: boolean;
+  handoffReason?: string | null;
+  latencyMs?: number | null;
+  tokensIn?: number | null;
+  tokensOut?: number | null;
+  costUsd?: number | null;
+};
+
+// What a step keeps of its result: codes and counts, never the rows themselves.
+export type StepSummary = { summary: Prisma.InputJsonValue; rowCount?: number };
+
+// Returned by startTurn and passed to every later call for that turn. It carries the organization
+// the turn runs for, so a step can't be recorded under a different one, and its own step counter.
+export type TraceHandle = { turnId: string; organizationId: string | null; steps: number };
+
+// Records what the support agent did for one customer message: the turn, and each tool call as a
+// step. Tracing must never break an answer, so a failed write is logged and swallowed.
+@Injectable()
+export class AgentTraceService {
+  private readonly logger = new Logger(AgentTraceService.name);
+
+  constructor(private prisma: PrismaService) {}
+
+  async startTurn(input: StartTurnInput): Promise<TraceHandle | null> {
+    try {
+      const turn = await this.prisma.agentTurn.create({
+        data: {
+          organizationId: input.organizationId,
+          channel: input.channel,
+          source: input.source ?? 'real',
+          userId: input.userId ?? null,
+          identityConfidence: input.identityConfidence ?? null,
+          promptVersion: input.promptVersion ?? null,
+          kbCommit: input.kbCommit ?? null,
+          model: input.model ?? null,
+          questionRedacted: redactText(input.question),
+        },
+        select: { id: true },
+      });
+      return { turnId: turn.id, organizationId: input.organizationId, steps: 0 };
+    } catch (error) {
+      this.logger.error(`Could not start agent turn: ${(error as Error).message}`);
+      return null;
+    }
+  }
+
+  async finishTurn(handle: TraceHandle | null, input: FinishTurnInput): Promise<void> {
+    if (!handle) return;
+    try {
+      await this.prisma.agentTurn.updateMany({
+        where: { id: handle.turnId, organizationId: handle.organizationId },
+        data: {
+          answerRedacted: input.answer != null ? redactText(input.answer) : undefined,
+          finalAnswerRedacted: input.finalAnswerSent != null ? redactText(input.finalAnswerSent) : undefined,
+          handoff: input.handoff,
+          handoffReason: input.handoffReason ?? undefined,
+          latencyMs: input.latencyMs ?? undefined,
+          tokensIn: input.tokensIn ?? undefined,
+          tokensOut: input.tokensOut ?? undefined,
+          costUsd: input.costUsd ?? undefined,
+        },
+      });
+    } catch (error) {
+      this.logger.error(`Could not finish agent turn ${handle.turnId}: ${(error as Error).message}`);
+    }
+  }
+
+  async setVerdict(turnId: string, organizationId: string | null, verdict: 'right' | 'edited' | 'wrong'): Promise<void> {
+    await this.prisma.agentTurn.updateMany({ where: { id: turnId, organizationId }, data: { verdict } });
+  }
+
+  // Runs `fn`, records how long it took and what it returned (as `summarize` describes it), and
+  // returns the result. A thrown error is recorded and rethrown.
+  async traceStep<T>(
+    handle: TraceHandle | null,
+    kind: 'tool' | 'kb' | 'model',
+    name: string,
+    args: unknown,
+    fn: () => Promise<T>,
+    summarize: (result: T) => StepSummary,
+  ): Promise<T> {
+    const startedAt = new Date();
+    const t0 = Date.now();
+    try {
+      const result = await fn();
+      const { summary, rowCount } = summarize(result);
+      await this.record(handle, kind, name, args, startedAt, Date.now() - t0, { summary, rowCount });
+      return result;
+    } catch (error) {
+      await this.record(handle, kind, name, args, startedAt, Date.now() - t0, undefined, (error as Error).message);
+      throw error;
+    }
+  }
+
+  private async record(
+    handle: TraceHandle | null,
+    kind: string,
+    name: string,
+    args: unknown,
+    startedAt: Date,
+    durationMs: number,
+    result?: StepSummary,
+    error?: string,
+  ): Promise<void> {
+    if (!handle) return;
+    handle.steps += 1;
+    try {
+      await this.prisma.agentStep.create({
+        data: {
+          turnId: handle.turnId,
+          organizationId: handle.organizationId,
+          seq: handle.steps,
+          kind,
+          name,
+          argsRedacted: redactValue(args ?? null) as Prisma.InputJsonValue,
+          resultSummary: result?.summary,
+          rowCount: result?.rowCount,
+          error: error ? redactText(error).slice(0, 500) : undefined,
+          startedAt,
+          durationMs,
+        },
+      });
+    } catch (e) {
+      this.logger.error(`Could not record agent step ${name}: ${(e as Error).message}`);
+    }
+  }
+}

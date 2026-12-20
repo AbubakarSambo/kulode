@@ -1,7 +1,7 @@
 # Support agent: plan and progress
 
 The single place to pick this work up from. Any session (human or Claude) continuing the support agent
-reads this first and updates it before stopping. Last updated 2026-12-12.
+reads this first and updates it before stopping. Last updated 2026-12-20.
 
 ## Goal
 
@@ -61,6 +61,17 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
   `CLAUDE.md`. Numbers with no constant behind them (kitchen board refresh 5 s, list limit 100) aren't
   covered.
 
+- Read-only diagnosis tool (`api/src/modules/support-agent/tools/diagnose-item-printing.ts`): given an item
+  name and the signed-in business, it says why the item isn't printing (no category, category on no printer,
+  no docket printer, agent offline, failed docket, prints at two printers, recently sent). It uses the same
+  routing rule as the docket dispatcher (`printers/printing-routing.ts`, one function used by both), and its
+  tests cover a second business with an identically named item. Nothing calls it yet: no controller, no model
+  loop, no channel.
+- Trace tables `agent_turns` and `agent_steps` and `AgentTraceService`: one row per customer message plus its
+  tool calls, with questions and answers stored redacted (phones, emails, amounts) and tool results kept as
+  finding codes and counts. Nothing writes to them yet.
+- Draft prompt (`scripts/support/draft.mjs`): money questions now get the self-serve steps before a hand-off.
+
 ## Open questions for the owner
 
 1. Permission inconsistencies found. **Parked as low priority by the owner (2026-12-12)**; no code changed:
@@ -104,7 +115,13 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
    in the account, and whether to hand off. Drafts and verdicts are kept outside the repo, in
    `~/.tarione-support/drafts.jsonl`, because they hold customer questions. Next: run real questions through
    it and use the verdicts to decide what to fix and which channel comes first.
-6. Read-only lookups, with tenant-scoping tests.
+6. Read-only lookups, with tenant-scoping tests. Started: `diagnose_item_printing` (above). Still to build: the
+   model loop that calls it, more tools (Moniepoint payment match, plan and role), and a way for the loop to
+   read KB articles at runtime. `docs/kb` is outside `api/`, so check it is present in the production API
+   deploy before relying on it; otherwise bundle the articles at build time.
+   Observability to add with the loop: record each turn and step through `AgentTraceService`, add prompt
+   version and KB commit, and make the draft tool write the same record. Replay set: the 13 synthetic questions
+   in the question log plus real ones, re-run when the prompt or `docs/kb` changes.
 7. First customer channel, then the second.
 
 ## Working notes for whoever continues

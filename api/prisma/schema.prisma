@@ -482,6 +482,7 @@ model Organization {
   sheetSyncQueue                  SheetSyncQueueEntry[]
   printers                        Printer[]
   printAgentLogs                  PrintAgentLog[]
+  agentTurns                      AgentTurn[]
   moniepointUnreconciledTransfers MoniepointUnreconciledTransfer[]
   moniepointSenders MoniepointSender[]
   userMemberships                 UserOrganization[]
@@ -1984,6 +1985,60 @@ model MenuCategoryPrinter {
 
 // Lines from the on-site print agent's own log, uploaded so support can read them without
 // anyone at the location finding a file. Kept for a week (see PrintDiagnosticsService).
+// Support agent: one row per customer message, with its steps (tool calls) in agent_steps. Text is
+// stored redacted (phones, emails and amounts masked) and tool results as finding codes and counts,
+// never raw rows. organization_id is null for draft-mode turns that aren't tied to a business.
+model AgentTurn {
+  id                  String   @id @default(uuid())
+  organizationId      String?  @map("organization_id")
+  channel             String // draft | in_app | whatsapp
+  source              String   @default("real") // real | synthetic
+  userId              String?  @map("user_id")
+  identityConfidence  String?  @map("identity_confidence")
+  promptVersion       String?  @map("prompt_version")
+  kbCommit            String?  @map("kb_commit")
+  model               String?
+  questionRedacted    String   @map("question_redacted")
+  answerRedacted      String?  @map("answer_redacted")
+  finalAnswerRedacted String?  @map("final_answer_redacted")
+  handoff             Boolean  @default(false)
+  handoffReason       String?  @map("handoff_reason")
+  verdict             String? // right | edited | wrong
+  latencyMs           Int?     @map("latency_ms")
+  tokensIn            Int?     @map("tokens_in")
+  tokensOut           Int?     @map("tokens_out")
+  costUsd             Decimal? @map("cost_usd") @db.Decimal(10, 6)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  steps        AgentStep[]
+
+  @@index([organizationId, createdAt])
+  @@map("agent_turns")
+}
+
+model AgentStep {
+  id             String   @id @default(uuid())
+  turnId         String   @map("turn_id")
+  organizationId String?  @map("organization_id")
+  seq            Int
+  kind           String // tool | kb | model
+  name           String
+  argsRedacted   Json?    @map("args_redacted")
+  resultSummary  Json?    @map("result_summary")
+  rowCount       Int?     @map("row_count")
+  error          String?
+  startedAt      DateTime @map("started_at")
+  durationMs     Int      @map("duration_ms")
+
+  turn AgentTurn @relation(fields: [turnId], references: [id], onDelete: Cascade)
+
+  @@unique([turnId, seq])
+  @@index([organizationId])
+  @@map("agent_steps")
+}
+
 model PrintAgentLog {
   id             String   @id @default(uuid())
   organizationId String   @map("organization_id")
