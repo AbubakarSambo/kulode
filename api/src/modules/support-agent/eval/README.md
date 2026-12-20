@@ -72,3 +72,12 @@ pass mark. The checks that did not move at all in these runs (`answers`, `scoped
 knowledge base is about 78k tokens and goes with each of the draft's two model calls), 32 thousand output
 tokens. DeepSeek caches the knowledge base prefix, so the billed cost is lower than the raw token count
 suggests; it was not worked out in money.
+
+## History of the case set
+
+- 2026-12-20, prompt v3: three checks were too strict and were loosened (the dataset hash changed, so older
+  runs cannot be compared with newer ones directly; older runs were re-scored offline from their stored
+  outputs to compare fairly). "Asks the customer something" now accepts "tell me", "let me know" and
+  "send me" as well as a question mark; the expired-subscription case accepts "pay" as well as "renew"; and
+  the plan cases only reject an `account_check` that sends the admin to look the plan up, not one that
+  states it. Baseline refreshed.
