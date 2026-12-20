@@ -54,6 +54,7 @@ screen's category tabs, and its tag no longer shows on items. But:
 
 - **Add** an item with name, price, categories, description and prep time (minutes). Names must be unique:
   "A menu item with this name already exists".
+- The description is optional. An item without one can be edited and saved with the description left empty.
 - An item can be in several categories (for example "Starters" and "Mains").
 - **Available / unavailable**: an unavailable item disappears from the Sell screen, and anyone trying to
   add it gets "(item) is currently unavailable". Use this for something that's run out today instead of

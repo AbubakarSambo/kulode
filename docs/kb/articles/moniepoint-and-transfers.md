@@ -107,6 +107,10 @@ does exactly what **Apply to Order** does below. Use it rather than recording th
 under another payment type: doing that leaves the Moniepoint payment sitting in Unreconciled Transfers and
 the money looks unmatched.
 
+Close & Pay no longer has a payment type selected when it opens (it used to start on Cash). The cashier taps how
+the customer paid before the confirm button works, so a card or transfer is less often recorded as cash by
+an untouched default.
+
 ## Sorting out unmatched payments (Unreconciled Transfers)
 
 Each payment shows amount, time, why it didn't match, and for transfers the sender's name, bank and
