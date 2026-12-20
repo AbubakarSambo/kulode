@@ -44,6 +44,7 @@ import { OrgSwitcher } from './OrgSwitcher'
 import { MyPinModal } from './MyPinModal'
 import { TrialBanner } from '../shared/TrialBanner'
 import { ImpersonationBanner } from '../shared/ImpersonationBanner'
+import { SupportAgentChat } from '../admin/SupportAgentChat'
 import { SetupAccessBanner } from '../shared/SetupAccessBanner'
 import { useOrgSettingsSync } from '@/hooks/useOrgSettingsSync'
 import { useAnalyticsContext } from '@/hooks/useAnalyticsContext'
@@ -392,6 +393,9 @@ export function AppLayout() {
           </div>
         </div>
       )}
+
+        {/* Platform admin practice chat: renders only during a "View as" session */}
+        <SupportAgentChat />
 
         {/* More Options Drawer Overlay */}
         {moreOpen && (
