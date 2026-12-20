@@ -170,6 +170,16 @@ describe('SupportAgentChat', () => {
     expect(useAuthStore.getState().impersonationOrigin).not.toBeNull()
   })
 
+  it('does not crash on a draft that is missing its list fields', async () => {
+    draft.mockResolvedValue({ turnId: null, topic: 'x', reply: 'Plain reply', handoff: false, confidence: 'low' })
+    renderChat()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Open support agent' }))
+    await user.type(screen.getByLabelText('Question'), 'q')
+    await user.click(screen.getByRole('button', { name: /Ask/ }))
+    expect(await screen.findByText('Plain reply')).toBeInTheDocument()
+  })
+
   it('does not send an empty question', async () => {
     renderChat()
     await userEvent.setup().click(screen.getByRole('button', { name: 'Open support agent' }))

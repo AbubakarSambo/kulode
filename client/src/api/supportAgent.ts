@@ -1,5 +1,8 @@
 import axios, { AxiosError } from 'axios'
+import type { ApiResponse } from '@/types'
 
+// Every API response is wrapped as { success, data } by the server's transform interceptor, so the
+// payload is r.data.data (the same as every other module in this folder).
 // The support agent's endpoints are platform-admin only. During a "View as" session the app's own
 // token belongs to the restaurant's (read-only) Super Admin, so these calls carry the admin's parked
 // token instead. They use their own client, not apiClient, so the app-wide handling of 401 (which
@@ -44,10 +47,10 @@ export const supportAgentApi = {
     token: string,
     body: { organizationId: string; question: string; source: 'real' | 'synthetic' },
   ): Promise<SupportDraft> =>
-    http.post<SupportDraft>('/platform/support-agent/draft', body, auth(token)).then((r) => r.data),
+    http.post<ApiResponse<SupportDraft>>('/platform/support-agent/draft', body, auth(token)).then((r) => r.data.data),
 
   getTurn: (token: string, turnId: string): Promise<SupportTurn> =>
-    http.get<SupportTurn>(`/platform/support-agent/turns/${turnId}`, auth(token)).then((r) => r.data),
+    http.get<ApiResponse<SupportTurn>>(`/platform/support-agent/turns/${turnId}`, auth(token)).then((r) => r.data.data),
 
   recordOutcome: (token: string, turnId: string, body: { verdict: SupportVerdict; finalAnswerSent?: string }) =>
     http.patch(`/platform/support-agent/turns/${turnId}`, body, auth(token)).then((r) => r.data),
