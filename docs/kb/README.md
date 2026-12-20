@@ -25,3 +25,10 @@ What the Tarione support agent (and anyone answering customers) knows about the 
 
 "NEEDS REVIEW" anywhere means a person has to look: the script couldn't read something, or the code looks
 inconsistent.
+
+## The bundle the API reads
+
+The API deploys from `api/` alone, so it can't read this folder at runtime. `node scripts/kb/generate-kb.mjs`
+also writes `api/kb-bundle/knowledge-base.md`: every article and every generated file in one file, which the
+support agent loads. Changing an article means regenerating and committing the bundle; `--check` (and the
+"Support docs check" on a PR) fails when it is stale.
