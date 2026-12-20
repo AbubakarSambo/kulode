@@ -62,6 +62,19 @@ function parseAnswer(content: string): ModelAnswer | null {
   }
 }
 
+// The same arguments written in a different key order or with different spacing are the same call.
+function normalizeArgs(raw: string): string {
+  try {
+    const parsed = raw ? JSON.parse(raw) : {};
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return JSON.stringify(Object.fromEntries(Object.entries(parsed).sort(([a], [b]) => a.localeCompare(b))));
+    }
+    return JSON.stringify(parsed);
+  } catch {
+    return raw;
+  }
+}
+
 // Draft mode: a platform admin pastes a customer's question and names the business it is about; the
 // agent answers from the knowledge base and from read-only tools that read only that business. A
 // person reads every draft. Nothing here sends anything to a customer.
@@ -150,6 +163,7 @@ export class SupportAgentService {
     toolsUsed: string[],
   ): Promise<DraftResult> {
     let asked = false; // the format reminder is sent at most once per turn
+    const seen = new Map<string, string>(); // tool name + arguments -> the result already sent to the model
     for (let round = 1; round <= MAX_ROUNDS; round++) {
       const response = await this.trace.traceStep(
         handle,
@@ -202,8 +216,17 @@ export class SupportAgentService {
 
       messages.push({ role: 'assistant', content: message.content ?? null, tool_calls: message.tool_calls });
       for (const call of calls) {
-        toolsUsed.push(call.function.name);
-        messages.push({ role: 'tool', tool_call_id: call.id, content: await this.runTool(handle, organizationId, call.function.name, call.function.arguments) });
+        // The same tool with the same arguments runs once per draft, whether the model asks twice in
+        // one reply or again in a later round. A repeat gets the first result back (every call the
+        // model makes still needs an answer), and a tool that failed is not retried.
+        const key = `${call.function.name}:${normalizeArgs(call.function.arguments)}`;
+        let content = seen.get(key);
+        if (content === undefined) {
+          toolsUsed.push(call.function.name);
+          content = await this.runTool(handle, organizationId, call.function.name, call.function.arguments);
+          seen.set(key, content);
+        }
+        messages.push({ role: 'tool', tool_call_id: call.id, content });
       }
     }
     return this.unparsed('', toolsUsed, 'The agent used all its tool rounds without an answer');
