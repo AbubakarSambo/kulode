@@ -73,6 +73,10 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
   and record the verdict and what was actually sent. Every turn is traced to `agent_turns` / `agent_steps`.
   Checked once against the real model: it calls the tool, ignores an instruction planted in a menu item name,
   and a plain-text answer is retried once for the JSON format. Not a customer channel: nothing is sent to anyone.
+- Practice chat for platform admins (`client/src/components/admin/SupportAgentChat.tsx`): a floating chat that
+  shows only while a platform admin is in a "View as" session. Ask as the restaurant would, see the draft, the
+  tools it used and what they found, then mark it right, edited or wrong and save a corrected reply. It uses the
+  admin's own token, not the restaurant's, and the API wraps every response as `{ success, data }`.
 - The knowledge base is bundled for the API at `api/kb-bundle/knowledge-base.md` (the API deploys from `api/`
   alone, so it can't read `docs/kb`). `generate-kb.mjs` writes it and its `--check` fails a PR that leaves it
   stale, so changing an article means running `node scripts/kb/generate-kb.mjs` and committing the bundle.
@@ -124,18 +128,19 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
    in the account, and whether to hand off. Drafts and verdicts are kept outside the repo, in
    `~/.tarione-support/drafts.jsonl`, because they hold customer questions. Next: run real questions through
    it and use the verdicts to decide what to fix and which channel comes first.
-6. Read-only lookups, with tenant-scoping tests. Built: `diagnose_item_printing`, `get_account_context` (plan as
-   it is right now, read-only or not, restaurant or retail, which pages the plan closes; it takes no input
-   and reads only plan facts) and the loop that calls them (above). The agent was telling the admin to "check
-   the plan" because it could not see it; checked against the real model that it calls the account tool once
-   for plan questions and not for how-to questions. A regression set (22 invented cases, exact checks, `npm run support:eval`, see `api/src/modules/support-agent/eval/README.md`) is built: run it before merging a prompt, tool or KB change. No judge model yet; wait for about 30 verdicts from the practice chat. Still to build: more tools (Moniepoint payment match,
-   the signed-in person's role, why an order closed), prompt-injection and
-   cross-tenant tests against a real model, rate limits, and the replay set (the 13 synthetic questions in
-   the question log plus real ones, re-run when the prompt or `docs/kb` changes, comparing articles cited,
-   tool used and hand-off). To switch draft mode on in an environment: set `DEEPSEEK_API_KEY` and
-   `SUPPORT_AGENT_ENABLED=true` (staging has neither today). Then use it on real questions and record
-   verdicts through the PATCH endpoint. The local draft tool (item 5) still logs to a file, and its prompt is a
-   copy of `api/src/modules/support-agent/prompt.ts`: keep the shared rules in step.
+6. Read-only lookups, with tenant-scoping tests. Built: `diagnose_item_printing`, `get_account_context` (the plan
+   as it is right now, read-only or not, restaurant or retail, which pages the plan closes; it takes no input
+   and reads only plan facts) and the loop that calls them (above). The same tool with the same arguments runs
+   once per draft. The prompt (`support-agent-v3`) lists the topics the account tool is for and says not to use
+   it on how-to, printing, loyalty, online ordering or payment questions. A regression set (22 invented cases,
+   exact checks, no judge model; `npm run support:eval`, see `api/src/modules/support-agent/eval/README.md`) is
+   built: run it before merging a prompt, tool or KB change, and add a case when the practice chat gets
+   something wrong. Draft mode is switched on in production (the owner confirmed 2026-12-20, using the
+   practice chat there); staging has not been checked. Still to build: more tools (Moniepoint payment match,
+   the signed-in person's role, why an order closed), prompt-injection and cross-tenant tests against a real
+   model beyond the few in the regression set, rate limits, and a judge model once there are about 30 verdicts
+   from the practice chat to check it against. The local draft tool (item 5) still logs to a file, and its
+   prompt is a copy of `api/src/modules/support-agent/prompt.ts`: keep the shared rules in step.
 7. First customer channel, then the second.
 
 ## Working notes for whoever continues
