@@ -65,11 +65,20 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
   name and the signed-in business, it says why the item isn't printing (no category, category on no printer,
   no docket printer, agent offline, failed docket, prints at two printers, recently sent). It uses the same
   routing rule as the docket dispatcher (`printers/printing-routing.ts`, one function used by both), and its
-  tests cover a second business with an identically named item. Nothing calls it yet: no controller, no model
-  loop, no channel.
+  tests cover a second business with an identically named item.
+- Draft mode in the API: `POST /platform/support-agent/draft` (platform admins only, off unless
+  `SUPPORT_AGENT_ENABLED=true`, uses `DEEPSEEK_API_KEY`). A platform admin names the business and pastes the
+  question; a DeepSeek tool-calling loop (max 4 rounds) answers from the knowledge base and the diagnosis tool,
+  which only ever reads that business. `GET/PATCH /platform/support-agent/turns/:id` read a turn with its steps
+  and record the verdict and what was actually sent. Every turn is traced to `agent_turns` / `agent_steps`.
+  Checked once against the real model: it calls the tool, ignores an instruction planted in a menu item name,
+  and a plain-text answer is retried once for the JSON format. Not a customer channel: nothing is sent to anyone.
+- The knowledge base is bundled for the API at `api/kb-bundle/knowledge-base.md` (the API deploys from `api/`
+  alone, so it can't read `docs/kb`). `generate-kb.mjs` writes it and its `--check` fails a PR that leaves it
+  stale, so changing an article means running `node scripts/kb/generate-kb.mjs` and committing the bundle.
 - Trace tables `agent_turns` and `agent_steps` and `AgentTraceService`: one row per customer message plus its
   tool calls, with questions and answers stored redacted (phones, emails, amounts) and tool results kept as
-  finding codes and counts. Nothing writes to them yet.
+  finding codes and counts. The draft-mode endpoint writes to them.
 - Draft prompt (`scripts/support/draft.mjs`): money questions now get the self-serve steps before a hand-off.
 
 ## Open questions for the owner
@@ -115,13 +124,14 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
    in the account, and whether to hand off. Drafts and verdicts are kept outside the repo, in
    `~/.tarione-support/drafts.jsonl`, because they hold customer questions. Next: run real questions through
    it and use the verdicts to decide what to fix and which channel comes first.
-6. Read-only lookups, with tenant-scoping tests. Started: `diagnose_item_printing` (above). Still to build: the
-   model loop that calls it, more tools (Moniepoint payment match, plan and role), and a way for the loop to
-   read KB articles at runtime. `docs/kb` is outside `api/`, so check it is present in the production API
-   deploy before relying on it; otherwise bundle the articles at build time.
-   Observability to add with the loop: record each turn and step through `AgentTraceService`, add prompt
-   version and KB commit, and make the draft tool write the same record. Replay set: the 13 synthetic questions
-   in the question log plus real ones, re-run when the prompt or `docs/kb` changes.
+6. Read-only lookups, with tenant-scoping tests. Started: `diagnose_item_printing`, and the loop that calls it
+   (above). Still to build: more tools (Moniepoint payment match, plan and role), prompt-injection and
+   cross-tenant tests against a real model, rate limits, and the replay set (the 13 synthetic questions in
+   the question log plus real ones, re-run when the prompt or `docs/kb` changes, comparing articles cited,
+   tool used and hand-off). To switch draft mode on in an environment: set `DEEPSEEK_API_KEY` and
+   `SUPPORT_AGENT_ENABLED=true` (staging has neither today). Then use it on real questions and record
+   verdicts through the PATCH endpoint. The local draft tool (item 5) still logs to a file, and its prompt is a
+   copy of `api/src/modules/support-agent/prompt.ts`: keep the shared rules in step.
 7. First customer channel, then the second.
 
 ## Working notes for whoever continues
