@@ -33,12 +33,13 @@ describe('previousComparableRange', () => {
 
 describe('getTodayTakings', () => {
   type Agg = { _count: number; _sum: { total: number | null } };
-  const setup = (paid: Agg, open: Agg, showTakingsStrip = true) => {
+  const setup = (paid: Agg, open: Agg, showTakingsStrip = true, returned: number | null = null) => {
     const prisma = {
       organization: {
         findUnique: jest.fn().mockResolvedValue({ shiftStartTime: '08:00', shiftEndTime: '02:00', showTakingsStrip }),
       },
       order: { aggregate: jest.fn().mockResolvedValueOnce(paid).mockResolvedValueOnce(open) },
+      saleReturn: { aggregate: jest.fn().mockResolvedValue({ _sum: { refundAmount: returned } }) },
     };
     return { prisma, service: new PosDashboardService(prisma as never) };
   };
@@ -50,6 +51,13 @@ describe('getTodayTakings', () => {
     expect(result.paid).toEqual({ count: 3, amount: 15000 });
     expect(result.open).toEqual({ count: 2, amount: 4500 });
     expect(result.total).toBe(19500);
+  });
+
+  it("takes goods returned today off today's paid total", async () => {
+    const { service } = setup({ _count: 3, _sum: { total: 15000 } }, { _count: 0, _sum: { total: null } }, true, 3225);
+    const result = await service.getTodayTakings('org-1');
+    if (!result.enabled) throw new Error('expected enabled');
+    expect(result.paid.amount).toBe(11775);
   });
 
   it('counts awaiting-payment orders as open, by when they were created, scoped to the branch', async () => {

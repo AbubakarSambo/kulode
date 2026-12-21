@@ -253,3 +253,70 @@ export function formatBillEscPos(receipt: BillReceipt, paperWidthMm = 80): strin
 
   return out.join('');
 }
+
+/** What a return receipt shows. Built by SaleReturnsService.getReturnReceipt. */
+export interface ReturnReceipt {
+  returnNumber: string;
+  /** The ticket number of the sale the goods came from. */
+  receiptNumber: string;
+  createdAt: Date | string;
+  customer?: { name: string; phone?: string | null } | null;
+  handledBy?: string | null;
+  approvedBy?: string | null;
+  reason: string;
+  /** A payment method name, or WALLET for store credit. */
+  refundMethod: string;
+  lines: Array<{ name: string; quantity: number; amount: number; restocked: boolean }>;
+  refundAmount: number;
+  vatAmount: number;
+  organization: BillReceipt['organization'];
+}
+
+/** The same way a return is described on screen and on paper. */
+export function returnRefundLabel(refundMethod: string): string {
+  if (refundMethod === 'WALLET') return 'Store credit';
+  return refundMethod
+    .split('_')
+    .map((w) => (/^[A-Z0-9]+$/.test(w) ? w.charAt(0) + w.slice(1).toLowerCase() : w))
+    .join(' ');
+}
+
+export function formatReturnEscPos(receipt: ReturnReceipt, paperWidthMm = 80): string {
+  const width = charsPerLine(paperWidthMm);
+  const divider = `${'-'.repeat(width)}\n`;
+  const org = receipt.organization;
+  const currency = ascii(org.currency || 'NGN');
+  const out: string[] = [];
+
+  out.push(INIT);
+  out.push(CENTER, BOLD_ON, DOUBLE_HEIGHT_ON, centered(org.name, width), DOUBLE_HEIGHT_OFF, BOLD_OFF, LEFT);
+  out.push(divider);
+  out.push(row('Return', receipt.returnNumber, width));
+  out.push(row('Sale', receipt.receiptNumber, width));
+  out.push(row('Date', dateTime(receipt.createdAt), width));
+  if (receipt.handledBy) out.push(row('Handled by', receipt.handledBy, width));
+  if (receipt.approvedBy && receipt.approvedBy !== receipt.handledBy) out.push(row('Approved by', receipt.approvedBy, width));
+  if (receipt.customer) {
+    const { name, phone } = receipt.customer;
+    out.push(row('Customer', phone ? `${name} (${phone})` : name, width));
+  }
+  out.push(divider);
+  out.push(CENTER, BOLD_ON, 'Return Receipt\n', BOLD_OFF, LEFT, '\n');
+
+  for (const line of receipt.lines) {
+    out.push(BOLD_ON, row(`${line.quantity} x ${line.name}`, money(line.amount), width), BOLD_OFF);
+    if (!line.restocked) out.push('    written off\n');
+  }
+  out.push(divider);
+  if (receipt.vatAmount > 0) out.push(row('Includes VAT', money(receipt.vatAmount), width));
+  out.push(BOLD_ON, DOUBLE_HEIGHT_ON, row('REFUND', `${currency} ${money(receipt.refundAmount)}`, width), DOUBLE_HEIGHT_OFF, BOLD_OFF);
+  out.push(row('Paid back as', returnRefundLabel(receipt.refundMethod), width));
+  out.push(divider);
+  out.push(...wrap(`Reason: ${ascii(receipt.reason)}`, width).map((l) => `${l}\n`));
+  out.push(divider);
+  if (org.address) out.push(CENTER, centered(org.address, width));
+  if (org.phone) out.push(CENTER, centered(`Tel: ${org.phone}`, width));
+  out.push(LEFT, FEED_LINES, CUT);
+
+  return out.join('');
+}

@@ -86,7 +86,16 @@ function Headline({ report }: { report: SalesReport }) {
         <Tile
           label="Total sales"
           value={formatCurrency(h.grossSales)}
-          sub={h.discounts > 0 ? `Net ${formatCurrency(h.netSales)} after discounts` : 'Before discounts, excl. tax'}
+          sub={
+            <>
+              {h.discounts > 0 ? `Net ${formatCurrency(h.netSales)} after discounts` : 'Before discounts, excl. tax'}
+              {h.returns ? (
+                <span className="block font-medium text-foreground">
+                  {formatCurrency(h.netSalesAfterReturns ?? h.netSales)} after {formatCurrency(h.returns)} of returns
+                </span>
+              ) : null}
+            </>
+          }
         />
         <Tile label="Orders" value={h.orders.toLocaleString()} sub="Closed and paid" />
         <Tile label="Avg check" value={wholeMoney(h.avgCheck)} sub="Sales ÷ orders" />
@@ -438,7 +447,7 @@ function Staff({ report }: { report: SalesReport }) {
 }
 
 function Controls({ report }: { report: SalesReport }) {
-  const { voids, discounts } = report.controls
+  const { voids, discounts, returns } = report.controls
   const voidsHigh = voids.percentOfSales > 1
   return (
     <section>
@@ -460,11 +469,11 @@ function Controls({ report }: { report: SalesReport }) {
           value={formatCurrency(discounts.amount)}
           sub={`${discounts.count} discounted order${discounts.count === 1 ? '' : 's'}`}
         />
-        {report.returns && report.returns.count > 0 && (
+        {returns && returns.count > 0 && (
           <Tile
             label="Returns"
-            value={formatCurrency(report.returns.amount)}
-            sub={`${report.returns.count} return${report.returns.count === 1 ? '' : 's'} · counted on the day goods came back, not in sales above`}
+            value={formatCurrency(returns.amount)}
+            sub={`${returns.count} return${returns.count === 1 ? '' : 's'}, taken off sales on the day goods came back`}
           />
         )}
       </div>
@@ -523,7 +532,7 @@ function Taxes({ report }: { report: SalesReport }) {
             </tfoot>
           </Table>
           <p className="mt-2 text-[11px] text-muted-foreground">
-            Amounts are as charged on each order when it was placed. Taxable sales are the net sales (after discounts) of the orders each charge applied to.
+            {report.taxes.vatReturned ? `VAT paid back on returned goods: ${formatCurrency(report.taxes.vatReturned)}, so VAT after returns is ${formatCurrency(report.taxes.vatAfterReturns ?? 0)}. ` : ''}Amounts are as charged on each order when it was placed. Taxable sales are the net sales (after discounts) of the orders each charge applied to.
           </p>
         </>
       )}

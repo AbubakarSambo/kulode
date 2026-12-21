@@ -407,6 +407,8 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 | POST | `/orders/:id/close` | `PAYMENT_TAKE` |  |
 | POST | `/orders/:id/reassign-payment` | `PAYMENT_REASSIGN` |  |
 | GET | `/orders/:id/returns` | `ORDER_RETURN` |  |
+| GET | `/orders/:id/returns/:returnId/receipt-data` | `ORDER_RETURN` |  |
+| POST | `/orders/:id/returns/:returnId/print` | `ORDER_RETURN` |  |
 | POST | `/orders/:id/returns` | `ORDER_RETURN` |  |
 | POST | `/orders/:id/move-to-customer` | `ORDER_MOVE_TO_CUSTOMER` |  |
 | POST | `/orders/:id/paystack-checkout` | `PAYMENT_TAKE` |  |

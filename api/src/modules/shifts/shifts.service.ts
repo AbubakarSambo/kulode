@@ -396,11 +396,17 @@ export class ShiftsService {
       deposits += deposit;
     }
 
+    // Goods taken back during the shift come off its sales. A wallet refund of a sale that was paid
+    // from the wallet also comes off "paid from wallet", since that spending was given back; a wallet
+    // refund of any other sale is store credit the business now owes.
+    const returned = await this.returnsBetween(organizationId, openedAt, closedAt);
+    paidFromWallet = Math.max(0, paidFromWallet - returned.walletPaidRefunds);
+
     const closedPaidTotal = toNumber(closedPaidAgg._sum.total ?? 0);
     const closedUnpaidTotal = toNumber(closedUnpaidAgg._sum.total ?? 0);
     const closedUnpaidOutstanding = closedUnpaidTotal - toNumber(closedUnpaidAgg._sum.amountPaid ?? 0);
     const orderCount = closedPaidAgg._count.id + closedUnpaidAgg._count.id;
-    const totalSales = closedPaidTotal + closedUnpaidTotal;
+    const totalSales = closedPaidTotal + closedUnpaidTotal - returned.total;
     const avgOrder = orderCount > 0 ? totalSales / orderCount : 0;
     const collections = bucketCollections(breakdown);
     const totalReceived = collections.card + collections.transfer + collections.cash + collections.other;
@@ -451,6 +457,7 @@ export class ShiftsService {
           title: 'Sales',
           rows: [
             { label: 'Total sales', value: currency(totalSales) },
+            ...(returned.total > 0 ? [{ label: 'Returns (already taken off)', value: currency(returned.total) }] : []),
             { label: 'Orders', value: String(orderCount) },
             { label: 'Average order', value: currency(avgOrder) },
           ],
@@ -472,6 +479,7 @@ export class ShiftsService {
             { label: 'Credit sales', value: currency(creditSales) },
             { label: 'Credit repayments', value: currency(creditRepayments) },
             { label: 'Wallet top-ups', value: currency(deposits) },
+            ...(returned.storeCreditIssued > 0 ? [{ label: 'Store credit issued', value: currency(returned.storeCreditIssued) }] : []),
           ],
         },
         { title: 'Cash drawer', rows: [{ label: 'Variance', value: currency(variance) }] },
@@ -497,6 +505,31 @@ export class ShiftsService {
       }
     }
   }
+  // Goods taken back between two moments: the total paid back, the part given back to a wallet that
+  // had paid for the sale, and the part issued as store credit against a sale paid another way.
+  private async returnsBetween(organizationId: string, from: Date, to: Date) {
+    const returns = await this.prisma.saleReturn.findMany({
+      where: { organizationId, createdAt: { gte: from, lte: to } },
+      select: {
+        refundAmount: true,
+        refundMethod: true,
+        order: { select: { payments: { select: { paymentMethod: true, amount: true } } } },
+      },
+    });
+    let total = 0;
+    let walletPaidRefunds = 0;
+    let storeCreditIssued = 0;
+    for (const r of returns) {
+      const amount = toNumber(r.refundAmount);
+      total += amount;
+      if (r.refundMethod !== 'WALLET') continue;
+      const paidByWallet = r.order.payments.some((p) => p.paymentMethod === 'WALLET' && toNumber(p.amount) > 0);
+      if (paidByWallet) walletPaidRefunds += amount;
+      else storeCreditIssued += amount;
+    }
+    return { total, walletPaidRefunds, storeCreditIssued };
+  }
+
   // Month-to-date block of the shift report, from the 1st of the shift's month to its close. Same
   // definitions as the shift's own figures, just over the longer window:
   //  - sales: totals of orders closed paid or unpaid;
@@ -547,8 +580,9 @@ export class ShiftsService {
     }
 
     const unpaidOutstanding = toNumber(unpaidAgg._sum.total ?? 0) - toNumber(unpaidAgg._sum.amountPaid ?? 0);
+    const returned = await this.returnsBetween(organizationId, monthStart, closedAt);
     return {
-      sales: toNumber(closedAgg._sum.total ?? 0),
+      sales: toNumber(closedAgg._sum.total ?? 0) - returned.total,
       payments: toNumber(paymentsAgg._sum.amount ?? 0) + toNumber(topUpsAgg._sum.amount ?? 0),
       credits: unpaidOutstanding + walletCredit,
     };

@@ -85,6 +85,22 @@ function isNoResponseError(err: unknown): boolean {
   return !axiosErr.response
 }
 
+export interface ReturnReceiptData {
+  returnNumber: string
+  receiptNumber: string
+  createdAt: string
+  customer?: { name: string; phone?: string | null } | null
+  handledBy?: string | null
+  approvedBy?: string | null
+  reason: string
+  /** A payment method name, or WALLET for store credit. */
+  refundMethod: string
+  lines: Array<{ name: string; quantity: number; amount: number; restocked: boolean }>
+  refundAmount: number
+  vatAmount: number
+  organization: { name: string; email?: string | null; phone?: string | null; address?: string | null }
+}
+
 export const ordersApi = {
   list: async (filter?: OrderFilter): Promise<PaginatedResponse<Order>> => {
     const response = await apiClient.get<ApiResponse<PaginatedResponse<Order>>>('/orders', {
@@ -315,6 +331,20 @@ export const ordersApi = {
   ): Promise<Order> => {
     const clientRequestId = crypto.randomUUID()
     const response = await apiClient.post<ApiResponse<Order>>(`/orders/${id}/move-to-customer`, { ...data, clientRequestId })
+    return response.data.data
+  },
+
+  /** What a return receipt shows. */
+  getReturnReceiptData: async (id: string, returnId: string): Promise<ReturnReceiptData> => {
+    const response = await apiClient.get<ApiResponse<ReturnReceiptData>>(`/orders/${id}/returns/${returnId}/receipt-data`)
+    return response.data.data
+  },
+
+  /** Sends a return receipt to the bill printer(s). `queued: false` means print it in the browser. */
+  printReturnReceipt: async (id: string, returnId: string): Promise<BillPrintResult> => {
+    const response = await apiClient.post<ApiResponse<BillPrintResult>>(`/orders/${id}/returns/${returnId}/print`, undefined, {
+      timeout: BILL_PRINT_TIMEOUT_MS,
+    })
     return response.data.data
   },
 

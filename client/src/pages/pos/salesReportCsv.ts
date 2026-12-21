@@ -25,6 +25,9 @@ export function salesReportToCsv(r: SalesReport): string {
     ['Gross sales', 'Discounts', 'Net sales', 'Orders', 'Avg check', 'Items sold', 'Items per order', `Change vs ${r.comparison.label} %`],
     [[h.grossSales, h.discounts, h.netSales, h.orders, h.avgCheck, h.itemsSold, h.itemsPerOrder, r.comparison.changePercent ?? '']],
   )
+  if (h.returns) {
+    block('Returns', ['Returned (excl. VAT)', 'Net sales after returns', 'VAT returned'], [[h.returns, h.netSalesAfterReturns ?? '', r.taxes.vatReturned ?? '']])
+  }
   block(
     'Taxes',
     ['Charge', 'Amount', 'Orders', 'Taxable sales'],
@@ -66,7 +69,7 @@ export function salesReportToCsv(r: SalesReport): string {
     [
       ['Voids', r.controls.voids.amount, r.controls.voids.count],
       ['Discounts', r.controls.discounts.amount, r.controls.discounts.count],
-      ...(r.returns && r.returns.count > 0 ? [['Returns', r.returns.amount, r.returns.count]] : []),
+      ...(r.controls.returns && r.controls.returns.count > 0 ? [['Returns', r.controls.returns.amount, r.controls.returns.count]] : []),
     ],
   )
 

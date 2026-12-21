@@ -99,12 +99,15 @@ export interface SalesReport {
     grossSales: number
     discounts: number
     netSales: number
+    /** Goods taken back in the period, VAT excluded. Absent on older responses. */
+    returns?: number
+    netSalesAfterReturns?: number
     orders: number
     avgCheck: number
     itemsSold: number
     itemsPerOrder: number
   }
-  taxes: { vat: SalesTaxRow; entertainmentTax: SalesTaxRow; serviceCharge: SalesTaxRow; totalTax: number }
+  taxes: { vat: SalesTaxRow; entertainmentTax: SalesTaxRow; serviceCharge: SalesTaxRow; totalTax: number; vatReturned?: number; vatAfterReturns?: number }
   delivery?: { total: number; orders: number; areas: { name: string; orders: number; amount: number }[] }
   /** Balances are as of now; added/repaid cover the report's period. */
   customerDebt: {
@@ -121,11 +124,11 @@ export interface SalesReport {
   orderTypes: Array<{ name: string; orders: number; sales: number; salesPercent: number }>
   payments: { total: number; methods: Array<{ method: string; amount: number; percent: number }> }
   staff: Array<{ id: string | null; name: string; orders: number; sales: number; avgCheck: number; voids: number; voidAmount: number; discounts: number }>
-  /** Goods taken back in the period, on the day of the return. Absent on older responses. */
-  returns?: { count: number; amount: number; vat: number }
   controls: {
     voids: { amount: number; count: number; percentOfSales: number }
     discounts: { amount: number; count: number }
+    /** amount is what was paid back (VAT included); net is the sales it takes off. */
+    returns?: { amount: number; net: number; vat: number; count: number }
   }
 }
 

@@ -189,8 +189,14 @@ have goods returned.
   transfer refund lowers that shift's expected takings, so the till still balances. For a card, Paystack or
   Moniepoint payment Tarione only **records** the refund; the business sends the money itself.
 - **The record:** the original sale is not changed. The return is listed under it with who made it, who
-  approved it, why, the amount and how it was paid back. The sales report shows returns in its **Controls** block,
-  counted on the day the goods came back. They are not taken off the original day's sales.
+  approved it, why, the amount and how it was paid back. **Print return receipt** under each return prints a slip
+  for the customer: to a bill printer set up under Printers, or through the browser's print window if there is
+  none or the print agent is offline.
+- **The numbers:** a return comes off the sales on the day the goods came back. A day that has closed never
+  changes. The sales report shows **Net of returns** under Total sales, the VAT paid back under Taxes, and a
+  **Returns** tile under Controls. The Dashboard's sales and the Today strip go down by the amount paid back, and
+  the shift-close report takes returns off the shift's sales. Money paid back in cash or by transfer also lowers
+  that payment method's total.
 - Only a **Paid** sale can have items returned, and only in a retail business. A restaurant order can't.
 
 ## Bills and receipts
@@ -233,6 +239,8 @@ business has switched that on; see `moniepoint-and-transfers.md`.
 - Not checked yet: what happens to a part payment when a part-paid order is voided.
 - Returns: `SaleReturnsService.returnItems` (`api/src/modules/orders/sale-returns.service.ts`). A cash, transfer
   or card refund is a **negative Payment** dated now, which is how the shift cash-up picks it up. Store credit
-  is a wallet `REFUND` and no Payment. Known gap: a refund of a wallet-paid sale credits the wallet but does not
-  reverse the original wallet charge in the shift report's wallet-charges figure, and the order's own total and
-  `amountPaid` stay as sold, so order-based sales and VAT figures don't drop; only the Returns figure shows it.
+  is a wallet `REFUND` and no Payment. The order's own `total` and `amountPaid` stay as sold: reports net returns
+  by date through `SaleReturn` (sales report builder, `pos-dashboard.service.ts`, shift summary in
+  `shifts.service.ts`). In the shift summary a wallet refund of a sale that was paid from the wallet comes off
+  "paid from wallet"; a wallet refund of any other sale shows as "Store credit issued" in the email. Returns need
+  a connection (not queued offline).

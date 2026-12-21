@@ -1,7 +1,7 @@
 import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AnalyticsService } from '../analytics/analytics.service';
-import { BillReceipt, formatBillEscPos } from './bill-escpos';
+import { BillReceipt, ReturnReceipt, formatBillEscPos, formatReturnEscPos } from './bill-escpos';
 import { AGENT_ONLINE_WINDOW_MS } from './print-agent.guard';
 import { printerRoutesItem } from './printing-routing';
 
@@ -210,6 +210,24 @@ export class PrintingService {
     receipt: BillReceipt,
     orderId: string | null,
   ): Promise<{ queued: boolean; agentOffline?: boolean; printers: string[]; jobIds: string[] }> {
+    return this.queueEscPos(organizationId, orderId, receipt.table?.name ?? null, (width) => formatBillEscPos(receipt, width));
+  }
+
+  // The same for the slip handed over when goods are taken back, which goes to the bill printers too.
+  async queueReturnReceipt(
+    organizationId: string,
+    receipt: ReturnReceipt,
+    orderId: string,
+  ): Promise<{ queued: boolean; agentOffline?: boolean; printers: string[]; jobIds: string[] }> {
+    return this.queueEscPos(organizationId, orderId, null, (width) => formatReturnEscPos(receipt, width));
+  }
+
+  private async queueEscPos(
+    organizationId: string,
+    orderId: string | null,
+    tableName: string | null,
+    render: (paperWidthMm: number) => string,
+  ): Promise<{ queued: boolean; agentOffline?: boolean; printers: string[]; jobIds: string[] }> {
     const printers = await this.prisma.printer.findMany({
       where: { organizationId, isActive: true, printsBills: true },
       orderBy: { name: 'asc' },
@@ -236,10 +254,10 @@ export class PrintingService {
             payload: {
               type: 'BILL',
               orderId,
-              tableName: receipt.table?.name ?? null,
+              tableName,
               station: printer.station,
               printedAt: new Date().toISOString(),
-              escposText: Buffer.from(formatBillEscPos(receipt, printer.paperWidthMm), 'binary').toString('base64'),
+              escposText: Buffer.from(render(printer.paperWidthMm), 'binary').toString('base64'),
             },
           },
         }),

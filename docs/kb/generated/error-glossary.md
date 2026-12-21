@@ -6,7 +6,7 @@ Every error message the API sends back, grouped by area. Most are shown to the u
 
 Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 conflict.
 
-458 messages; 10 have a meaning and fix.
+459 messages; 10 have a meaning and fix.
 
 ## ai
 
@@ -395,6 +395,7 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | Refund by {refundMethod}: this sale wasn't paid that way. Pick one of: {[...usable].join(', ')} | 400 |  |  | `modules/orders/sale-returns.service.ts` |
 | Remove the loyalty reward items before changing the customer | 400 | `ORDER_HAS_REWARDS` |  | `modules/orders/orders.service.ts` |
 | Remove the member discount before changing the customer | 400 | `ORDER_HAS_MEMBER_DISCOUNT` |  | `modules/orders/orders.service.ts` |
+| Return not found | 404 |  |  | `modules/orders/sale-returns.service.ts` |
 | Returns are for retail sales | 400 |  |  | `modules/orders/sale-returns.service.ts` |
 | Reward not found | 404 |  |  | `modules/orders/orders.service.ts` |
 | Store credit needs a customer on the sale. Attach one first, or refund another way | 400 |  |  | `modules/orders/sale-returns.service.ts` |

@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Minus, Plus, Undo2 } from 'lucide-react'
+import { Minus, Plus, Printer, Undo2 } from 'lucide-react'
 import { Modal } from '@/components/shared/Modal'
 import { Button, Input, Label } from '@/components/ui'
 import { ApproverPinField, APPROVER_PIN } from '@/components/pos/ApproverPinField'
 import { ordersApi } from '@/api'
+import { printReturnReceipt } from '@/lib/printReturnReceipt'
 import { estimateReturnRefund } from '@/lib/returnRefund'
 import { formatCurrency, formatPaymentMethod } from '@/lib/utils'
 import type { Order } from '@/types'
@@ -131,6 +132,13 @@ export function OrderReturns({ order, needsApproval }: Props) {
                   {r.createdBy ? ` · ${r.createdBy}` : ''}
                   {r.approvedBy && r.approvedBy !== r.createdBy ? `, approved by ${r.approvedBy}` : ''}
                 </p>
+                <button
+                  type="button"
+                  onClick={() => printReturnReceipt(order.id, r.id).catch(() => toast.error('Could not print the return receipt'))}
+                  className="mt-1 flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                >
+                  <Printer className="h-3.5 w-3.5" /> Print return receipt
+                </button>
               </li>
             ))}
           </ul>

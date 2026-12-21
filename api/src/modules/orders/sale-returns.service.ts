@@ -2,6 +2,8 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { WalletService } from '../wallet/wallet.service';
+import { PrintingService } from '../printers';
+import type { ReturnReceipt } from '../printers';
 import { runIdempotent } from '../../common';
 import { OrdersService } from './orders.service';
 import { ReturnItemsDto } from './dto/return-items.dto';
@@ -24,6 +26,7 @@ export class SaleReturnsService {
     private readonly prisma: PrismaService,
     private readonly ordersService: OrdersService,
     private readonly walletService: WalletService,
+    private readonly printingService: PrintingService,
   ) {}
 
   /** Returns already made on an order, newest first, with the names of who made and approved them. */
@@ -58,6 +61,54 @@ export class SaleReturnsService {
         restocked: l.restocked,
       })),
     }));
+  }
+
+  /** What the return receipt shows, for printing in the browser or on a receipt printer. */
+  async getReturnReceipt(organizationId: string, orderId: string, returnId: string): Promise<ReturnReceipt> {
+    const saleReturn = await this.prisma.saleReturn.findFirst({
+      where: { id: returnId, orderId, organizationId },
+      include: {
+        lines: true,
+        order: { select: { id: true, customer: { select: { name: true, phone: true } } } },
+        organization: {
+          select: { name: true, email: true, phone: true, address: true, currency: true, receiptFooterMessage: true },
+        },
+      },
+    });
+    if (!saleReturn) throw new NotFoundException('Return not found');
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: [saleReturn.createdById, saleReturn.approvedById] } },
+      select: { id: true, firstName: true, lastName: true },
+    });
+    const nameOf = (id: string) => {
+      const u = users.find((x) => x.id === id);
+      return u ? `${u.firstName} ${u.lastName}`.trim() : null;
+    };
+    return {
+      returnNumber: saleReturn.id.slice(0, 8).toUpperCase(),
+      receiptNumber: `ORD-${saleReturn.order.id.slice(0, 5).toUpperCase()}`,
+      createdAt: saleReturn.createdAt,
+      customer: saleReturn.order.customer,
+      handledBy: nameOf(saleReturn.createdById),
+      approvedBy: nameOf(saleReturn.approvedById),
+      reason: saleReturn.reason,
+      refundMethod: saleReturn.refundMethod,
+      lines: saleReturn.lines.map((l) => ({
+        name: l.itemName,
+        quantity: toNumber(l.quantity),
+        amount: toNumber(l.refundAmount),
+        restocked: l.restocked,
+      })),
+      refundAmount: toNumber(saleReturn.refundAmount),
+      vatAmount: toNumber(saleReturn.vatAmount),
+      organization: saleReturn.organization,
+    };
+  }
+
+  /** Sends the return receipt to the bill printers. `queued: false` means print it in the browser instead. */
+  async printReturnReceipt(organizationId: string, orderId: string, returnId: string) {
+    const receipt = await this.getReturnReceipt(organizationId, orderId, returnId);
+    return this.printingService.queueReturnReceipt(organizationId, receipt, orderId);
   }
 
   async returnItems(

@@ -1,4 +1,4 @@
-import { BillReceipt, charsPerLine, formatBillEscPos } from './bill-escpos';
+import { BillReceipt, charsPerLine, formatBillEscPos, formatReturnEscPos } from './bill-escpos';
 import { PrintingService } from './printing.service';
 
 const receipt = (overrides: Partial<BillReceipt> = {}): BillReceipt => ({
@@ -191,5 +191,42 @@ describe('PrintingService docket dispatch', () => {
       expect.objectContaining({ where: { organizationId: 'org-1', isActive: true, printsDockets: true } }),
     );
     expect(prisma.printJob.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('formatReturnEscPos', () => {
+  const receipt = {
+    returnNumber: 'AB12CD34',
+    receiptNumber: 'EF56GH78',
+    createdAt: '2026-12-22T10:00:00.000Z',
+    customer: { name: 'Ada', phone: '0800' },
+    handledBy: 'Tolu Cashier',
+    approvedBy: 'Bayo Manager',
+    reason: 'Wrong size',
+    refundMethod: 'BANK_TRANSFER',
+    lines: [
+      { name: 'Panadol', quantity: 1, amount: 3225, restocked: true },
+      { name: 'Soap', quantity: 2, amount: 2000, restocked: false },
+    ],
+    refundAmount: 5225,
+    vatAmount: 365,
+    organization: { name: 'Meridian Pharmacy', currency: 'NGN', address: '1 Main St' },
+  };
+
+  it('lays out the return, what was refunded and how', () => {
+    const text = formatReturnEscPos(receipt, 80);
+    expect(text).toContain('Return Receipt');
+    expect(text).toContain('1 x Panadol');
+    expect(text).toContain('3,225.00');
+    expect(text).toContain('written off');
+    expect(text).toContain('REFUND');
+    expect(text).toContain('NGN 5,225.00');
+    expect(text).toContain('Bank Transfer');
+    expect(text).toContain('Approved by');
+    expect(text).toContain('Reason: Wrong size');
+  });
+
+  it('calls a wallet refund store credit', () => {
+    expect(formatReturnEscPos({ ...receipt, refundMethod: 'WALLET' }, 58)).toContain('Store credit');
   });
 });

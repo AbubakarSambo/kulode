@@ -328,6 +328,26 @@ export class OrdersController {
     return this.saleReturnsService.listForOrder(user.organizationId, id);
   }
 
+  @Get(':id/returns/:returnId/receipt-data')
+  @Can('ORDER_RETURN')
+  returnReceiptData(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('returnId', ParseUUIDPipe) returnId: string,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    return this.saleReturnsService.getReturnReceipt(user.organizationId, id, returnId);
+  }
+
+  @Post(':id/returns/:returnId/print')
+  @Can('ORDER_RETURN')
+  printReturnReceipt(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('returnId', ParseUUIDPipe) returnId: string,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    return this.saleReturnsService.printReturnReceipt(user.organizationId, id, returnId);
+  }
+
   @Post(':id/returns')
   @Can('ORDER_RETURN')
   returnItems(

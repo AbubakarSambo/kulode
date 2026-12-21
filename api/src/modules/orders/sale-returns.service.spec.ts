@@ -43,7 +43,7 @@ function setup(over: { posMode?: string; status?: string; customerId?: string | 
   };
   const orders: any = { resolveApprover: jest.fn().mockResolvedValue('boss') };
   const wallet: any = { credit: jest.fn() };
-  const service = new SaleReturnsService(prisma, orders, wallet);
+  const service = new SaleReturnsService(prisma, orders, wallet, {} as any);
   return { service, prisma, tx, orders, wallet };
 }
 

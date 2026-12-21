@@ -85,7 +85,7 @@ What each level adds (POS):
 | Role | Adds |
 |---|---|
 | Waiter | Take orders, split to a new bill, move items, mark ready for payment, see their own item sales, leaderboard, save customer phone numbers, enrol loyalty members |
-| Cashier | Take payments, merge orders, void and discount (with a supervisor's PIN), open and close shifts, wallet top-ups, unreconciled transfers, POS payments list, all staff's item sales, add menu items and categories, handle online orders (including declining ones not yet accepted) |
+| Cashier | Take payments, merge orders, void and discount (with a supervisor's PIN), take goods back on a retail sale (with a supervisor's PIN), open and close shifts, wallet top-ups, unreconciled transfers, POS payments list, all staff's item sales, add menu items and categories, handle online orders (including declining ones not yet accepted) |
 | Supervisor | Approve voids and discounts with their own PIN, POS dashboard, reassign payments, key in phone numbers for others, link a customer added from a transfer to an existing one |
 | Manager | Menu, table, order type and payment type setup; sales report; open a shift after the fact; wallet adjustments and customer credit limits; move items of a paid wallet order to another customer; stock restocks; add and manage floor staff; see everyone's leaderboard amounts; mark online order refunds |
 | Admin | Settings (printers, Moniepoint, loyalty, online ordering, delivery areas, year in review), billing, AI Chat, leaderboard and phone-collection setup, product setup, manage all staff except admins |
@@ -2207,8 +2207,14 @@ have goods returned.
   transfer refund lowers that shift's expected takings, so the till still balances. For a card, Paystack or
   Moniepoint payment Tarione only **records** the refund; the business sends the money itself.
 - **The record:** the original sale is not changed. The return is listed under it with who made it, who
-  approved it, why, the amount and how it was paid back. The sales report shows returns in its **Controls** block,
-  counted on the day the goods came back. They are not taken off the original day's sales.
+  approved it, why, the amount and how it was paid back. **Print return receipt** under each return prints a slip
+  for the customer: to a bill printer set up under Printers, or through the browser's print window if there is
+  none or the print agent is offline.
+- **The numbers:** a return comes off the sales on the day the goods came back. A day that has closed never
+  changes. The sales report shows **Net of returns** under Total sales, the VAT paid back under Taxes, and a
+  **Returns** tile under Controls. The Dashboard's sales and the Today strip go down by the amount paid back, and
+  the shift-close report takes returns off the shift's sales. Money paid back in cash or by transfer also lowers
+  that payment method's total.
 - Only a **Paid** sale can have items returned, and only in a retail business. A restaurant order can't.
 
 ## Bills and receipts
@@ -2251,9 +2257,11 @@ business has switched that on; see `moniepoint-and-transfers.md`.
 - Not checked yet: what happens to a part payment when a part-paid order is voided.
 - Returns: `SaleReturnsService.returnItems` (`api/src/modules/orders/sale-returns.service.ts`). A cash, transfer
   or card refund is a **negative Payment** dated now, which is how the shift cash-up picks it up. Store credit
-  is a wallet `REFUND` and no Payment. Known gap: a refund of a wallet-paid sale credits the wallet but does not
-  reverse the original wallet charge in the shift report's wallet-charges figure, and the order's own total and
-  `amountPaid` stay as sold, so order-based sales and VAT figures don't drop; only the Returns figure shows it.
+  is a wallet `REFUND` and no Payment. The order's own `total` and `amountPaid` stay as sold: reports net returns
+  by date through `SaleReturn` (sales report builder, `pos-dashboard.service.ts`, shift summary in
+  `shifts.service.ts`). In the shift summary a wallet refund of a sale that was paid from the wallet comes off
+  "paid from wallet"; a wallet refund of any other sale shows as "Store credit issued" in the email. Returns need
+  a connection (not queued offline).
 </article>
 
 <article path="articles/organization-settings.md">
@@ -2461,6 +2469,7 @@ When a staff member prints a bill or receipt:
 
 - If a printer is set to **print bills** and the agent is online, the bill goes to that printer (to
   every active bill printer, if there are several). The staff member sees "Bill sent to (printer)".
+- A retail **return receipt** (Print return receipt under a return on the order) goes the same way as a bill.
 - If no printer is set to print bills, the device's own print dialog opens instead. That dialog only shows
   printers installed on that device.
 - If a bill printer is set up but the agent is offline, they see "The print agent is offline … Printing
@@ -2640,7 +2649,8 @@ items and top staff, and compares with the previous period.
 What the numbers mean:
 
 - **Sales is money actually received**, counted by when the order was **closed**. Part payments on orders
-  that are still open aren't in sales yet.
+  that are still open aren't in sales yet. In a retail business, money **paid back on a return** comes off
+  sales on the day it was paid back, even for an older sale. The shift report also takes returns off its sales.
 - **Comps** (complimentary payment types) aren't sales; they're shown on their own line.
 - **Credit**: when a wallet payment takes a customer below zero, the order closes as paid, but the part
   they still owe is **taken out of sales** and shown as **On credit**.
@@ -2655,7 +2665,7 @@ What the numbers mean:
 ## Sales report (Manager and up)
 
 Gross and net sales with a comparison, a breakdown by department, category and item, best and worst sellers,
-dayparts, order types, payments, staff, and a **controls** block with voids and discounts (and, for retail, returns: goods taken back that period, counted on the day they came back). Can be downloaded
+dayparts, order types, payments, staff, and a **controls** block with voids and discounts (and, for retail, returns: goods taken back that period, counted on the day they came back and taken off net sales and VAT). Can be downloaded
 as CSV or printed (**Print / PDF**).
 
 - Each sale counts once. If an item is in several categories, it's counted under the **most specific** one
@@ -3277,7 +3287,7 @@ Every error message the API sends back, grouped by area. Most are shown to the u
 
 Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 conflict.
 
-458 messages; 10 have a meaning and fix.
+459 messages; 10 have a meaning and fix.
 
 ## ai
 
@@ -3666,6 +3676,7 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | Refund by {refundMethod}: this sale wasn't paid that way. Pick one of: {[...usable].join(', ')} | 400 |  |  | `modules/orders/sale-returns.service.ts` |
 | Remove the loyalty reward items before changing the customer | 400 | `ORDER_HAS_REWARDS` |  | `modules/orders/orders.service.ts` |
 | Remove the member discount before changing the customer | 400 | `ORDER_HAS_MEMBER_DISCOUNT` |  | `modules/orders/orders.service.ts` |
+| Return not found | 404 |  |  | `modules/orders/sale-returns.service.ts` |
 | Returns are for retail sales | 400 |  |  | `modules/orders/sale-returns.service.ts` |
 | Reward not found | 404 |  |  | `modules/orders/orders.service.ts` |
 | Store credit needs a customer on the sale. Attach one first, or refund another way | 400 |  |  | `modules/orders/sale-returns.service.ts` |
@@ -4417,6 +4428,8 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 | POST | `/orders/:id/close` | `PAYMENT_TAKE` |  |
 | POST | `/orders/:id/reassign-payment` | `PAYMENT_REASSIGN` |  |
 | GET | `/orders/:id/returns` | `ORDER_RETURN` |  |
+| GET | `/orders/:id/returns/:returnId/receipt-data` | `ORDER_RETURN` |  |
+| POST | `/orders/:id/returns/:returnId/print` | `ORDER_RETURN` |  |
 | POST | `/orders/:id/returns` | `ORDER_RETURN` |  |
 | POST | `/orders/:id/move-to-customer` | `ORDER_MOVE_TO_CUSTOMER` |  |
 | POST | `/orders/:id/paystack-checkout` | `PAYMENT_TAKE` |  |

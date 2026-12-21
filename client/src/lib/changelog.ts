@@ -28,7 +28,7 @@ export const changelogData: Record<string, ChangelogEntry> = {
       {
         title: 'Stock and Cash Stay Right',
         description:
-          'Returned goods go back on the shelf, or are written off if they cannot be resold. A cash refund lowers that shift\'s expected takings, so the till still balances. The sales report shows returns in its Controls block.',
+          'Returned goods go back on the shelf, or are written off if they cannot be resold. A cash refund lowers that shift\'s expected takings, so the till still balances. The sales report, dashboard and shift report take returns off sales on the day the goods came back, and you can print a return receipt.',
         tag: 'New Feature',
       },
     ],
