@@ -13,6 +13,26 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.19.0': {
+    version: '1.19.0',
+    date: '2026-12-22',
+    title: 'Returns for Retail',
+    type: 'minor',
+    features: [
+      {
+        title: 'Take Goods Back on a Paid Sale',
+        description:
+          'When a shopper brings something back, open the sale and tap Return Items. Pick what is coming back and how the money goes back: cash, the way they paid, or store credit. A cashier needs a supervisor PIN, and the sale itself is never changed.',
+        tag: 'New Feature',
+      },
+      {
+        title: 'Stock and Cash Stay Right',
+        description:
+          'Returned goods go back on the shelf, or are written off if they cannot be resold. A cash refund lowers that shift\'s expected takings, so the till still balances. The sales report shows returns in its Controls block.',
+        tag: 'New Feature',
+      },
+    ],
+  },
   '1.18.5': {
     version: '1.18.5',
     date: '2026-12-20',

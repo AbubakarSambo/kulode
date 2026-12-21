@@ -15,7 +15,7 @@ function setup(r = receipt()) {
   const orders: any = { getReceiptData: jest.fn().mockResolvedValue(r) };
   const pdf: any = { generatePdf: jest.fn().mockResolvedValue(Buffer.from('pdf')) };
   const email: any = { sendOrderReceiptEmail: jest.fn().mockResolvedValue(undefined) };
-  const controller = new OrdersController(orders, pdf, {} as any, email);
+  const controller = new OrdersController(orders, pdf, {} as any, email, {} as any);
   return { controller, orders, pdf, email };
 }
 

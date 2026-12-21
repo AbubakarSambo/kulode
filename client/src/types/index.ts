@@ -1227,3 +1227,23 @@ export interface GrantedOrgAccess {
   isDefault: boolean
 }
 
+
+/** Goods a shopper brought back after a paid retail sale. */
+export interface SaleReturn {
+  id: string
+  reason: string
+  /** A payment method name, or WALLET for store credit. */
+  refundMethod: string
+  refundAmount: number
+  createdAt: string
+  createdBy: string | null
+  approvedBy: string | null
+  lines: Array<{
+    id: string
+    orderItemId: string
+    itemName: string
+    quantity: number
+    refundAmount: number
+    restocked: boolean
+  }>
+}

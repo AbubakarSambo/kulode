@@ -121,6 +121,8 @@ export interface SalesReport {
   orderTypes: Array<{ name: string; orders: number; sales: number; salesPercent: number }>
   payments: { total: number; methods: Array<{ method: string; amount: number; percent: number }> }
   staff: Array<{ id: string | null; name: string; orders: number; sales: number; avgCheck: number; voids: number; voidAmount: number; discounts: number }>
+  /** Goods taken back in the period, on the day of the return. Absent on older responses. */
+  returns?: { count: number; amount: number; vat: number }
   controls: {
     voids: { amount: number; count: number; percentOfSales: number }
     discounts: { amount: number; count: number }

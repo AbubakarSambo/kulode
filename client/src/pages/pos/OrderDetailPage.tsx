@@ -13,6 +13,7 @@ import { Modal } from '@/components/shared/Modal'
 import { CustomerPhoneCapture } from '@/components/pos/CustomerPhoneCapture'
 import { useLoyaltyOn } from '@/hooks/useLoyaltyOn'
 import { MemberPanel } from '@/components/pos/MemberPanel'
+import { OrderReturns } from '@/components/pos/OrderReturns'
 import { MoveItemsToCustomerModal } from '@/components/pos/MoveItemsToCustomerModal'
 import { withinMoveWindow } from '@/lib/moveToCustomer'
 import { moniepointApi } from '@/api/moniepoint'
@@ -1748,6 +1749,10 @@ function SyncedOrderView({ id }: { id: string }) {
               Email Receipt
             </Button>
           </div>
+        )}
+
+        {order.status === 'CLOSED_PAID' && organization?.posMode === 'RETAIL' && can(currentUser, 'ORDER_RETURN') && (
+          <OrderReturns order={order} needsApproval={needsApproval} />
         )}
 
         {(isOpenStatus || order.status === 'CLOSED_UNPAID') && (

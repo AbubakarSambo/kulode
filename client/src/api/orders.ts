@@ -1,5 +1,5 @@
 import apiClient from './client'
-import type { ApiResponse, Order, OrderStatus, OrderItemStatus, PaginatedResponse } from '@/types'
+import type { ApiResponse, Order, OrderStatus, OrderItemStatus, PaginatedResponse, SaleReturn } from '@/types'
 import {
   enqueueCreateOrder,
   enqueueAddItems,
@@ -315,6 +315,33 @@ export const ordersApi = {
   ): Promise<Order> => {
     const clientRequestId = crypto.randomUUID()
     const response = await apiClient.post<ApiResponse<Order>>(`/orders/${id}/move-to-customer`, { ...data, clientRequestId })
+    return response.data.data
+  },
+
+  /** Returns already made on a paid retail sale, newest first. */
+  listReturns: async (id: string): Promise<SaleReturn[]> => {
+    const response = await apiClient.get<ApiResponse<SaleReturn[]>>(`/orders/${id}/returns`)
+    return response.data.data
+  },
+
+  /**
+   * Takes goods back on a paid retail sale. refundMethod is a payment method name (e.g. CASH) or
+   * WALLET for store credit. A cashier must include a supervisor's or manager's PIN.
+   */
+  returnItems: async (
+    id: string,
+    data: {
+      items: { itemId: string; quantity: number; restock: boolean }[]
+      reason: string
+      refundMethod: string
+      approverPin?: string
+    },
+  ): Promise<{ id: string; refundAmount: number; refundMethod: string }> => {
+    const clientRequestId = crypto.randomUUID()
+    const response = await apiClient.post<ApiResponse<{ id: string; refundAmount: number; refundMethod: string }>>(
+      `/orders/${id}/returns`,
+      { ...data, clientRequestId },
+    )
     return response.data.data
   },
 

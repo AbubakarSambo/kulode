@@ -107,6 +107,10 @@ enum StockMovementType {
   INVOICE_DEDUCTED
   RESERVATION_RELEASED
   ORDER_DEDUCTED
+  // Goods a shopper brought back that went back on the shelf, and ones that did not (zero quantity,
+  // kept so the write-off shows in the item's history).
+  SALE_RETURNED
+  RETURN_WRITTEN_OFF
 }
 
 // Which checkout flow and catalog shape an organization uses — gates whether the client routes
@@ -492,6 +496,7 @@ model Organization {
 
   customerCreditChanges CustomerCreditChange[]
   @@map("organizations")
+  saleReturns SaleReturn[]
 }
 
 // Users
@@ -2165,6 +2170,7 @@ model Order {
   printJobs                       PrintJob[]
   moniepointUnreconciledTransfers MoniepointUnreconciledTransfer[]
   onlineOrder                     OnlineOrder?
+  saleReturns                     SaleReturn[]
 
   @@index([organizationId])
   @@index([tableId])
@@ -2177,6 +2183,56 @@ model Order {
   @@index([organizationId, status, createdAt])
   @@index([organizationId, tableId, createdAt])
   @@map("orders")
+}
+
+// Goods a shopper brought back after a paid retail sale. The sale itself is never edited: a return
+// is its own record that points at it, so the original receipt, day and VAT stay as they were.
+// refundMethod is the name of the payment method the money went back by, or "WALLET" for store
+// credit. A cash/transfer/card refund also writes a negative Payment (paymentId), dated the day of
+// the return, which is how the shift's expected cash and the payment-method totals pick it up.
+model SaleReturn {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  orderId        String   @map("order_id")
+  customerId     String?  @map("customer_id")
+  createdById    String   @map("created_by")
+  // Whose authority it was made under (the same user unless a cashier needed a PIN).
+  approvedById   String   @map("approved_by")
+  reason         String
+  refundMethod   String   @map("refund_method")
+  // Total handed back: the returned lines' price plus their share of VAT and service charge, less
+  // their share of any discount.
+  refundAmount   Decimal  @map("refund_amount") @db.Decimal(12, 2)
+  vatAmount      Decimal  @default(0) @map("vat_amount") @db.Decimal(12, 2)
+  paymentId      String?  @unique @map("payment_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  order        Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  lines        SaleReturnLine[]
+
+  @@index([organizationId, createdAt])
+  @@index([orderId])
+  @@map("sale_returns")
+}
+
+model SaleReturnLine {
+  id              String  @id @default(uuid())
+  saleReturnId    String  @map("sale_return_id")
+  orderItemId     String  @map("order_item_id")
+  inventoryItemId String? @map("inventory_item_id")
+  itemName        String  @map("item_name")
+  quantity        Decimal @db.Decimal(10, 2)
+  // This line's part of the refund (price share + its share of VAT/service charge − discount).
+  refundAmount    Decimal @map("refund_amount") @db.Decimal(12, 2)
+  // True: back on the shelf. False: written off (damaged, expired, opened).
+  restocked       Boolean
+
+  saleReturn SaleReturn @relation(fields: [saleReturnId], references: [id], onDelete: Cascade)
+
+  @@index([saleReturnId])
+  @@index([orderItemId])
+  @@map("sale_return_lines")
 }
 
 enum OnlineOrderStatus {

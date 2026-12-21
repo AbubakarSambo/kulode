@@ -10,6 +10,8 @@ const ACTIVITY_MOVEMENT_TYPES: StockMovementType[] = [
   'INVOICE_RESERVED',
   'INVOICE_DEDUCTED',
   'RESERVATION_RELEASED',
+  'SALE_RETURNED',
+  'RETURN_WRITTEN_OFF',
 ];
 
 function activityMovementsWhere(organizationId: string): Prisma.StockMovementWhereInput {

@@ -64,7 +64,7 @@ What the numbers mean:
 ## Sales report (Manager and up)
 
 Gross and net sales with a comparison, a breakdown by department, category and item, best and worst sellers,
-dayparts, order types, payments, staff, and a **controls** block with voids and discounts. Can be downloaded
+dayparts, order types, payments, staff, and a **controls** block with voids and discounts (and, for retail, returns: goods taken back that period, counted on the day they came back). Can be downloaded
 as CSV or printed (**Print / PDF**).
 
 - Each sale counts once. If an item is in several categories, it's counted under the **most specific** one

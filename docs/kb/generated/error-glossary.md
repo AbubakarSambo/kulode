@@ -6,7 +6,7 @@ Every error message the API sends back, grouped by area. Most are shown to the u
 
 Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 conflict.
 
-450 messages; 10 have a meaning and fix.
+458 messages; 10 have a meaning and fix.
 
 ## ai
 
@@ -325,6 +325,7 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 |---|---|---|---|---|
 | "{dto.paymentMethod}" is not a valid payment method for this organization | 400 |  |  | `modules/orders/orders.service.ts` |
 | "{inventoryItem.name}" is not set up for direct sale (no sell price) | 400 |  |  | `modules/orders/orders.service.ts` |
+| "{item.itemName}" is a free loyalty reward and can't be returned | 400 |  |  | `modules/orders/sale-returns.service.ts` |
 | "{item.itemName}" is a loyalty reward and cannot be moved | 400 |  |  | `modules/orders/orders.service.ts` |
 | "{menuItem.name}" is currently unavailable | 400 |  |  | `modules/orders/orders.service.ts` |
 | A customer must be attached to the order to pay from their wallet | 400 |  |  | `modules/orders/orders.service.ts` |
@@ -366,6 +367,7 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | Destination order not found | 404 |  |  | `modules/orders/orders.service.ts` |
 | Discount cannot exceed the order subtotal | 400 |  |  | `modules/orders/orders.service.ts` |
 | Duplicate item in move request | 400 |  |  | `modules/orders/orders.service.ts` |
+| Duplicate item in return | 400 |  |  | `modules/orders/sale-returns.service.ts` |
 | Each order item must set exactly one of menuItemId or inventoryItemId | 400 |  |  | `modules/orders/orders.service.ts` |
 | Give a reason for changing the customer on a paid order | 400 | `REASON_REQUIRED` |  | `modules/orders/orders.service.ts` |
 | Items can only be moved off an order paid entirely from one wallet | 400 |  |  | `modules/orders/orders.service.ts` |
@@ -374,25 +376,31 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | Menu item not found | 404 |  |  | `modules/orders/orders.service.ts` |
 | Menu item {item.menuItemId} not found | 404 |  |  | `modules/orders/orders.service.ts` |
 | None of the items on this order qualify for a member discount | 400 | `NO_ELIGIBLE_ITEMS` |  | `modules/orders/orders.service.ts` |
-| Nothing with a price was selected | 400 |  |  | `modules/orders/orders.service.ts` |
+| Nothing with a price was selected | 400 |  |  | `modules/orders/orders.service.ts`, `modules/orders/sale-returns.service.ts` |
 | One or more items were not found on this order | 404 |  |  | `modules/orders/orders.service.ts` |
+| One or more items were not found on this sale | 404 |  |  | `modules/orders/sale-returns.service.ts` |
 | Only a paid order can have items moved to another customer | 400 |  |  | `modules/orders/orders.service.ts` |
+| Only a paid sale can have items returned | 400 |  |  | `modules/orders/sale-returns.service.ts` |
 | Only {reward.rule.maxPerOrder} {reward.rule.name} can be used on one order | 400 | `REWARD_LIMIT` |  | `modules/orders/orders.service.ts` |
 | Order has no customer to reassign the payment from | 400 |  |  | `modules/orders/orders.service.ts` |
 | Order is already attributed to this customer | 400 |  |  | `modules/orders/orders.service.ts` |
 | Order is already fully paid | 400 |  |  | `modules/orders/orders.service.ts` |
 | Order item not found | 404 |  |  | `modules/orders/orders.service.ts` |
-| Order not found | 404 |  |  | `modules/orders/orders.service.ts` |
+| Order not found | 404 |  |  | `modules/orders/orders.service.ts`, `modules/orders/sale-returns.service.ts` |
 | Order to merge not found | 404 |  |  | `modules/orders/orders.service.ts` |
 | Order was already closed or cancelled | 400 |  |  | `modules/orders/orders.service.ts` |
 | Organization not found | 404 |  |  | `modules/orders/orders.service.ts` |
 | Percentage discount cannot exceed 100% | 400 |  |  | `modules/orders/orders.service.ts` |
 | Quantity to move for "{item.itemName}" must be greater than zero | 400 |  |  | `modules/orders/orders.service.ts` |
+| Refund by {refundMethod}: this sale wasn't paid that way. Pick one of: {[...usable].join(', ')} | 400 |  |  | `modules/orders/sale-returns.service.ts` |
 | Remove the loyalty reward items before changing the customer | 400 | `ORDER_HAS_REWARDS` |  | `modules/orders/orders.service.ts` |
 | Remove the member discount before changing the customer | 400 | `ORDER_HAS_MEMBER_DISCOUNT` |  | `modules/orders/orders.service.ts` |
+| Returns are for retail sales | 400 |  |  | `modules/orders/sale-returns.service.ts` |
 | Reward not found | 404 |  |  | `modules/orders/orders.service.ts` |
+| Store credit needs a customer on the sale. Attach one first, or refund another way | 400 |  |  | `modules/orders/sale-returns.service.ts` |
 | Table not found | 404 |  |  | `modules/orders/orders.service.ts` |
 | That PIN doesn't belong to a supervisor or manager | 403 | `APPROVAL_PIN_INVALID` | The PIN is wrong, or belongs to someone below Supervisor. Approval PINs are set on the Users page. | `modules/orders/orders.service.ts` |
+| That is more than was paid for this sale | 400 |  |  | `modules/orders/sale-returns.service.ts` |
 | That item is not one this reward can be used for | 400 | `REWARD_ITEM_NOT_ELIGIBLE` |  | `modules/orders/orders.service.ts` |
 | That order already has a payment recorded — cannot merge it | 400 |  |  | `modules/orders/orders.service.ts` |
 | That order already has a payment recorded — cannot move items onto it | 400 |  |  | `modules/orders/orders.service.ts` |
@@ -671,6 +679,7 @@ The script could not read these messages from the code, so they are not in the t
 - api/src/modules/online-ordering/online-ordering.service.ts: `PHONE_REJECTION_MESSAGES[parsed.reason]`
 - api/src/modules/online-ordering/online-ordering.service.ts: `PHONE_REJECTION_MESSAGES[phone.reason]`
 - api/src/modules/orders/orders.controller.ts: `OrdersService.TRANSFER_REFUSED`
+- api/src/modules/orders/sale-returns.service.ts: `left <= 0 ? `"${item.itemName}" has already been returned in full` : `Only ${left} of "${item.itemName}" can still be re`
 - api/src/modules/paystack/paystack.controller.ts: `message`
 - api/src/modules/paystack/paystack.service.ts: `data.message \|\| 'Paystack API error'`
 - api/src/modules/subscription/subscription.service.ts: `data.message \|\| 'Failed to initialize payment'`

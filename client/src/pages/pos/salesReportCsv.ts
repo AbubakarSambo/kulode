@@ -66,6 +66,7 @@ export function salesReportToCsv(r: SalesReport): string {
     [
       ['Voids', r.controls.voids.amount, r.controls.voids.count],
       ['Discounts', r.controls.discounts.amount, r.controls.discounts.count],
+      ...(r.returns && r.returns.count > 0 ? [['Returns', r.returns.amount, r.returns.count]] : []),
     ],
   )
 

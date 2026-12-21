@@ -460,6 +460,13 @@ function Controls({ report }: { report: SalesReport }) {
           value={formatCurrency(discounts.amount)}
           sub={`${discounts.count} discounted order${discounts.count === 1 ? '' : 's'}`}
         />
+        {report.returns && report.returns.count > 0 && (
+          <Tile
+            label="Returns"
+            value={formatCurrency(report.returns.amount)}
+            sub={`${report.returns.count} return${report.returns.count === 1 ? '' : 's'} · counted on the day goods came back, not in sales above`}
+          />
+        )}
       </div>
     </section>
   )
