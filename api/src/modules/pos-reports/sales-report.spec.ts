@@ -54,6 +54,8 @@ describe('buildSalesReport', () => {
       grossSales: 17000,
       discounts: 500,
       netSales: 16500,
+      returns: 0,
+      netSalesAfterReturns: 16500,
       orders: 3,
       avgCheck: 5666.67,
       itemsSold: 8,
@@ -189,6 +191,8 @@ describe('buildSalesReport taxes', () => {
       entertainmentTax: { amount: 500, orders: 1, taxableSales: 10000 },
       serviceCharge: { amount: 1000, orders: 1, taxableSales: 10000 },
       totalTax: 1475,
+      vatReturned: 0,
+      vatAfterReturns: 975,
     });
   });
 
@@ -232,5 +236,29 @@ describe('buildCustomerDebt', () => {
     expect(d.customers[0]).toMatchObject({ name: 'Ada', addedInPeriod: 5000, repaidInPeriod: 500, owed: 5000 });
     expect(d.customers[0].lastRepaidAt).toEqual(at(5));
     expect(d).toMatchObject({ addedInPeriod: 5000, repaidInPeriod: 500 });
+  });
+});
+
+describe('buildSalesReport returns', () => {
+  const base = {
+    orders: [],
+    voids: [],
+    catalog: [],
+    staffNames: new Map<string, string>(),
+  };
+
+  it('takes returns off sales, and their VAT off VAT, without touching gross sales', () => {
+    const r = buildSalesReport({ ...base, returns: [{ amount: 3225, vat: 225 }, { amount: 1075, vat: 75 }] });
+    expect(r.headline.grossSales).toBe(0);
+    expect(r.headline.returns).toBe(4000);
+    expect(r.headline.netSalesAfterReturns).toBe(-4000);
+    expect(r.taxes.vatReturned).toBe(300);
+    expect(r.controls.returns).toEqual({ amount: 4300, net: 4000, vat: 300, count: 2 });
+  });
+
+  it('takes refunds of earlier days off the money collected, by method', () => {
+    const r = buildSalesReport({ ...base, refundPayments: [{ method: 'CASH', amount: -3225 }] });
+    expect(r.payments.total).toBe(-3225);
+    expect(r.payments.methods).toEqual([expect.objectContaining({ method: 'CASH', amount: -3225 })]);
   });
 });

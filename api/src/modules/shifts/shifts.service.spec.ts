@@ -25,6 +25,7 @@ function createMockPrisma() {
     // close() looks the org up to decide whether to send the WhatsApp shift summary; no org
     // means no summary, which keeps these tests focused on the shift itself.
     organization: { findUnique: jest.fn().mockResolvedValue(null) },
+    saleReturn: { findMany: jest.fn().mockResolvedValue([]) },
     shiftPaymentBreakdown: {
       deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
       createMany: jest.fn().mockResolvedValue({ count: 0 }),
@@ -195,6 +196,49 @@ describe('ShiftsService', () => {
           creditSales: '₦25,000.00',
           creditRepayments: '₦3,000.00',
           walletTopUps: '₦5,000.00',
+        }),
+      );
+    });
+
+    it('takes returns off the shift sales, and wallet refunds off what was paid from the wallet', async () => {
+      const openedAt = new Date('2026-08-30T19:00:00.000Z');
+      prisma.shift.findFirst.mockResolvedValue(shiftWith({ openingFloat: 0, openedAt }));
+      prisma.shift.update.mockResolvedValue(shiftWith({ status: 'CLOSED' }));
+      prisma.organization.findUnique.mockResolvedValue({
+        name: 'Almond House',
+        ownerWhatsappPhone: '2348000000000',
+        enabledModules: 'POS',
+      });
+      prisma.payment.groupBy.mockResolvedValue([
+        { paymentMethod: 'CASH', _sum: { amount: 10000 } },
+        { paymentMethod: 'WALLET', _sum: { amount: 30000 } },
+      ]);
+      prisma.walletTransaction.groupBy.mockResolvedValue([{ paymentMethod: 'BANK_TRANSFER', _sum: { amount: 8000 } }]);
+      prisma.order.aggregate
+        .mockResolvedValueOnce({ _sum: { total: 40000 }, _count: { id: 2 } }) // closed paid
+        .mockResolvedValueOnce({ _sum: { total: 6000, amountPaid: 1000 }, _count: { id: 1 } }); // closed unpaid
+      prisma.payment.aggregate.mockResolvedValue({ _sum: { amount: 0 } });
+      prisma.walletTransaction.findMany
+        // ₦30k wallet charge on a ₦10k balance: ₦10k from balance, ₦20k on credit.
+        .mockResolvedValueOnce([{ id: 'd1', amount: -30000, balanceBefore: 10000, order: { closedAt: openedAt } }])
+        .mockResolvedValueOnce([]) // no reversals
+        // ₦8k top-up on a -₦3k balance: ₦3k repays credit, ₦5k is a deposit.
+        .mockResolvedValueOnce([{ amount: 8000, balanceBefore: -3000 }]);
+
+      // ₦4k of the wallet-paid goods were taken back and refunded to the wallet, plus ₦1k of a cash
+      // sale refunded as store credit.
+      prisma.saleReturn.findMany.mockResolvedValue([
+        { refundAmount: 4000, refundMethod: 'WALLET', order: { payments: [{ paymentMethod: 'WALLET', amount: 30000 }] } },
+        { refundAmount: 1000, refundMethod: 'WALLET', order: { payments: [{ paymentMethod: 'CASH', amount: 1000 }] } },
+      ]);
+
+      await service.close(ORG_ID, SHIFT_ID, USER_ID, { countedCash: 10000 });
+
+      expect(whatsapp.sendShiftReportTemplate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          totalSales: '₦41,000.00',
+          paidFromWallet: '₦6,000.00',
+          creditSales: '₦25,000.00',
         }),
       );
     });

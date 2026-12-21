@@ -18,6 +18,7 @@ import { Response } from 'express';
 import { Throttle } from '@nestjs/throttler';
 import { ApiTags, ApiBearerAuth, ApiProduces } from '@nestjs/swagger';
 import { OrdersService } from './orders.service';
+import { SaleReturnsService } from './sale-returns.service';
 import { OrderReceiptPdfService } from './order-receipt-pdf.service';
 import { PaystackService } from '../paystack/paystack.service';
 import { EmailService } from '../email/email.service';
@@ -44,6 +45,7 @@ import {
   CancelOrderDto,
   PrintBillPreviewDto,
   EmailReceiptDto,
+  ReturnItemsDto,
 } from './dto';
 import { CurrentUser, CurrentUserData, Can } from '../../common';
 import { SetOrderDeliveryDto } from './dto/set-order-delivery.dto';
@@ -59,6 +61,7 @@ export class OrdersController {
     private readonly orderReceiptPdfService: OrderReceiptPdfService,
     private readonly paystackService: PaystackService,
     private readonly emailService: EmailService,
+    private readonly saleReturnsService: SaleReturnsService,
   ) {}
 
   @Get()
@@ -317,6 +320,42 @@ export class OrdersController {
     @CurrentUser() user: CurrentUserData,
   ) {
     return this.ordersService.reassignPayment(user.organizationId, id, user.id, dto, user.roles);
+  }
+
+  @Get(':id/returns')
+  @Can('ORDER_RETURN')
+  listReturns(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: CurrentUserData) {
+    return this.saleReturnsService.listForOrder(user.organizationId, id);
+  }
+
+  @Get(':id/returns/:returnId/receipt-data')
+  @Can('ORDER_RETURN')
+  returnReceiptData(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('returnId', ParseUUIDPipe) returnId: string,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    return this.saleReturnsService.getReturnReceipt(user.organizationId, id, returnId);
+  }
+
+  @Post(':id/returns/:returnId/print')
+  @Can('ORDER_RETURN')
+  printReturnReceipt(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('returnId', ParseUUIDPipe) returnId: string,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    return this.saleReturnsService.printReturnReceipt(user.organizationId, id, returnId);
+  }
+
+  @Post(':id/returns')
+  @Can('ORDER_RETURN')
+  returnItems(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ReturnItemsDto,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    return this.saleReturnsService.returnItems(user.organizationId, id, user, dto);
   }
 
   @Post(':id/move-to-customer')

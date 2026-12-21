@@ -182,6 +182,30 @@ export class SalesReportService {
         : []),
     ];
 
+    // Goods taken back in the period, dated the day they came back, and the money paid back
+    // against sales closed before the period (a same-period sale already carries its refund as a
+    // negative payment).
+    const [returned, refundPayments] = await Promise.all([
+      this.prisma.saleReturn.findMany({
+        where: {
+          organizationId,
+          createdAt: { gte: period.startDate, lte: period.endDate },
+          ...(waiterId ? { createdById: waiterId } : {}),
+        },
+        select: { refundAmount: true, vatAmount: true },
+      }),
+      this.prisma.payment.groupBy({
+        by: ['paymentMethod'],
+        where: {
+          organizationId,
+          amount: { lt: 0 },
+          createdAt: { gte: period.startDate, lte: period.endDate },
+          order: { closedAt: { lt: period.startDate } },
+        },
+        _sum: { amount: true },
+      }),
+    ]);
+
     const body = buildSalesReport({
       orders: orders.map((o) => ({
         placedMinute: minuteOfDayInZone(o.createdAt, shift.timezone),
@@ -197,6 +221,8 @@ export class SalesReportService {
         payments: o.payments.map((p) => ({ method: p.paymentMethod, amount: num(p.amount) })),
       })),
       voids: voided.map((v) => ({ staffId: v.waiterId ?? v.createdById, amount: v.items.reduce((s, i) => s + num(i.amount), 0) })),
+      returns: returned.map((r) => ({ amount: num(r.refundAmount), vat: num(r.vatAmount) })),
+      refundPayments: refundPayments.map((r) => ({ method: r.paymentMethod, amount: num(r._sum.amount) })),
       catalog,
       staffNames: new Map(users.map((u) => [u.id, `${u.firstName} ${u.lastName}`.trim()])),
       dayparts: daypartsForShift(shift),

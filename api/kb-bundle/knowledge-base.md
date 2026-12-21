@@ -85,7 +85,7 @@ What each level adds (POS):
 | Role | Adds |
 |---|---|
 | Waiter | Take orders, split to a new bill, move items, mark ready for payment, see their own item sales, leaderboard, save customer phone numbers, enrol loyalty members |
-| Cashier | Take payments, merge orders, void and discount (with a supervisor's PIN), open and close shifts, wallet top-ups, unreconciled transfers, POS payments list, all staff's item sales, add menu items and categories, handle online orders (including declining ones not yet accepted) |
+| Cashier | Take payments, merge orders, void and discount (with a supervisor's PIN), take goods back on a retail sale (with a supervisor's PIN), open and close shifts, wallet top-ups, unreconciled transfers, POS payments list, all staff's item sales, add menu items and categories, handle online orders (including declining ones not yet accepted) |
 | Supervisor | Approve voids and discounts with their own PIN, POS dashboard, reassign payments, key in phone numbers for others, link a customer added from a transfer to an existing one |
 | Manager | Menu, table, order type and payment type setup; sales report; open a shift after the fact; wallet adjustments and customer credit limits; move items of a paid wallet order to another customer; stock restocks; add and manage floor staff; see everyone's leaderboard amounts; mark online order refunds |
 | Admin | Settings (printers, Moniepoint, loyalty, online ordering, delivery areas, year in review), billing, AI Chat, leaderboard and phone-collection setup, product setup, manage all staff except admins |
@@ -608,6 +608,9 @@ These explain most "I can't find X" questions, so the bot needs them before anyt
 - **Sell screen** (`Sell`): build an order, pick table, order type, customer, waiter. Restaurant mode.
 - **Retail checkout** (`Sell`, retail mode): scan or search, checkout, per-product VAT (standard, zero-rated,
   exempt).
+- **Return items** (retail): on a paid retail sale, take goods back with no time limit. Cashier and up, a
+  Cashier needs a supervisor PIN. Items go back on the shelf or are written off; money goes back as cash, the
+  original method or store credit. See `orders-and-bills.md`.
 - **Hold and recall a sale** (retail): park a cart at one till, pick it up at any till; discard keeps a
   record. Parked carts expire.
 - **Orders list and order detail** (`Orders`): everything after the order is opened. Actions on an order:
@@ -1821,7 +1824,7 @@ banner shows how many are waiting.
 - **Customer Wallet** payments: the balance has to be checked at the moment of sale.
 - **Held sales** (shops): holding and recalling.
 - **Kitchen board** status changes (On it, Ready, Served).
-- Everything else: settings, reports, customers, splitting and merging bills, voids, loyalty.
+- Everything else: settings, reports, customers, splitting and merging bills, voids, retail returns, loyalty.
 
 **The app has to be already open.** Tarione doesn't keep a copy of itself on the device: reloading the page
 or opening it fresh with no internet won't load it. Keep the till open when the connection is unreliable.
@@ -2018,6 +2021,9 @@ sources:
   - api/src/modules/orders/orders.service.ts
   - api/src/modules/orders/orders.controller.ts
   - api/src/modules/orders/order-charges.ts
+  - api/src/modules/orders/sale-returns.service.ts
+  - api/src/modules/orders/sale-return-math.ts
+  - client/src/components/pos/OrderReturns.tsx
   - client/src/pages/pos/OrderTakingPage.tsx
   - client/src/pages/pos/OrderDetailPage.tsx
   - client/src/pages/pos/OrdersListPage.tsx
@@ -2135,7 +2141,8 @@ Merging and moving are blocked when either order:
 - **Void Order** (Cashier and up, Cashier with a PIN): any order that isn't fully paid. A cancellation
   docket prints. Loyalty rewards used on it go back to the member. A voided paid online order is flagged
   for refund.
-- A **fully paid order can't be voided**.
+- A **fully paid order can't be voided**. In a retail business, take the goods back with **Return Items** instead
+  (see Returns below).
 - **Declining a new online order** on the Online orders page needs no PIN. See `online-ordering.md`.
 
 ## Discounts
@@ -2182,6 +2189,34 @@ type disagrees with how Moniepoint says the money came in (for example **Cash** 
 changed to Moniepoint Transfer or Moniepoint Pos and shows **was Cash** beside it. See
 `moniepoint-and-transfers.md`.
 
+## Returns (retail businesses)
+
+When a shopper brings goods back from a **paid** retail sale, open the sale and tap **Return Items**. It
+is there for every retail business, pharmacies included, and there is **no time limit**: a sale of any age can
+have goods returned.
+
+- **Who:** Cashier and up. A **Cashier needs a Supervisor's or Manager's PIN**; a Supervisor or Manager
+  approves their own. A reason is required.
+- **What:** tick the items and how many. Items can come back over several returns, up to the quantity sold.
+  Free loyalty-reward items can't be returned.
+- **The shelf:** each returned item goes back into stock. Tick "Can't be resold" for goods that are damaged,
+  expired or opened: they are not put back on the shelf and the write-off shows in the item's stock history.
+- **The money:** the shopper gets the item's price plus its share of VAT and service charge, less its
+  share of any discount. Delivery is never refunded. Pick how it goes back: any way the sale was paid, **Cash**,
+  or **Store credit** (added to the customer's wallet, so the sale needs a customer attached). A cash or
+  transfer refund lowers that shift's expected takings, so the till still balances. For a card, Paystack or
+  Moniepoint payment Tarione only **records** the refund; the business sends the money itself.
+- **The record:** the original sale is not changed. The return is listed under it with who made it, who
+  approved it, why, the amount and how it was paid back. **Print return receipt** under each return prints a slip
+  for the customer: to a bill printer set up under Printers, or through the browser's print window if there is
+  none or the print agent is offline.
+- **The numbers:** a return comes off the sales on the day the goods came back. A day that has closed never
+  changes. The sales report shows **Net of returns** under Total sales, the VAT paid back under Taxes, and a
+  **Returns** tile under Controls. The Dashboard's sales and the Today strip go down by the amount paid back, and
+  the shift-close report takes returns off the shift's sales. Money paid back in cash or by transfer also lowers
+  that payment method's total.
+- Only a **Paid** sale can have items returned, and only in a retail business. A restaurant order can't.
+
 ## Bills and receipts
 
 **Print Bill** (before payment) and **Print Receipt** (after) are on the order. See `printing.md` for where
@@ -2201,6 +2236,9 @@ they print. **Email Receipt** sends the receipt to the customer's email.
 | "Cannot edit an item once the kitchen has started on it" | The kitchen marked it "On It". |
 | "(Table) already has an open order. Pick a free table." | Moving an order to a table that's in use. Merge instead, or pick another table. |
 | "\"(item)\" is currently unavailable" | The menu item is marked unavailable. Change it under Menu. |
+| "Only N of \"(item)\" can still be returned" / "has already been returned in full" | Earlier returns on this sale already took back some or all of it. |
+| "Store credit needs a customer on the sale…" | Attach a customer to the sale, or give the refund as cash or the original method. |
+| "Refund by X: this sale wasn't paid that way…" | A refund can go back by the way the sale was paid, or Cash. |
 | "Amount exceeds the remaining balance of …" | The payment is more than what's left. |
 
 ## "Auto from transfer" on an order's customer
@@ -2217,6 +2255,13 @@ business has switched that on; see `moniepoint-and-transfers.md`.
 - Client: `client/src/pages/pos/OrderDetailPage.tsx`. Same-table split shipped in #402, merge-back in #410,
   hiding the order − / + while ticked in #437 (1.11.5). The bill list needs a `tableId`.
 - Not checked yet: what happens to a part payment when a part-paid order is voided.
+- Returns: `SaleReturnsService.returnItems` (`api/src/modules/orders/sale-returns.service.ts`). A cash, transfer
+  or card refund is a **negative Payment** dated now, which is how the shift cash-up picks it up. Store credit
+  is a wallet `REFUND` and no Payment. The order's own `total` and `amountPaid` stay as sold: reports net returns
+  by date through `SaleReturn` (sales report builder, `pos-dashboard.service.ts`, shift summary in
+  `shifts.service.ts`). In the shift summary a wallet refund of a sale that was paid from the wallet comes off
+  "paid from wallet"; a wallet refund of any other sale shows as "Store credit issued" in the email. Returns need
+  a connection (not queued offline).
 </article>
 
 <article path="articles/organization-settings.md">
@@ -2424,6 +2469,7 @@ When a staff member prints a bill or receipt:
 
 - If a printer is set to **print bills** and the agent is online, the bill goes to that printer (to
   every active bill printer, if there are several). The staff member sees "Bill sent to (printer)".
+- A retail **return receipt** (Print return receipt under a return on the order) goes the same way as a bill.
 - If no printer is set to print bills, the device's own print dialog opens instead. That dialog only shows
   printers installed on that device.
 - If a bill printer is set up but the agent is offline, they see "The print agent is offline … Printing
@@ -2603,7 +2649,8 @@ items and top staff, and compares with the previous period.
 What the numbers mean:
 
 - **Sales is money actually received**, counted by when the order was **closed**. Part payments on orders
-  that are still open aren't in sales yet.
+  that are still open aren't in sales yet. In a retail business, money **paid back on a return** comes off
+  sales on the day it was paid back, even for an older sale. The shift report also takes returns off its sales.
 - **Comps** (complimentary payment types) aren't sales; they're shown on their own line.
 - **Credit**: when a wallet payment takes a customer below zero, the order closes as paid, but the part
   they still owe is **taken out of sales** and shown as **On credit**.
@@ -2618,7 +2665,7 @@ What the numbers mean:
 ## Sales report (Manager and up)
 
 Gross and net sales with a comparison, a breakdown by department, category and item, best and worst sellers,
-dayparts, order types, payments, staff, and a **controls** block with voids and discounts. Can be downloaded
+dayparts, order types, payments, staff, and a **controls** block with voids and discounts (and, for retail, returns: goods taken back that period, counted on the day they came back and taken off net sales and VAT). Can be downloaded
 as CSV or printed (**Print / PDF**).
 
 - Each sale counts once. If an item is in several categories, it's counted under the **most specific** one
@@ -2850,6 +2897,13 @@ an old order taken during this shift counts in this shift.
 
 In the report, money paid from a customer's wallet isn't counted again as money received (it came in when
 the wallet was topped up). Credit given and old credit paid off are shown separately.
+
+In a retail business, goods taken back during the shift (see `orders-and-bills.md`, Returns) come off the
+shift's total sales, and the email shows them on a **Returns (already taken off)** line. Money paid back in cash
+or by transfer lowers that method's expected amount, so the cash count still balances. If the money went back as
+store credit, the email shows **Store credit issued**, unless the sale was paid from the wallet, in which case it
+comes off **Paid from wallet** instead. The WhatsApp message has no spare line, so it only shows the lower
+total sales.
 
 ## Troubleshooting
 
@@ -3240,7 +3294,7 @@ Every error message the API sends back, grouped by area. Most are shown to the u
 
 Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 conflict.
 
-450 messages; 10 have a meaning and fix.
+459 messages; 10 have a meaning and fix.
 
 ## ai
 
@@ -3559,6 +3613,7 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 |---|---|---|---|---|
 | "{dto.paymentMethod}" is not a valid payment method for this organization | 400 |  |  | `modules/orders/orders.service.ts` |
 | "{inventoryItem.name}" is not set up for direct sale (no sell price) | 400 |  |  | `modules/orders/orders.service.ts` |
+| "{item.itemName}" is a free loyalty reward and can't be returned | 400 |  |  | `modules/orders/sale-returns.service.ts` |
 | "{item.itemName}" is a loyalty reward and cannot be moved | 400 |  |  | `modules/orders/orders.service.ts` |
 | "{menuItem.name}" is currently unavailable | 400 |  |  | `modules/orders/orders.service.ts` |
 | A customer must be attached to the order to pay from their wallet | 400 |  |  | `modules/orders/orders.service.ts` |
@@ -3600,6 +3655,7 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | Destination order not found | 404 |  |  | `modules/orders/orders.service.ts` |
 | Discount cannot exceed the order subtotal | 400 |  |  | `modules/orders/orders.service.ts` |
 | Duplicate item in move request | 400 |  |  | `modules/orders/orders.service.ts` |
+| Duplicate item in return | 400 |  |  | `modules/orders/sale-returns.service.ts` |
 | Each order item must set exactly one of menuItemId or inventoryItemId | 400 |  |  | `modules/orders/orders.service.ts` |
 | Give a reason for changing the customer on a paid order | 400 | `REASON_REQUIRED` |  | `modules/orders/orders.service.ts` |
 | Items can only be moved off an order paid entirely from one wallet | 400 |  |  | `modules/orders/orders.service.ts` |
@@ -3608,25 +3664,32 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | Menu item not found | 404 |  |  | `modules/orders/orders.service.ts` |
 | Menu item {item.menuItemId} not found | 404 |  |  | `modules/orders/orders.service.ts` |
 | None of the items on this order qualify for a member discount | 400 | `NO_ELIGIBLE_ITEMS` |  | `modules/orders/orders.service.ts` |
-| Nothing with a price was selected | 400 |  |  | `modules/orders/orders.service.ts` |
+| Nothing with a price was selected | 400 |  |  | `modules/orders/orders.service.ts`, `modules/orders/sale-returns.service.ts` |
 | One or more items were not found on this order | 404 |  |  | `modules/orders/orders.service.ts` |
+| One or more items were not found on this sale | 404 |  |  | `modules/orders/sale-returns.service.ts` |
 | Only a paid order can have items moved to another customer | 400 |  |  | `modules/orders/orders.service.ts` |
+| Only a paid sale can have items returned | 400 |  |  | `modules/orders/sale-returns.service.ts` |
 | Only {reward.rule.maxPerOrder} {reward.rule.name} can be used on one order | 400 | `REWARD_LIMIT` |  | `modules/orders/orders.service.ts` |
 | Order has no customer to reassign the payment from | 400 |  |  | `modules/orders/orders.service.ts` |
 | Order is already attributed to this customer | 400 |  |  | `modules/orders/orders.service.ts` |
 | Order is already fully paid | 400 |  |  | `modules/orders/orders.service.ts` |
 | Order item not found | 404 |  |  | `modules/orders/orders.service.ts` |
-| Order not found | 404 |  |  | `modules/orders/orders.service.ts` |
+| Order not found | 404 |  |  | `modules/orders/orders.service.ts`, `modules/orders/sale-returns.service.ts` |
 | Order to merge not found | 404 |  |  | `modules/orders/orders.service.ts` |
 | Order was already closed or cancelled | 400 |  |  | `modules/orders/orders.service.ts` |
 | Organization not found | 404 |  |  | `modules/orders/orders.service.ts` |
 | Percentage discount cannot exceed 100% | 400 |  |  | `modules/orders/orders.service.ts` |
 | Quantity to move for "{item.itemName}" must be greater than zero | 400 |  |  | `modules/orders/orders.service.ts` |
+| Refund by {refundMethod}: this sale wasn't paid that way. Pick one of: {[...usable].join(', ')} | 400 |  |  | `modules/orders/sale-returns.service.ts` |
 | Remove the loyalty reward items before changing the customer | 400 | `ORDER_HAS_REWARDS` |  | `modules/orders/orders.service.ts` |
 | Remove the member discount before changing the customer | 400 | `ORDER_HAS_MEMBER_DISCOUNT` |  | `modules/orders/orders.service.ts` |
+| Return not found | 404 |  |  | `modules/orders/sale-returns.service.ts` |
+| Returns are for retail sales | 400 |  |  | `modules/orders/sale-returns.service.ts` |
 | Reward not found | 404 |  |  | `modules/orders/orders.service.ts` |
+| Store credit needs a customer on the sale. Attach one first, or refund another way | 400 |  |  | `modules/orders/sale-returns.service.ts` |
 | Table not found | 404 |  |  | `modules/orders/orders.service.ts` |
 | That PIN doesn't belong to a supervisor or manager | 403 | `APPROVAL_PIN_INVALID` | The PIN is wrong, or belongs to someone below Supervisor. Approval PINs are set on the Users page. | `modules/orders/orders.service.ts` |
+| That is more than was paid for this sale | 400 |  |  | `modules/orders/sale-returns.service.ts` |
 | That item is not one this reward can be used for | 400 | `REWARD_ITEM_NOT_ELIGIBLE` |  | `modules/orders/orders.service.ts` |
 | That order already has a payment recorded — cannot merge it | 400 |  |  | `modules/orders/orders.service.ts` |
 | That order already has a payment recorded — cannot move items onto it | 400 |  |  | `modules/orders/orders.service.ts` |
@@ -3905,6 +3968,7 @@ The script could not read these messages from the code, so they are not in the t
 - api/src/modules/online-ordering/online-ordering.service.ts: `PHONE_REJECTION_MESSAGES[parsed.reason]`
 - api/src/modules/online-ordering/online-ordering.service.ts: `PHONE_REJECTION_MESSAGES[phone.reason]`
 - api/src/modules/orders/orders.controller.ts: `OrdersService.TRANSFER_REFUSED`
+- api/src/modules/orders/sale-returns.service.ts: `left <= 0 ? `"${item.itemName}" has already been returned in full` : `Only ${left} of "${item.itemName}" can still be re`
 - api/src/modules/paystack/paystack.controller.ts: `message`
 - api/src/modules/paystack/paystack.service.ts: `data.message \|\| 'Paystack API error'`
 - api/src/modules/subscription/subscription.service.ts: `data.message \|\| 'Failed to initialize payment'`
@@ -3982,6 +4046,7 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 | `ORDER_APPROVE` | NEEDS REVIEW: no comment in the source | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  | ✓ | ✓ |
 | `PAYMENT_TAKE` | Close an order and take payment (incl. Paystack checkout) | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  | ✓ | ✓ |
 | `PAYMENT_REASSIGN` | Move a payment that landed on the wrong customer — a correction, so it sits above the cashier | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  | ✓ |
+| `ORDER_RETURN` | Take goods back on a paid retail sale and give the money back. Like a void, a cashier needs a supervisor's or manager's PIN (ORDER_APPROVE) to do it. | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  | ✓ | ✓ |
 | `ORDER_MOVE_TO_CUSTOMER` | Move items of a paid wallet order onto another customer's account (moves debt between people). | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
 | `CUSTOMER_LINK` | Fold a customer added from a transfer into the real one. | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |
 | `ONLINE_ORDERS_HANDLE` | Online orders: see, accept, decline before accepting, mark ready. Cancelling an accepted one needs ORDER_APPROVE. | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  | ✓ | ✓ |
@@ -4369,6 +4434,10 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 | POST | `/orders/verify-approver` | `PAYMENT_TAKE` |  |
 | POST | `/orders/:id/close` | `PAYMENT_TAKE` |  |
 | POST | `/orders/:id/reassign-payment` | `PAYMENT_REASSIGN` |  |
+| GET | `/orders/:id/returns` | `ORDER_RETURN` |  |
+| GET | `/orders/:id/returns/:returnId/receipt-data` | `ORDER_RETURN` |  |
+| POST | `/orders/:id/returns/:returnId/print` | `ORDER_RETURN` |  |
+| POST | `/orders/:id/returns` | `ORDER_RETURN` |  |
 | POST | `/orders/:id/move-to-customer` | `ORDER_MOVE_TO_CUSTOMER` |  |
 | POST | `/orders/:id/paystack-checkout` | `PAYMENT_TAKE` |  |
 | POST | `/orders/print-bill-preview` | Any signed-in user |  |
@@ -4812,7 +4881,7 @@ Gates stack: a screen is reachable only when every gate passes. Roles in a gate 
 
 Every fixed set of values in `api/prisma/schema.prisma` (statuses, types, modes). "Meaning" is the plain-language explanation from `docs/kb/explanations/statuses.json`, keyed `Enum.VALUE`; "Code note" is the developer comment in the schema.
 
-25 of 181 values have a plain-language meaning.
+25 of 183 values have a plain-language meaning.
 
 ## UserRole
 
@@ -4930,6 +4999,8 @@ Which feature modules an organization has access to. Distinct from `businessType
 | `INVOICE_DEDUCTED` |  |  |
 | `RESERVATION_RELEASED` |  |  |
 | `ORDER_DEDUCTED` |  |  |
+| `SALE_RETURNED` |  | Goods a shopper brought back that went back on the shelf, and ones that did not (zero quantity, kept so the write-off shows in the item's history). |
+| `RETURN_WRITTEN_OFF` |  |  |
 
 ## PosMode
 

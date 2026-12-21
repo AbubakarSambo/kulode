@@ -1,4 +1,5 @@
 import { Module, forwardRef } from '@nestjs/common';
+import { SaleReturnsService } from './sale-returns.service';
 import { OrdersService } from './orders.service';
 import { OrdersController } from './orders.controller';
 import { OrderReceiptPdfService } from './order-receipt-pdf.service';
@@ -23,7 +24,7 @@ import { PaymentTypesModule } from '../payment-types';
     forwardRef(() => PaystackModule),
   ],
   controllers: [OrdersController, PosDashboardController],
-  providers: [OrdersService, OrderReceiptPdfService, PosDashboardService],
+  providers: [OrdersService, SaleReturnsService, OrderReceiptPdfService, PosDashboardService],
   exports: [OrdersService, PosDashboardService],
 })
 export class OrdersModule {}

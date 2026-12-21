@@ -49,7 +49,8 @@ items and top staff, and compares with the previous period.
 What the numbers mean:
 
 - **Sales is money actually received**, counted by when the order was **closed**. Part payments on orders
-  that are still open aren't in sales yet.
+  that are still open aren't in sales yet. In a retail business, money **paid back on a return** comes off
+  sales on the day it was paid back, even for an older sale. The shift report also takes returns off its sales.
 - **Comps** (complimentary payment types) aren't sales; they're shown on their own line.
 - **Credit**: when a wallet payment takes a customer below zero, the order closes as paid, but the part
   they still owe is **taken out of sales** and shown as **On credit**.
@@ -64,7 +65,7 @@ What the numbers mean:
 ## Sales report (Manager and up)
 
 Gross and net sales with a comparison, a breakdown by department, category and item, best and worst sellers,
-dayparts, order types, payments, staff, and a **controls** block with voids and discounts. Can be downloaded
+dayparts, order types, payments, staff, and a **controls** block with voids and discounts (and, for retail, returns: goods taken back that period, counted on the day they came back and taken off net sales and VAT). Can be downloaded
 as CSV or printed (**Print / PDF**).
 
 - Each sale counts once. If an item is in several categories, it's counted under the **most specific** one
