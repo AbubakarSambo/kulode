@@ -2898,6 +2898,13 @@ an old order taken during this shift counts in this shift.
 In the report, money paid from a customer's wallet isn't counted again as money received (it came in when
 the wallet was topped up). Credit given and old credit paid off are shown separately.
 
+In a retail business, goods taken back during the shift (see `orders-and-bills.md`, Returns) come off the
+shift's total sales, and the email shows them on a **Returns (already taken off)** line. Money paid back in cash
+or by transfer lowers that method's expected amount, so the cash count still balances. If the money went back as
+store credit, the email shows **Store credit issued**, unless the sale was paid from the wallet, in which case it
+comes off **Paid from wallet** instead. The WhatsApp message has no spare line, so it only shows the lower
+total sales.
+
 ## Troubleshooting
 
 **"A shift is already open for this organization"**
