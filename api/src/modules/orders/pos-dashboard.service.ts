@@ -54,6 +54,29 @@ export class PosDashboardService {
   }
 
 
+  // Money paid back in a period on sales closed before it (a return of an old sale). Negative, or 0.
+  // Refunds on sales closed inside the period are already negative payments among that period's
+  // sales payments, so they are not counted again here.
+  private async refundsOnEarlierOrders(
+    organizationId: string,
+    startDate: Date,
+    endDate: Date,
+    notComplimentary: Prisma.PaymentWhereInput,
+  ) {
+    const agg = await this.prisma.payment.aggregate({
+      where: {
+        organizationId,
+        orderId: { not: null },
+        ...notComplimentary,
+        amount: { lt: 0 },
+        createdAt: { gte: startDate, lte: endDate },
+        order: { closedAt: { lt: startDate } },
+      },
+      _sum: { amount: true },
+    });
+    return Number(agg._sum.amount || 0);
+  }
+
   // Credit taken through wallets on orders closed in the period: the part of each wallet charge
   // that pushed the customer's balance below zero (see splitWalletDebit). Charges later reversed
   // by "reassign wallet payment" are skipped.
@@ -104,11 +127,16 @@ export class PosDashboardService {
     const businessToday = businessDateFor(new Date(), shift);
     const { startDate, endDate } = applyShiftHours(businessToday, businessToday, shift);
 
-    const [paidAgg, openAgg] = await Promise.all([
+    const [paidAgg, returnedAgg, openAgg] = await Promise.all([
       this.prisma.order.aggregate({
         where: { organizationId, status: OrderStatus.CLOSED_PAID, closedAt: { gte: startDate, lte: endDate } },
         _count: true,
         _sum: { total: true },
+      }),
+      // Goods taken back today come off today's takings, whenever they were sold.
+      this.prisma.saleReturn.aggregate({
+        where: { organizationId, createdAt: { gte: startDate, lte: endDate } },
+        _sum: { refundAmount: true },
       }),
       this.prisma.order.aggregate({
         where: {
@@ -121,7 +149,7 @@ export class PosDashboardService {
       }),
     ]);
 
-    const paid = Number(paidAgg._sum.total || 0);
+    const paid = Number(paidAgg._sum.total || 0) - Number(returnedAgg._sum.refundAmount || 0);
     const open = Number(openAgg._sum.total || 0);
 
     return {
@@ -223,9 +251,11 @@ export class PosDashboardService {
       }),
     ]);
 
-    const [walletCredit, prevWalletCredit] = await Promise.all([
+    const [walletCredit, prevWalletCredit, refunds, prevRefunds] = await Promise.all([
       this.walletCreditForOrdersClosed(organizationId, startDate, endDate),
       this.walletCreditForOrdersClosed(organizationId, prevRange.startDate, prevRange.endDate),
+      this.refundsOnEarlierOrders(organizationId, startDate, endDate, notComplimentary),
+      this.refundsOnEarlierOrders(organizationId, prevRange.startDate, prevRange.endDate, notComplimentary),
     ]);
 
     // "Sales" is money actually received. A wallet charge past the customer's balance is recorded
@@ -245,8 +275,10 @@ export class PosDashboardService {
           })
         : null;
 
-    const totalSales = Number(sales._sum.amount || 0) - walletCredit;
-    const prevTotalSales = Number(prevSales._sum.amount || 0) - prevWalletCredit;
+    // Money paid back in the period for sales closed before it. A refund on a sale closed inside
+    // the period is already a negative payment in `sales`.
+    const totalSales = Number(sales._sum.amount || 0) - walletCredit + refunds;
+    const prevTotalSales = Number(prevSales._sum.amount || 0) - prevWalletCredit + prevRefunds;
 
     const closedPaidTotal = Number(closedPaidAgg._sum.total || 0);
     const closedUnpaidTotal = Number(closedUnpaidAgg._sum.total || 0);

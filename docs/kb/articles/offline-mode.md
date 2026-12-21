@@ -31,7 +31,7 @@ banner shows how many are waiting.
 - **Customer Wallet** payments: the balance has to be checked at the moment of sale.
 - **Held sales** (shops): holding and recalling.
 - **Kitchen board** status changes (On it, Ready, Served).
-- Everything else: settings, reports, customers, splitting and merging bills, voids, loyalty.
+- Everything else: settings, reports, customers, splitting and merging bills, voids, retail returns, loyalty.
 
 **The app has to be already open.** Tarione doesn't keep a copy of itself on the device: reloading the page
 or opening it fresh with no internet won't load it. Keep the till open when the connection is unreliable.

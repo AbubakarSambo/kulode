@@ -126,6 +126,12 @@ export interface VoidedOrder {
   amount: number;
 }
 
+/** Goods taken back in the period. `amount` is what was paid back, VAT included. */
+export interface ReturnedSale {
+  amount: number;
+  vat: number;
+}
+
 /** An item on sale in the period, used to count items that sold nothing. */
 export interface CatalogItem {
   itemKey: string;
@@ -135,6 +141,10 @@ export interface CatalogItem {
 export interface BuildInput {
   orders: ReportOrder[];
   voids: VoidedOrder[];
+  /** Returns made in the period, dated the day goods came back (never the day of the sale). */
+  returns?: ReturnedSale[];
+  /** Money paid back in the period against orders closed in an earlier period (negative amounts). */
+  refundPayments?: Array<{ method: string; amount: number }>;
   catalog: CatalogItem[];
   staffNames: Map<string, string>;
   dayparts?: Daypart[];
@@ -168,6 +178,8 @@ interface ItemTotal {
 export function buildSalesReport({
   orders,
   voids,
+  returns = [],
+  refundPayments = [],
   catalog,
   staffNames,
   dayparts = DEFAULT_DAYPARTS,
@@ -352,6 +364,12 @@ export function buildSalesReport({
         DEPARTMENT_ORDER.indexOf(a.key) - DEPARTMENT_ORDER.indexOf(b.key),
     );
 
+  // Returns are netted on the day goods came back, so a closed day's figures never change. The
+  // refund includes VAT, so the sales it takes off is the refund less its VAT.
+  const returnsAmount = returns.reduce((sum, r) => sum + r.amount, 0);
+  const returnsVat = returns.reduce((sum, r) => sum + r.vat, 0);
+  const returnsNet = returnsAmount - returnsVat;
+
   const taxRow = (t: { amount: number; orders: number; taxableSales: number }) => ({
     amount: round2(t.amount),
     orders: t.orders,
@@ -363,8 +381,13 @@ export function buildSalesReport({
     serviceCharge: taxRow(taxTotals.serviceCharge),
     /** VAT + entertainment tax; service charge is a fee, not a tax, so it is left out. */
     totalTax: round2(taxTotals.vat.amount + taxTotals.entertainmentTax.amount),
+    /** VAT paid back on returned goods in the period. */
+    vatReturned: round2(returnsVat),
+    vatAfterReturns: round2(taxTotals.vat.amount - returnsVat),
   };
 
+  // Refunds of earlier days' sales come off the money collected, by the method they went back by.
+  for (const r of refundPayments) payments.set(r.method, (payments.get(r.method) ?? 0) + r.amount);
   const paymentsTotal = [...payments.values()].reduce((a, b) => a + b, 0);
 
   return {
@@ -372,6 +395,9 @@ export function buildSalesReport({
       grossSales: round2(grossSales),
       discounts: round2(discounts),
       netSales: round2(grossSales - discounts),
+      /** Value of goods taken back in the period, VAT excluded. */
+      returns: round2(returnsNet),
+      netSalesAfterReturns: round2(grossSales - discounts - returnsNet),
       orders: orderCount,
       avgCheck: avg(grossSales, orderCount),
       itemsSold: round2(itemsSold),
@@ -440,6 +466,7 @@ export function buildSalesReport({
         percentOfSales: pct(voidAmount, grossSales),
       },
       discounts: { amount: round2(discounts), count: discountCount },
+      returns: { amount: round2(returnsAmount), net: round2(returnsNet), vat: round2(returnsVat), count: returns.length },
     },
   };
 }

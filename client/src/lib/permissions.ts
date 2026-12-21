@@ -53,6 +53,8 @@ export const PERMISSIONS = {
   PAYMENT_REASSIGN: [...SUPERVISOR_UP, 'ACCOUNTANT'],
   // Move items of a paid wallet order onto another customer's account (moves debt between people).
   ORDER_MOVE_TO_CUSTOMER: MANAGER_UP,
+  // Take goods back on a paid retail sale and refund them. A cashier needs a supervisor's PIN.
+  ORDER_RETURN: [...CASHIER_UP, ...LEGACY],
   // Fold a customer added from a transfer into the real one.
   CUSTOMER_LINK: SUPERVISOR_UP,
   // Online orders: see, accept, decline before accepting, mark ready. Cancelling an accepted one needs ORDER_APPROVE.

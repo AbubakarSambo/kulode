@@ -53,6 +53,9 @@ export const PERMISSIONS = {
   PAYMENT_TAKE: [...CASHIER_UP, ...LEGACY],
   // Move a payment that landed on the wrong customer — a correction, so it sits above the cashier
   PAYMENT_REASSIGN: [...SUPERVISOR_UP, 'ACCOUNTANT'],
+  // Take goods back on a paid retail sale and give the money back. Like a void, a cashier needs a
+  // supervisor's or manager's PIN (ORDER_APPROVE) to do it.
+  ORDER_RETURN: [...CASHIER_UP, ...LEGACY],
   // Move items of a paid wallet order onto another customer's account (moves debt between people).
   ORDER_MOVE_TO_CUSTOMER: MANAGER_UP,
   // Fold a customer added from a transfer into the real one.

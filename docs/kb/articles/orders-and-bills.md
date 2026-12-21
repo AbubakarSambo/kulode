@@ -3,6 +3,9 @@ sources:
   - api/src/modules/orders/orders.service.ts
   - api/src/modules/orders/orders.controller.ts
   - api/src/modules/orders/order-charges.ts
+  - api/src/modules/orders/sale-returns.service.ts
+  - api/src/modules/orders/sale-return-math.ts
+  - client/src/components/pos/OrderReturns.tsx
   - client/src/pages/pos/OrderTakingPage.tsx
   - client/src/pages/pos/OrderDetailPage.tsx
   - client/src/pages/pos/OrdersListPage.tsx
@@ -120,7 +123,8 @@ Merging and moving are blocked when either order:
 - **Void Order** (Cashier and up, Cashier with a PIN): any order that isn't fully paid. A cancellation
   docket prints. Loyalty rewards used on it go back to the member. A voided paid online order is flagged
   for refund.
-- A **fully paid order can't be voided**.
+- A **fully paid order can't be voided**. In a retail business, take the goods back with **Return Items** instead
+  (see Returns below).
 - **Declining a new online order** on the Online orders page needs no PIN. See `online-ordering.md`.
 
 ## Discounts
@@ -167,6 +171,34 @@ type disagrees with how Moniepoint says the money came in (for example **Cash** 
 changed to Moniepoint Transfer or Moniepoint Pos and shows **was Cash** beside it. See
 `moniepoint-and-transfers.md`.
 
+## Returns (retail businesses)
+
+When a shopper brings goods back from a **paid** retail sale, open the sale and tap **Return Items**. It
+is there for every retail business, pharmacies included, and there is **no time limit**: a sale of any age can
+have goods returned.
+
+- **Who:** Cashier and up. A **Cashier needs a Supervisor's or Manager's PIN**; a Supervisor or Manager
+  approves their own. A reason is required.
+- **What:** tick the items and how many. Items can come back over several returns, up to the quantity sold.
+  Free loyalty-reward items can't be returned.
+- **The shelf:** each returned item goes back into stock. Tick "Can't be resold" for goods that are damaged,
+  expired or opened: they are not put back on the shelf and the write-off shows in the item's stock history.
+- **The money:** the shopper gets the item's price plus its share of VAT and service charge, less its
+  share of any discount. Delivery is never refunded. Pick how it goes back: any way the sale was paid, **Cash**,
+  or **Store credit** (added to the customer's wallet, so the sale needs a customer attached). A cash or
+  transfer refund lowers that shift's expected takings, so the till still balances. For a card, Paystack or
+  Moniepoint payment Tarione only **records** the refund; the business sends the money itself.
+- **The record:** the original sale is not changed. The return is listed under it with who made it, who
+  approved it, why, the amount and how it was paid back. **Print return receipt** under each return prints a slip
+  for the customer: to a bill printer set up under Printers, or through the browser's print window if there is
+  none or the print agent is offline.
+- **The numbers:** a return comes off the sales on the day the goods came back. A day that has closed never
+  changes. The sales report shows **Net of returns** under Total sales, the VAT paid back under Taxes, and a
+  **Returns** tile under Controls. The Dashboard's sales and the Today strip go down by the amount paid back, and
+  the shift-close report takes returns off the shift's sales. Money paid back in cash or by transfer also lowers
+  that payment method's total.
+- Only a **Paid** sale can have items returned, and only in a retail business. A restaurant order can't.
+
 ## Bills and receipts
 
 **Print Bill** (before payment) and **Print Receipt** (after) are on the order. See `printing.md` for where
@@ -186,6 +218,9 @@ they print. **Email Receipt** sends the receipt to the customer's email.
 | "Cannot edit an item once the kitchen has started on it" | The kitchen marked it "On It". |
 | "(Table) already has an open order. Pick a free table." | Moving an order to a table that's in use. Merge instead, or pick another table. |
 | "\"(item)\" is currently unavailable" | The menu item is marked unavailable. Change it under Menu. |
+| "Only N of \"(item)\" can still be returned" / "has already been returned in full" | Earlier returns on this sale already took back some or all of it. |
+| "Store credit needs a customer on the sale…" | Attach a customer to the sale, or give the refund as cash or the original method. |
+| "Refund by X: this sale wasn't paid that way…" | A refund can go back by the way the sale was paid, or Cash. |
 | "Amount exceeds the remaining balance of …" | The payment is more than what's left. |
 
 ## "Auto from transfer" on an order's customer
@@ -202,3 +237,10 @@ business has switched that on; see `moniepoint-and-transfers.md`.
 - Client: `client/src/pages/pos/OrderDetailPage.tsx`. Same-table split shipped in #402, merge-back in #410,
   hiding the order − / + while ticked in #437 (1.11.5). The bill list needs a `tableId`.
 - Not checked yet: what happens to a part payment when a part-paid order is voided.
+- Returns: `SaleReturnsService.returnItems` (`api/src/modules/orders/sale-returns.service.ts`). A cash, transfer
+  or card refund is a **negative Payment** dated now, which is how the shift cash-up picks it up. Store credit
+  is a wallet `REFUND` and no Payment. The order's own `total` and `amountPaid` stay as sold: reports net returns
+  by date through `SaleReturn` (sales report builder, `pos-dashboard.service.ts`, shift summary in
+  `shifts.service.ts`). In the shift summary a wallet refund of a sale that was paid from the wallet comes off
+  "paid from wallet"; a wallet refund of any other sale shows as "Store credit issued" in the email. Returns need
+  a connection (not queued offline).

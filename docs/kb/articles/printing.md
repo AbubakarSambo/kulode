@@ -92,6 +92,7 @@ When a staff member prints a bill or receipt:
 
 - If a printer is set to **print bills** and the agent is online, the bill goes to that printer (to
   every active bill printer, if there are several). The staff member sees "Bill sent to (printer)".
+- A retail **return receipt** (Print return receipt under a return on the order) goes the same way as a bill.
 - If no printer is set to print bills, the device's own print dialog opens instead. That dialog only shows
   printers installed on that device.
 - If a bill printer is set up but the agent is offline, they see "The print agent is offline … Printing

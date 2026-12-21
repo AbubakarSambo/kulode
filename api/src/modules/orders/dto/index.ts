@@ -20,3 +20,4 @@ export { RedeemRewardDto } from './redeem-reward.dto';
 export { ApplyMemberDiscountDto } from './member-discount.dto';
 export { EmailReceiptDto } from './email-receipt.dto';
 export * from './verify-approver.dto';
+export { ReturnItemsDto, ReturnItemLineDto } from './return-items.dto';

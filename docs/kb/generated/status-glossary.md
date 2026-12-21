@@ -4,7 +4,7 @@
 
 Every fixed set of values in `api/prisma/schema.prisma` (statuses, types, modes). "Meaning" is the plain-language explanation from `docs/kb/explanations/statuses.json`, keyed `Enum.VALUE`; "Code note" is the developer comment in the schema.
 
-25 of 181 values have a plain-language meaning.
+25 of 183 values have a plain-language meaning.
 
 ## UserRole
 
@@ -122,6 +122,8 @@ Which feature modules an organization has access to. Distinct from `businessType
 | `INVOICE_DEDUCTED` |  |  |
 | `RESERVATION_RELEASED` |  |  |
 | `ORDER_DEDUCTED` |  |  |
+| `SALE_RETURNED` |  | Goods a shopper brought back that went back on the shelf, and ones that did not (zero quantity, kept so the write-off shows in the item's history). |
+| `RETURN_WRITTEN_OFF` |  |  |
 
 ## PosMode
 
