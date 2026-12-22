@@ -13,6 +13,26 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.20.0': {
+    version: '1.20.0',
+    date: '2026-12-22',
+    title: 'Daily Reconciliation',
+    type: 'minor',
+    features: [
+      {
+        title: 'Check Your Moniepoint Money Against Your Sales',
+        description:
+          'Upload your Moniepoint statement on the new Daily Reconciliation page to see, day by day, which card and transfer sales arrived, what arrived with no sale, and what was recorded but never came in.',
+        tag: 'New Feature',
+      },
+      {
+        title: 'Terminals, Charges and Your Bank Transfer',
+        description:
+          'Each day shows totals for every terminal, the charges Moniepoint took and the amount that went on to your bank.',
+        tag: 'New Feature',
+      },
+    ],
+  },
   '1.19.0': {
     version: '1.19.0',
     date: '2026-12-22',

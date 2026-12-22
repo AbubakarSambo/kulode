@@ -16,6 +16,7 @@ import {
   CreditCard,
   Martini,
   Landmark,
+  Scale,
   LayoutDashboard,
   KeyRound,
   Package,
@@ -272,6 +273,7 @@ export function AppLayout() {
         { name: 'AI Chat', href: '/ai-chat', icon: AiChatIcon, requiresPlan: 'PRO' as PlanTier, visible: canViewReports && hasInvoicing },
         { name: 'AI Chat', href: '/pos/ai-chat', icon: AiChatIcon, requiresPlan: 'PRO' as PlanTier, visible: hasPos && isAdmin },
         { name: 'Payments', href: '/pos/payments', icon: CreditCard, visible: hasPos && can(user, 'POS_PAYMENTS_VIEW') },
+        { name: 'Daily Reconciliation', href: '/pos/reconciliation', icon: Scale, visible: hasPos && can(user, 'RECONCILIATION_VIEW') },
         {
           name: 'Unreconciled Transfers',
           href: '/pos/unreconciled-transfers',

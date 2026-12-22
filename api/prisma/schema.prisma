@@ -488,6 +488,9 @@ model Organization {
   printAgentLogs                  PrintAgentLog[]
   agentTurns                      AgentTurn[]
   moniepointUnreconciledTransfers MoniepointUnreconciledTransfer[]
+  moniepointStatementUploads MoniepointStatementUpload[]
+  moniepointStatementLines MoniepointStatementLine[]
+  moniepointTerminals MoniepointTerminal[]
   moniepointSenders MoniepointSender[]
   userMemberships                 UserOrganization[]
   impersonationSessions           ImpersonationSession[]
@@ -2707,4 +2710,72 @@ model MoniepointSender {
   @@unique([organizationId, transactionReference])
   @@index([organizationId, payerKey])
   @@map("moniepoint_senders")
+}
+
+// A Moniepoint account statement (CSV) uploaded for reconciliation. Uploading only records what the
+// bank says happened: it never closes an order or moves money.
+model MoniepointStatementUpload {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  fileName       String   @map("file_name")
+  accountNumber  String   @map("account_number")
+  accountName    String?  @map("account_name")
+  fromAt         DateTime @map("from_at")
+  toAt           DateTime @map("to_at")
+  lineCount      Int      @map("line_count")
+  newLineCount   Int      @map("new_line_count")
+  uploadedById   String   @map("uploaded_by")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  organization Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  lines        MoniepointStatementLine[]
+
+  @@index([organizationId])
+  @@map("moniepoint_statement_uploads")
+}
+
+model MoniepointStatementLine {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  uploadId       String   @map("upload_id")
+  // Moniepoint's Transaction Ref as printed. Unique per organisation, so overlapping files add nothing twice.
+  reference      String
+  at             DateTime
+  type           String
+  terminalId     String?  @map("terminal_id")
+  rrn            String?
+  amount         Decimal  @db.Decimal(14, 2)
+  credit         Decimal  @db.Decimal(14, 2)
+  debit          Decimal  @db.Decimal(14, 2)
+  balanceBefore  Decimal  @map("balance_before") @db.Decimal(14, 2)
+  balanceAfter   Decimal  @map("balance_after") @db.Decimal(14, 2)
+  charge         Decimal  @db.Decimal(14, 2)
+  narration      String?
+  counterparty   String?
+  institution    String?
+  // Set by a person: the payment this money is, or why there is none.
+  matchedPaymentId String?   @map("matched_payment_id")
+  note             String?
+  resolvedById     String?   @map("resolved_by")
+  resolvedAt       DateTime? @map("resolved_at")
+
+  organization Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  upload       MoniepointStatementUpload @relation(fields: [uploadId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, reference])
+  @@unique([organizationId, matchedPaymentId])
+  @@index([organizationId, at])
+  @@index([uploadId])
+  @@map("moniepoint_statement_lines")
+}
+
+model MoniepointTerminal {
+  organizationId String @map("organization_id")
+  terminalId     String @map("terminal_id")
+  name           String
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, terminalId])
+  @@map("moniepoint_terminals")
 }

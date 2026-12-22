@@ -6,7 +6,7 @@ Every error message the API sends back, grouped by area. Most are shown to the u
 
 Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 conflict.
 
-459 messages; 10 have a meaning and fix.
+472 messages; 10 have a meaning and fix.
 
 ## ai
 
@@ -542,6 +542,24 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | Printer not found | 404 |  |  | `modules/printers/printers.service.ts`, `modules/printers/printing.service.ts` |
 | That pairing code is not valid or has expired. Get a new one from Settings > Printers. | 404 |  |  | `modules/printers/printers.service.ts` |
 
+## reconciliation
+
+| Message | Status | Code | Meaning and fix | Source |
+|---|---|---|---|---|
+| No file uploaded | 400 |  |  | `modules/reconciliation/reconciliation.controller.ts` |
+| Payment not found | 404 |  |  | `modules/reconciliation/reconciliation.service.ts` |
+| Statement line not found | 404 |  |  | `modules/reconciliation/reconciliation.service.ts` |
+| Tarione already has this transaction. | 400 |  |  | `modules/reconciliation/reconciliation.service.ts` |
+| Tarione is already processing this transaction. Try again in a few minutes. | 400 |  |  | `modules/reconciliation/reconciliation.service.ts` |
+| That payment is already matched to another statement line. | 400 |  |  | `modules/reconciliation/reconciliation.service.ts` |
+| The first date is after the last one. | 400 |  |  | `modules/reconciliation/reconciliation.service.ts` |
+| The statement has a date we can't read: "{value}" | 400 |  |  | `modules/reconciliation/statement-parser.ts` |
+| The statement has an amount that isn't a number: "{value}" | 400 |  |  | `modules/reconciliation/statement-parser.ts` |
+| The statement has no completed transactions in it. | 400 |  |  | `modules/reconciliation/statement-parser.ts` |
+| This statement is for account {statement.accountNumber}, but earlier uploads are for {other.accountNumber}. Remove those first if the account has changed. | 400 |  |  | `modules/reconciliation/reconciliation.service.ts` |
+| Upload not found | 404 |  |  | `modules/reconciliation/reconciliation.service.ts` |
+| Use a date like 2026-01-31 | 400 |  |  | `modules/reconciliation/reconciliation.controller.ts` |
+
 ## shifts
 
 | Message | Status | Code | Meaning and fix | Source |
@@ -683,6 +701,7 @@ The script could not read these messages from the code, so they are not in the t
 - api/src/modules/orders/sale-returns.service.ts: `left <= 0 ? `"${item.itemName}" has already been returned in full` : `Only ${left} of "${item.itemName}" can still be re`
 - api/src/modules/paystack/paystack.controller.ts: `message`
 - api/src/modules/paystack/paystack.service.ts: `data.message \|\| 'Paystack API error'`
+- api/src/modules/reconciliation/statement-parser.ts: `NOT_THE_EXPORT`
 - api/src/modules/subscription/subscription.service.ts: `data.message \|\| 'Failed to initialize payment'`
 - api/src/modules/subscription/subscription.service.ts: `reason`
 - api/src/modules/whatsapp/whatsapp.service.ts: `data?.error?.message \|\| 'WhatsApp API error'`

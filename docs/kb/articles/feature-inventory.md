@@ -61,6 +61,10 @@ These explain most "I can't find X" questions, so the bot needs them before anyt
   for the organization and toggled per order.
 - **Today's takings strip**: optional live total shown to floor staff.
 
+- **Daily Reconciliation**: upload a Moniepoint account statement and compare it with recorded card and
+  transfer money, day by day. Manager and up see it; Admin and up upload and resolve. See
+  `daily-reconciliation.md`.
+
 ## 3. Kitchen and printing
 
 - **Kitchen, Drinks and station boards** (`Kitchen`, `Drinks`): item statuses Pending → On it → Pass →

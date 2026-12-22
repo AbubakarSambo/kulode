@@ -68,6 +68,7 @@ Gates stack: a screen is reachable only when every gate passes. Roles in a gate 
 | `/pos/leaderboard` | Leaderboard | `LeaderboardPage` | module POS; `LEADERBOARD_VIEW` |
 | `/pos/loyalty` | Loyalty | `LoyaltyReportPage` | module POS; `LOYALTY_REPORT` |
 | `/pos/payments` | Payments | `PosPaymentsPage` | module POS; `POS_PAYMENTS_VIEW` |
+| `/pos/reconciliation` | Daily Reconciliation | `ReconciliationPage` | module POS; `RECONCILIATION_VIEW` |
 | `/pos/unreconciled-transfers` | Unreconciled Transfers | `UnreconciledTransfersPage` | module POS; `UNRECONCILED_TRANSFERS` |
 | `/pos/ai-chat` | AI Chat | `PosAiChatPage` | module POS; plan PRO+; Adm, SA |
 | `/admin` |  | `AdminDashboardPage` |  |

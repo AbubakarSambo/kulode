@@ -15,6 +15,7 @@ import { PaymentsModule } from './modules/payments';
 import { ExpensesModule } from './modules/expenses';
 import { PaystackModule } from './modules/paystack';
 import { MoniepointModule } from './modules/moniepoint';
+import { ReconciliationModule } from './modules/reconciliation/reconciliation.module';
 import { ReportsModule } from './modules/reports';
 import { VendorsModule } from './modules/vendors';
 import { PlatformModule } from './modules/platform';
@@ -91,6 +92,7 @@ import {
     ExpensesModule,
     PaystackModule,
     MoniepointModule,
+    ReconciliationModule,
     ReportsModule,
     VendorsModule,
     PlatformModule,

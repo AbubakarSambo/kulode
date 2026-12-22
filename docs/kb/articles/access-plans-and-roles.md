@@ -86,7 +86,7 @@ What each level adds (POS):
 | Waiter | Take orders, split to a new bill, move items, mark ready for payment, see their own item sales, leaderboard, save customer phone numbers, enrol loyalty members |
 | Cashier | Take payments, merge orders, void and discount (with a supervisor's PIN), take goods back on a retail sale (with a supervisor's PIN), open and close shifts, wallet top-ups, unreconciled transfers, POS payments list, all staff's item sales, add menu items and categories, handle online orders (including declining ones not yet accepted) |
 | Supervisor | Approve voids and discounts with their own PIN, POS dashboard, reassign payments, key in phone numbers for others, link a customer added from a transfer to an existing one |
-| Manager | Menu, table, order type and payment type setup; sales report; open a shift after the fact; wallet adjustments and customer credit limits; move items of a paid wallet order to another customer; stock restocks; add and manage floor staff; see everyone's leaderboard amounts; mark online order refunds |
+| Manager | Menu, table, order type and payment type setup; sales report; open a shift after the fact; wallet adjustments and customer credit limits; move items of a paid wallet order to another customer; see Daily Reconciliation (Admins upload and resolve); stock restocks; add and manage floor staff; see everyone's leaderboard amounts; mark online order refunds |
 | Admin | Settings (printers, Moniepoint, loyalty, online ordering, delivery areas, year in review), billing, AI Chat, leaderboard and phone-collection setup, product setup, manage all staff except admins |
 | Super Admin | Everything, including managing admins |
 

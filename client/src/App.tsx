@@ -90,6 +90,7 @@ const DrinksTicketsPage = lazyPage(() => import('@/pages/kitchen/DrinksTicketsPa
 const PosReportsPage = lazyPage(() => import('@/pages/pos/PosReportsPage'), 'PosReportsPage')
 const LeaderboardPage = lazyPage(() => import('@/pages/pos/LeaderboardPage'), 'LeaderboardPage')
 const PosPaymentsPage = lazyPage(() => import('@/pages/pos/PosPaymentsPage'), 'PosPaymentsPage')
+const ReconciliationPage = lazyPage(() => import('@/pages/pos/ReconciliationPage'), 'ReconciliationPage')
 const UnreconciledTransfersPage = lazyPage(() => import('@/pages/pos/UnreconciledTransfersPage'), 'UnreconciledTransfersPage')
 const PosAiChatPage = lazyPage(() => import('@/pages/pos/PosAiChatPage'), 'PosAiChatPage')
 const PrintersPage = lazyPage(() => import('@/pages/settings/PrintersPage'), 'PrintersPage')
@@ -327,6 +328,9 @@ function App() {
                 </Route>
                 <Route element={<ProtectedRoute allowedRoles={PERMISSIONS.POS_PAYMENTS_VIEW} />}>
                   <Route path="/pos/payments" element={<PosPaymentsPage />} />
+                </Route>
+                <Route element={<ProtectedRoute allowedRoles={PERMISSIONS.RECONCILIATION_VIEW} />}>
+                  <Route path="/pos/reconciliation" element={<ReconciliationPage />} />
                 </Route>
                 <Route element={<ProtectedRoute allowedRoles={PERMISSIONS.UNRECONCILED_TRANSFERS} />}>
                   <Route path="/pos/unreconciled-transfers" element={<UnreconciledTransfersPage />} />
