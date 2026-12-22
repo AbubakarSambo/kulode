@@ -71,7 +71,7 @@ export const PERMISSIONS = {
   // Daily reconciliation against the Moniepoint statement: see it / upload and resolve. ACCOUNTANT is
   // listed for legacy accounts; POS businesses can't hand that role out yet.
   RECONCILIATION_VIEW: [...MANAGER_UP, 'ACCOUNTANT'],
-  RECONCILIATION_MANAGE: [...ADMINS, 'ACCOUNTANT'],
+  RECONCILIATION_MANAGE: [...MANAGER_UP, 'ACCOUNTANT'],
   // Open/close a shift (the cash-up)
   SHIFT_OPEN_CLOSE: [...CASHIER_UP, ...LEGACY],
   SHIFT_BACKDATE: MANAGER_UP,

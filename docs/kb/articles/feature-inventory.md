@@ -62,7 +62,7 @@ These explain most "I can't find X" questions, so the bot needs them before anyt
 - **Today's takings strip**: optional live total shown to floor staff.
 
 - **Daily Reconciliation**: upload a Moniepoint account statement and compare it with recorded card and
-  transfer money, day by day. Manager and up see it; Admin and up upload and resolve. See
+  transfer money, day by day. Manager and up see it, upload and resolve. See
   `daily-reconciliation.md`.
 
 ## 3. Kitchen and printing

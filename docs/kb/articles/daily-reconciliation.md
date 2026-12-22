@@ -22,8 +22,8 @@ Moniepoint dashboard and uploads it.
 
 ## Who can do what
 
-- See the page: **Manager, Admin and Super Admin**.
-- Upload or remove statements, explain money, choose matches and name terminals: **Admin and Super Admin**.
+- See the page, upload or remove statements, explain money, choose matches and name terminals: **Manager, Admin
+  and Super Admin**.
 - Existing **Accountant** logins can do both. Restaurant and shop businesses can't create new Accountant
   logins.
 
