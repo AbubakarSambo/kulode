@@ -13,6 +13,20 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.20.1': {
+    version: '1.20.1',
+    date: '2026-12-22',
+    title: 'Managers Can Reconcile',
+    type: 'patch',
+    features: [
+      {
+        title: 'Managers Can Now Handle Daily Reconciliation',
+        description:
+          'Managers can upload statements, match money to sales, explain items and name terminals, not just view them.',
+        tag: 'New Feature',
+      },
+    ],
+  },
   '1.20.0': {
     version: '1.20.0',
     date: '2026-12-22',
