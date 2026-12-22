@@ -87,7 +87,7 @@ What each level adds (POS):
 | Waiter | Take orders, split to a new bill, move items, mark ready for payment, see their own item sales, leaderboard, save customer phone numbers, enrol loyalty members |
 | Cashier | Take payments, merge orders, void and discount (with a supervisor's PIN), take goods back on a retail sale (with a supervisor's PIN), open and close shifts, wallet top-ups, unreconciled transfers, POS payments list, all staff's item sales, add menu items and categories, handle online orders (including declining ones not yet accepted) |
 | Supervisor | Approve voids and discounts with their own PIN, POS dashboard, reassign payments, key in phone numbers for others, link a customer added from a transfer to an existing one |
-| Manager | Menu, table, order type and payment type setup; sales report; open a shift after the fact; wallet adjustments and customer credit limits; move items of a paid wallet order to another customer; see Daily Reconciliation (Admins upload and resolve); stock restocks; add and manage floor staff; see everyone's leaderboard amounts; mark online order refunds |
+| Manager | Menu, table, order type and payment type setup; sales report; open a shift after the fact; wallet adjustments and customer credit limits; move items of a paid wallet order to another customer; Daily Reconciliation (upload statements and resolve); stock restocks; add and manage floor staff; see everyone's leaderboard amounts; mark online order refunds |
 | Admin | Settings (printers, Moniepoint, loyalty, online ordering, delivery areas, year in review), billing, AI Chat, leaderboard and phone-collection setup, product setup, manage all staff except admins |
 | Super Admin | Everything, including managing admins |
 
@@ -501,8 +501,8 @@ Moniepoint dashboard and uploads it.
 
 ## Who can do what
 
-- See the page: **Manager, Admin and Super Admin**.
-- Upload or remove statements, explain money, choose matches and name terminals: **Admin and Super Admin**.
+- See the page, upload or remove statements, explain money, choose matches and name terminals: **Manager, Admin
+  and Super Admin**.
 - Existing **Accountant** logins can do both. Restaurant and shop businesses can't create new Accountant
   logins.
 
@@ -739,7 +739,7 @@ These explain most "I can't find X" questions, so the bot needs them before anyt
 - **Today's takings strip**: optional live total shown to floor staff.
 
 - **Daily Reconciliation**: upload a Moniepoint account statement and compare it with recorded card and
-  transfer money, day by day. Manager and up see it; Admin and up upload and resolve. See
+  transfer money, day by day. Manager and up see it, upload and resolve. See
   `daily-reconciliation.md`.
 
 ## 3. Kitchen and printing
@@ -4181,7 +4181,7 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 | `POS_PAYMENTS_VIEW` | POS payments list | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |
 | `UNRECONCILED_TRANSFERS` | Unreconciled Moniepoint transfers: list, assign, resolve to wallet, ignore | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |
 | `RECONCILIATION_VIEW` | Daily reconciliation against the Moniepoint statement: see it / upload and resolve. ACCOUNTANT is listed for legacy accounts; POS businesses can't hand that role out yet. | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  | ✓ |
-| `RECONCILIATION_MANAGE` | NEEDS REVIEW: no comment in the source | ✓ | ✓ |  |  |  |  |  |  |  |  |  | ✓ |
+| `RECONCILIATION_MANAGE` | NEEDS REVIEW: no comment in the source | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  | ✓ |
 | `SHIFT_OPEN_CLOSE` | Open/close a shift (the cash-up) | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  | ✓ | ✓ |
 | `SHIFT_BACKDATE` | NEEDS REVIEW: no comment in the source | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
 | `WALLET_TOPUP` | Customer wallet | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  | ✓ |
