@@ -376,7 +376,7 @@ function Day({ date, canManage }: { date: string; canManage: boolean }) {
           </Section>
 
           <Section title="The account">
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+            <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-5">
               <Figure label="Opened at" value={formatPrice(account.opening)} />
               <Figure label="Money in" value={formatPrice(account.moneyIn)} />
               <Figure label="Charges" value={formatPrice(account.charges)} />
