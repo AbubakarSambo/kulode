@@ -25,6 +25,8 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 | `ONLINE_ORDERS_REFUND` | Record that a declined or held payment has been refunded | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
 | `POS_PAYMENTS_VIEW` | POS payments list | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |
 | `UNRECONCILED_TRANSFERS` | Unreconciled Moniepoint transfers: list, assign, resolve to wallet, ignore | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |
+| `RECONCILIATION_VIEW` | Daily reconciliation against the Moniepoint statement: see it / upload and resolve. ACCOUNTANT is listed for legacy accounts; POS businesses can't hand that role out yet. | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  | ✓ |
+| `RECONCILIATION_MANAGE` | NEEDS REVIEW: no comment in the source | ✓ | ✓ |  |  |  |  |  |  |  |  |  | ✓ |
 | `SHIFT_OPEN_CLOSE` | Open/close a shift (the cash-up) | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  | ✓ | ✓ |
 | `SHIFT_BACKDATE` | NEEDS REVIEW: no comment in the source | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
 | `WALLET_TOPUP` | Customer wallet | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  | ✓ |
@@ -567,6 +569,19 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 | POST | `/printers/:id/test-print` | SA, Adm |  |
 | PUT | `/printers/:id/categories` | SA, Adm |  |
 | DELETE | `/printers/:id` | SA, Adm |  |
+
+### `api/src/modules/reconciliation/reconciliation.controller.ts`
+
+| Method | Path | Who | Other gates |
+|---|---|---|---|
+| GET | `/reconciliation/days` | `RECONCILIATION_VIEW` |  |
+| GET | `/reconciliation/days/:date` | `RECONCILIATION_VIEW` |  |
+| GET | `/reconciliation/statements` | `RECONCILIATION_VIEW` |  |
+| POST | `/reconciliation/statements` | `RECONCILIATION_MANAGE` |  |
+| DELETE | `/reconciliation/statements/:id` | `RECONCILIATION_MANAGE` |  |
+| PATCH | `/reconciliation/lines/:id` | `RECONCILIATION_MANAGE` |  |
+| POST | `/reconciliation/lines/:id/send-to-queue` | `RECONCILIATION_MANAGE` |  |
+| PUT | `/reconciliation/terminals/:terminalId` | `RECONCILIATION_MANAGE` |  |
 
 ### `api/src/modules/reports/reports.controller.ts`
 

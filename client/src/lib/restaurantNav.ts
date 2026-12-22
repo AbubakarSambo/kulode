@@ -10,7 +10,7 @@ export const RESTAURANT_GROUP_HREFS: { title: string; hrefs: string[] }[] = [
     hrefs: ['/pos/dashboard', '/pos/order/new', '/pos/tables', '/pos/orders', '/pos/shift', '/pos/kitchen', '/pos/drinks'],
   },
   { title: 'Menu & Stock', hrefs: ['/pos/menu', '/pos/categories', '/inventory', '/pos/customers'] },
-  { title: 'Money', hrefs: ['/pos/payments', '/pos/unreconciled-transfers', '/expenses', '/vendors', '/tax'] },
+  { title: 'Money', hrefs: ['/pos/payments', '/pos/unreconciled-transfers', '/pos/reconciliation', '/expenses', '/vendors', '/tax'] },
   { title: 'Invoicing', hrefs: ['/dashboard', '/clients', '/invoices', '/payments', '/settings/services'] },
   { title: 'Reports', hrefs: ['/pos/reports', '/reports', '/pos/leaderboard', '/pos/loyalty', '/pos/ai-chat', '/ai-chat'] },
   // The admin items (Users, Settings, Billing) are appended to this group
