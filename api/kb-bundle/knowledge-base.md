@@ -1631,6 +1631,7 @@ Missing name or price, a price that isn't a number, or a name that's already on 
 ---
 sources:
   - api/src/modules/moniepoint/**
+  - client/src/pages/settings/MissedNotificationsCard.tsx
   - client/src/pages/settings/MoniepointPage.tsx
   - client/src/pages/pos/UnreconciledTransfersPage.tsx
   - client/src/pages/pos/PosPaymentsPage.tsx
@@ -1786,6 +1787,16 @@ Off unless switched on: **Add transfer payers as customers** (Settings → Organ
   replace an auto-added customer who has no phone number.
 - Deleting an auto-added customer stops that account being added again.
 
+## Checking for missed notifications
+
+**Settings → Moniepoint POS → Missed notifications** (Admin and Super Admin). Pick up to 8 days and tap
+**Check missed notifications**. It reads Moniepoint's own log of what it sent and lists the payments that never
+reached Tarione, with what the log shows for each: no notification, failed, not sent yet, delivered but not
+recorded, or couldn't tell. It only looks: nothing is recorded or changed.
+
+To check every payment on the statement, upload it on **Daily Reconciliation** first. Without a statement it can
+only list what is in Moniepoint's log and missing from Tarione. **Escalate** (money) anything listed.
+
 ## Troubleshooting
 
 **"I can't find the Auto from transfer customer in the till's customer search"**
@@ -1837,6 +1848,11 @@ Each Moniepoint business can be connected to only one Tarione business. **Escala
 - No undo for an automatic match.
 
 ## Internal notes (not for customers)
+
+- `moniepoint/missed-notifications.service.ts`: GETs only (`/v1/webhook-subscriptions` with the
+  `MP-POS-BUSINESS-ID` header, `/v1/webhook-subscription-events`) with the stored key. Their spec doesn't
+  describe an event, so reference and status are searched for; "no notification" is only claimed when the log
+  was readable and read in full. Limit `MAX_DAYS` = 8. Not yet run against a real log.
 
 - `moniepoint/moniepoint-senders.ts`: every successful delivery with a transaction reference is saved in
   `moniepoint_senders` (name, masked account, bank), whether or not the setting is on. The customer is made
@@ -3402,7 +3418,7 @@ Every error message the API sends back, grouped by area. Most are shown to the u
 
 Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 conflict.
 
-472 messages; 10 have a meaning and fix.
+476 messages; 10 have a meaning and fix.
 
 ## ai
 
@@ -3669,14 +3685,18 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 
 | Message | Status | Code | Meaning and fix | Source |
 |---|---|---|---|---|
+| Connect Moniepoint first. | 400 |  |  | `modules/moniepoint/missed-notifications.service.ts` |
 | Failed to communicate with Moniepoint | 500 |  |  | `modules/moniepoint/moniepoint.service.ts` |
 | Invalid JSON payload | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
 | MONIEPOINT_WEBHOOK_BASE_URL is not configured for this environment | 500 |  |  | `modules/moniepoint/moniepoint.service.ts` |
 | Moniepoint POS is not set up for this organization | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
+| Moniepoint didn't answer. Try again shortly. | 400 |  |  | `modules/moniepoint/missed-notifications.service.ts` |
+| Moniepoint refused the request: {data?.message \|\| response.status} | 400 |  |  | `modules/moniepoint/missed-notifications.service.ts` |
 | Moniepoint rejected this API key ({reason}).{hint} | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
 | No Moniepoint business is selected for this organization. Click Change Credentials, re-enter your API key and pick your business. | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
 | Order not found | 404 |  |  | `modules/moniepoint/moniepoint.service.ts` |
 | Organization not found | 404 |  |  | `modules/moniepoint/moniepoint.service.ts` |
+| Pick up to {MAX_DAYS} days, with the first date before the last. | 400 |  |  | `modules/moniepoint/missed-notifications.service.ts` |
 | That business is not linked to this API key. Pick one of the businesses listed for it. | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
 | This API key is valid but has no Moniepoint businesses linked to it. | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
 | This payment has just been applied by someone else | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
@@ -4499,6 +4519,7 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 |---|---|---|---|
 | POST | `/organizations/setup-moniepoint` | SA, Adm | owner only |
 | POST | `/organizations/moniepoint-introspect` | SA, Adm | owner only |
+| GET | `/organizations/moniepoint-missed-notifications` | SA, Adm | owner only |
 | GET | `/organizations/moniepoint-status` | Any signed-in user |  |
 | DELETE | `/organizations/moniepoint` | SA, Adm | owner only |
 | GET | `/moniepoint-unreconciled-transfers` | `UNRECONCILED_TRANSFERS` |  |

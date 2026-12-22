@@ -6,7 +6,7 @@ Every error message the API sends back, grouped by area. Most are shown to the u
 
 Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 conflict.
 
-472 messages; 10 have a meaning and fix.
+476 messages; 10 have a meaning and fix.
 
 ## ai
 
@@ -273,14 +273,18 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 
 | Message | Status | Code | Meaning and fix | Source |
 |---|---|---|---|---|
+| Connect Moniepoint first. | 400 |  |  | `modules/moniepoint/missed-notifications.service.ts` |
 | Failed to communicate with Moniepoint | 500 |  |  | `modules/moniepoint/moniepoint.service.ts` |
 | Invalid JSON payload | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
 | MONIEPOINT_WEBHOOK_BASE_URL is not configured for this environment | 500 |  |  | `modules/moniepoint/moniepoint.service.ts` |
 | Moniepoint POS is not set up for this organization | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
+| Moniepoint didn't answer. Try again shortly. | 400 |  |  | `modules/moniepoint/missed-notifications.service.ts` |
+| Moniepoint refused the request: {data?.message \|\| response.status} | 400 |  |  | `modules/moniepoint/missed-notifications.service.ts` |
 | Moniepoint rejected this API key ({reason}).{hint} | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
 | No Moniepoint business is selected for this organization. Click Change Credentials, re-enter your API key and pick your business. | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
 | Order not found | 404 |  |  | `modules/moniepoint/moniepoint.service.ts` |
 | Organization not found | 404 |  |  | `modules/moniepoint/moniepoint.service.ts` |
+| Pick up to {MAX_DAYS} days, with the first date before the last. | 400 |  |  | `modules/moniepoint/missed-notifications.service.ts` |
 | That business is not linked to this API key. Pick one of the businesses listed for it. | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
 | This API key is valid but has no Moniepoint businesses linked to it. | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
 | This payment has just been applied by someone else | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |

@@ -8,6 +8,7 @@ import { CheckCircle, Radio, KeyRound, Building2 } from 'lucide-react'
 import { AxiosError } from 'axios'
 import { Header } from '@/components/layout'
 import { Button, Input, Label, Card, CardContent, CardHeader, CardTitle, CardDescription, ConfirmDialog } from '@/components/ui'
+import { MissedNotificationsCard } from './MissedNotificationsCard'
 import { moniepointApi, type MoniepointBusiness } from '@/api/moniepoint'
 
 const setupSchema = z.object({
@@ -260,6 +261,8 @@ export function MoniepointPage() {
               </CardContent>
             </Card>
           )}
+
+          {status?.isSetup && !showSetupForm && <MissedNotificationsCard />}
 
           {showSetupForm && (
             <Card className="border-0">

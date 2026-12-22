@@ -13,6 +13,20 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.21.0': {
+    version: '1.21.0',
+    date: '2026-12-22',
+    title: 'Check Missed Moniepoint Notifications',
+    type: 'minor',
+    features: [
+      {
+        title: 'Find Payments Moniepoint Never Told Us About',
+        description:
+          'On the Moniepoint settings page, Admins can now check which payments never reached Tarione and whether Moniepoint tried to send them.',
+        tag: 'New Feature',
+      },
+    ],
+  },
   '1.20.1': {
     version: '1.20.1',
     date: '2026-12-22',
