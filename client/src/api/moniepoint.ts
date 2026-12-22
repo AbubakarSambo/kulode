@@ -9,6 +9,21 @@ export interface MoniepointStatus {
   hasWebhookSecret: boolean
 }
 
+export type MissedDelivery = 'SUCCESS' | 'PENDING' | 'FAILED' | 'NO_EVENT' | 'UNKNOWN'
+
+export interface MissedNotifications {
+  subscriptions: { endpointUrl: string | null; status: string | null }[]
+  eventsRead: number
+  eventsUnderstood: number
+  truncated: boolean
+  statementReceipts: number
+  missingCount: number
+  missing: { at: string; amount: number; terminalId: string; reference: string; delivery: MissedDelivery }[]
+  unrecordedEventCount: number
+  unrecordedEvents: { reference: string; delivery: MissedDelivery }[]
+  sample: unknown
+}
+
 export interface MoniepointSetupData {
   clientId: string
   clientSecret: string
@@ -44,6 +59,15 @@ export interface MoniepointUnreconciledTransfer {
 }
 
 export const moniepointApi = {
+  checkMissedNotifications: async (from: string, to: string): Promise<MissedNotifications> => {
+    const res = await apiClient.get<ApiResponse<MissedNotifications>>('/organizations/moniepoint-missed-notifications', {
+      params: { from, to },
+      // Pages through Moniepoint's log, which can take a while
+      timeout: 120_000,
+    })
+    return res.data.data
+  },
+
   getStatus: async (): Promise<MoniepointStatus> => {
     const response = await apiClient.get<ApiResponse<MoniepointStatus>>('/organizations/moniepoint-status')
     return response.data.data

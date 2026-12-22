@@ -27,12 +27,18 @@ import {
 } from './dto';
 import { CurrentUser, CurrentUserData, Public, Roles, Role, Can } from '../../common';
 
+import { MissedNotificationsService } from './missed-notifications.service';
+import { MissedNotificationsQueryDto } from './dto/missed-notifications.dto';
+
 @ApiTags('Moniepoint POS')
 @Controller()
 export class MoniepointController {
   private readonly logger = new Logger(MoniepointController.name);
 
-  constructor(private readonly moniepointService: MoniepointService) {}
+  constructor(
+    private readonly moniepointService: MoniepointService,
+    private readonly missedNotificationsService: MissedNotificationsService,
+  ) {}
 
   @Post('organizations/setup-moniepoint')
   @OwnerOnly()
@@ -55,6 +61,18 @@ export class MoniepointController {
   @ApiResponse({ status: 201, description: 'Businesses linked to the key' })
   async introspect(@Body() dto: IntrospectMoniepointDto) {
     return this.moniepointService.introspectBusinesses(dto.clientSecret);
+  }
+
+  @Get('organizations/moniepoint-missed-notifications')
+  @OwnerOnly()
+  @ApiBearerAuth()
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN)
+  @ApiOperation({ summary: "Compare Moniepoint's webhook log with what was recorded. Changes nothing." })
+  async missedNotifications(
+    @Query() query: MissedNotificationsQueryDto,
+    @CurrentUser('organizationId') organizationId: string,
+  ) {
+    return this.missedNotificationsService.check(organizationId, query.from, query.to);
   }
 
   @Get('organizations/moniepoint-status')

@@ -344,6 +344,7 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 |---|---|---|---|
 | POST | `/organizations/setup-moniepoint` | SA, Adm | owner only |
 | POST | `/organizations/moniepoint-introspect` | SA, Adm | owner only |
+| GET | `/organizations/moniepoint-missed-notifications` | SA, Adm | owner only |
 | GET | `/organizations/moniepoint-status` | Any signed-in user |  |
 | DELETE | `/organizations/moniepoint` | SA, Adm | owner only |
 | GET | `/moniepoint-unreconciled-transfers` | `UNRECONCILED_TRANSFERS` |  |

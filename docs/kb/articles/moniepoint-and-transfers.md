@@ -1,6 +1,7 @@
 ---
 sources:
   - api/src/modules/moniepoint/**
+  - client/src/pages/settings/MissedNotificationsCard.tsx
   - client/src/pages/settings/MoniepointPage.tsx
   - client/src/pages/pos/UnreconciledTransfersPage.tsx
   - client/src/pages/pos/PosPaymentsPage.tsx
@@ -156,6 +157,16 @@ Off unless switched on: **Add transfer payers as customers** (Settings → Organ
   replace an auto-added customer who has no phone number.
 - Deleting an auto-added customer stops that account being added again.
 
+## Checking for missed notifications
+
+**Settings → Moniepoint POS → Missed notifications** (Admin and Super Admin). Pick up to 8 days and tap
+**Check missed notifications**. It reads Moniepoint's own log of what it sent and lists the payments that never
+reached Tarione, with what the log shows for each: no notification, failed, not sent yet, delivered but not
+recorded, or couldn't tell. It only looks: nothing is recorded or changed.
+
+To check every payment on the statement, upload it on **Daily Reconciliation** first. Without a statement it can
+only list what is in Moniepoint's log and missing from Tarione. **Escalate** (money) anything listed.
+
 ## Troubleshooting
 
 **"I can't find the Auto from transfer customer in the till's customer search"**
@@ -207,6 +218,11 @@ Each Moniepoint business can be connected to only one Tarione business. **Escala
 - No undo for an automatic match.
 
 ## Internal notes (not for customers)
+
+- `moniepoint/missed-notifications.service.ts`: GETs only (`/v1/webhook-subscriptions` with the
+  `MP-POS-BUSINESS-ID` header, `/v1/webhook-subscription-events`) with the stored key. Their spec doesn't
+  describe an event, so reference and status are searched for; "no notification" is only claimed when the log
+  was readable and read in full. Limit `MAX_DAYS` = 8. Not yet run against a real log.
 
 - `moniepoint/moniepoint-senders.ts`: every successful delivery with a transaction reference is saved in
   `moniepoint_senders` (name, masked account, bank), whether or not the setting is on. The customer is made
