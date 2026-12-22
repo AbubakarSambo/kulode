@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, X, CreditCard, ChefHat, Clock, Receipt, Users, ShoppingCart, Tag, Timer, UserCog, RefreshCw, KeyRound, LayoutGrid, ListOrdered, Martini, Package, Landmark, Trophy, Gift, Store } from 'lucide-react'
+import { ChevronLeft, ChevronRight, X, CreditCard, ChefHat, Clock, Receipt, Users, ShoppingCart, Tag, Timer, UserCog, RefreshCw, KeyRound, LayoutGrid, ListOrdered, Martini, Package, Landmark, Scale, Trophy, Gift, Store } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth'
 import { useLogout, useSwitchUser } from '@/hooks'
@@ -101,6 +101,7 @@ const navigationGroups = [
       { name: 'Loyalty', href: '/pos/loyalty', icon: Gift, requiresPlan: undefined as PlanTier | undefined },
       { name: 'Payments', href: '/pos/payments', icon: CreditCard, requiresPlan: undefined as PlanTier | undefined },
       { name: 'Unreconciled Transfers', href: '/pos/unreconciled-transfers', icon: Landmark, requiresPlan: undefined as PlanTier | undefined },
+      { name: 'Daily Reconciliation', href: '/pos/reconciliation', icon: Scale, requiresPlan: undefined as PlanTier | undefined },
       { name: 'AI Chat', href: '/pos/ai-chat', icon: AiChatIcon, requiresPlan: 'PRO' as PlanTier | undefined },
     ]
   },
@@ -128,7 +129,7 @@ const POS_NAV_GROUP_TITLES = ['Floor Operations', 'Catalog & Setup', 'People', '
 const RETAIL_GROUP_HREFS: { title: string; hrefs: string[] }[] = [
   { title: 'Shop', hrefs: ['/pos/dashboard', '/pos/order/new', '/pos/orders', '/pos/shift', '/inventory', '/pos/customers'] },
   { title: 'Invoicing', hrefs: ['/clients', '/invoices', '/payments', '/settings/services'] },
-  { title: 'Money', hrefs: ['/pos/payments', '/pos/unreconciled-transfers', '/expenses', '/vendors', '/tax'] },
+  { title: 'Money', hrefs: ['/pos/payments', '/pos/unreconciled-transfers', '/pos/reconciliation', '/expenses', '/vendors', '/tax'] },
   { title: 'Insights', hrefs: ['/dashboard', '/pos/reports', '/reports', '/pos/loyalty', '/pos/ai-chat', '/ai-chat'] },
   { title: 'Setup', hrefs: ['/pos/payment-types'] },
 ]
@@ -235,6 +236,7 @@ export function Sidebar({ isOpen = true, onClose }: SidebarProps) {
         if (item.href === '/pos/leaderboard' && !can(user, 'LEADERBOARD_VIEW')) return false
         if (item.href === '/pos/loyalty' && (!can(user, 'LOYALTY_REPORT') || !loyaltyOn)) return false
         if (item.href === '/pos/payments' && !can(user, 'POS_PAYMENTS_VIEW')) return false
+        if (item.href === '/pos/reconciliation' && !can(user, 'RECONCILIATION_VIEW')) return false
         if (item.href === '/pos/unreconciled-transfers' && !can(user, 'UNRECONCILED_TRANSFERS')) return false
         if (
           (item.href === '/payments' ||

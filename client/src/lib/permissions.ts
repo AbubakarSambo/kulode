@@ -65,6 +65,10 @@ export const PERMISSIONS = {
   POS_PAYMENTS_VIEW: CASHIER_UP,
   // Unreconciled Moniepoint transfers: list, assign, resolve to wallet, ignore
   UNRECONCILED_TRANSFERS: CASHIER_UP,
+  // Daily reconciliation against the Moniepoint statement: see it / upload and resolve. ACCOUNTANT is
+  // listed for legacy accounts; POS businesses can't hand that role out yet.
+  RECONCILIATION_VIEW: [...MANAGER_UP, 'ACCOUNTANT'],
+  RECONCILIATION_MANAGE: [...ADMINS, 'ACCOUNTANT'],
   // Open/close a shift (the cash-up)
   SHIFT_OPEN_CLOSE: [...CASHIER_UP, ...LEGACY],
   SHIFT_BACKDATE: MANAGER_UP,
