@@ -20,6 +20,7 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 | `PAYMENT_REASSIGN` | Move a payment that landed on the wrong customer — a correction, so it sits above the cashier | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  | ✓ |
 | `ORDER_RETURN` | Take goods back on a paid retail sale and give the money back. Like a void, a cashier needs a supervisor's or manager's PIN (ORDER_APPROVE) to do it. | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  | ✓ | ✓ |
 | `ORDER_MOVE_TO_CUSTOMER` | Move items of a paid wallet order onto another customer's account (moves debt between people). | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
+| `ORDER_VOID_DUPLICATE` | Void a paid order that was entered twice. It takes a recorded payment off the books, so owner only. | ✓ | ✓ |  |  |  |  |  |  |  |  |  |  |
 | `CUSTOMER_LINK` | Fold a customer added from a transfer into the real one. | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |
 | `ONLINE_ORDERS_HANDLE` | Online orders: see, accept, decline before accepting, mark ready. Cancelling an accepted one needs ORDER_APPROVE. | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  | ✓ | ✓ |
 | `ONLINE_ORDERS_REFUND` | Record that a declined or held payment has been refunded | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
@@ -409,6 +410,8 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 | POST | `/orders/verify-approver` | `PAYMENT_TAKE` |  |
 | POST | `/orders/:id/close` | `PAYMENT_TAKE` |  |
 | POST | `/orders/:id/reassign-payment` | `PAYMENT_REASSIGN` |  |
+| GET | `/orders/:id/duplicate-candidates` | `ORDER_VOID_DUPLICATE` |  |
+| POST | `/orders/:id/void-duplicate` | `ORDER_VOID_DUPLICATE` |  |
 | GET | `/orders/:id/returns` | `ORDER_RETURN` |  |
 | GET | `/orders/:id/returns/:returnId/receipt-data` | `ORDER_RETURN` |  |
 | POST | `/orders/:id/returns/:returnId/print` | `ORDER_RETURN` |  |

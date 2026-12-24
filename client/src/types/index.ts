@@ -673,6 +673,10 @@ export interface Order {
   discountAmount: number
   discountReason?: string
   cancelReason?: string | null
+  /** Set on an order voided because it was entered twice: the order that stands. */
+  duplicateOfId?: string | null
+  /** Orders voided as second entries of this one. */
+  duplicates?: { id: string }[]
   cancelledBy?: { id: string; firstName: string; lastName: string } | null
   total: number
   amountPaid: number
@@ -1246,4 +1250,19 @@ export interface SaleReturn {
     refundAmount: number
     restocked: boolean
   }>
+}
+
+export interface DuplicateCandidates {
+  /** Why this order can't be voided as a duplicate, or null. */
+  blocked: string | null
+  orders: {
+    id: string
+    tableName: string | null
+    source: string
+    total: number
+    createdAt: string
+    staffName: string | null
+    paymentMethods: string[]
+    items: { name: string; quantity: number }[]
+  }[]
 }

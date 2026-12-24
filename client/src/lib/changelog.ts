@@ -13,6 +13,20 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.22.0': {
+    version: '1.22.0',
+    date: '2026-12-24',
+    title: 'Void an Order That Was Entered Twice',
+    type: 'minor',
+    features: [
+      {
+        title: 'Void as Duplicate',
+        description:
+          'When the same sale has been entered and paid twice, the owner or an Admin can now void the extra one. Sales, cash-up figures, stock, wallets and loyalty are put right.',
+        tag: 'New Feature',
+      },
+    ],
+  },
   '1.21.0': {
     version: '1.21.0',
     date: '2026-12-22',
