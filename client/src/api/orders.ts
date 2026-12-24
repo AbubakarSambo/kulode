@@ -1,5 +1,5 @@
 import apiClient from './client'
-import type { ApiResponse, Order, OrderStatus, OrderItemStatus, PaginatedResponse, SaleReturn } from '@/types'
+import type { ApiResponse, Order, OrderStatus, OrderItemStatus, PaginatedResponse, SaleReturn, DuplicateCandidates } from '@/types'
 import {
   enqueueCreateOrder,
   enqueueAddItems,
@@ -319,6 +319,17 @@ export const ordersApi = {
       clientRequestId,
     })
     return response.data.data
+  },
+
+  /** Paid orders a given order could be a second entry of, or why it can't be voided as one. */
+  duplicateCandidates: async (id: string): Promise<DuplicateCandidates> => {
+    const response = await apiClient.get<ApiResponse<DuplicateCandidates>>(`/orders/${id}/duplicate-candidates`)
+    return response.data.data
+  },
+
+  /** Voids a paid order that was entered twice. Owner and Admin only. */
+  voidDuplicate: async (id: string, data: { originalOrderId: string; reason: string }): Promise<void> => {
+    await apiClient.post(`/orders/${id}/void-duplicate`, data)
   },
 
   /**

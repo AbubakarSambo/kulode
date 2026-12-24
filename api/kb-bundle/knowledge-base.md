@@ -88,7 +88,7 @@ What each level adds (POS):
 | Cashier | Take payments, merge orders, void and discount (with a supervisor's PIN), take goods back on a retail sale (with a supervisor's PIN), open and close shifts, wallet top-ups, unreconciled transfers, POS payments list, all staff's item sales, add menu items and categories, handle online orders (including declining ones not yet accepted) |
 | Supervisor | Approve voids and discounts with their own PIN, POS dashboard, reassign payments, key in phone numbers for others, link a customer added from a transfer to an existing one |
 | Manager | Menu, table, order type and payment type setup; sales report; open a shift after the fact; wallet adjustments and customer credit limits; move items of a paid wallet order to another customer; Daily Reconciliation (upload statements and resolve); stock restocks; add and manage floor staff; see everyone's leaderboard amounts; mark online order refunds |
-| Admin | Settings (printers, Moniepoint, loyalty, online ordering, delivery areas, year in review), billing, AI Chat, leaderboard and phone-collection setup, product setup, manage all staff except admins |
+| Admin | Settings (printers, Moniepoint, loyalty, online ordering, delivery areas, year in review), billing, AI Chat, leaderboard and phone-collection setup, product setup, manage all staff except admins; void a paid order entered twice |
 | Super Admin | Everything, including managing admins |
 
 Sign-in:
@@ -2147,6 +2147,8 @@ sources:
   - api/src/modules/orders/order-charges.ts
   - api/src/modules/orders/sale-returns.service.ts
   - api/src/modules/orders/sale-return-math.ts
+  - api/src/modules/orders/duplicate-orders.service.ts
+  - client/src/components/pos/VoidDuplicateModal.tsx
   - client/src/components/pos/OrderReturns.tsx
   - client/src/pages/pos/OrderTakingPage.tsx
   - client/src/pages/pos/OrderDetailPage.tsx
@@ -2165,7 +2167,7 @@ Status: live. Restaurant mode (retail sales are in `retail-checkout.md`). Verifi
 |---|---|
 | Open / In kitchen / Ready | Being served. Items can be added. |
 | Closed, unpaid | "Mark Ready for Payment" was pressed, or part of the bill has been paid. It waits for the cashier and can still be paid or voided. |
-| Closed, paid | Fully paid. Can't be voided or changed. |
+| Closed, paid | Fully paid. Can't be voided or changed, unless it was entered twice (see **Void as duplicate**). |
 | Cancelled | Voided or undone. |
 | Merged | Folded into another order. Not counted as a void in reports. |
 
@@ -2178,6 +2180,7 @@ Status: live. Restaurant mode (retail sales are in `retail-checkout.md`). Verifi
 | **Merge Another Order In** | Cashier and up |
 | Void an order, apply a discount | Cashier and up; a **Cashier needs a Supervisor's or Manager's PIN** |
 | Close & Pay (take payment) | Cashier and up |
+| **Void as duplicate** (a paid order entered twice) | Admin only |
 | Reassign a wallet payment to the right customer | Supervisor and up, or Accountant |
 | Move some items of a paid wallet order to another customer (within 30 days) | Manager and up |
 
@@ -2265,9 +2268,26 @@ Merging and moving are blocked when either order:
 - **Void Order** (Cashier and up, Cashier with a PIN): any order that isn't fully paid. A cancellation
   docket prints. Loyalty rewards used on it go back to the member. A voided paid online order is flagged
   for refund.
-- A **fully paid order can't be voided**. In a retail business, take the goods back with **Return Items** instead
-  (see Returns below).
+- A **fully paid order can't be voided**, except as a duplicate (below). In a retail business, take goods a
+  shopper brings back with **Return Items** instead (see Returns below).
 - **Declining a new online order** on the Online orders page needs no PIN. See `online-ordering.md`.
+
+## Void as duplicate
+
+For one sale that was entered and paid **twice**, when the money came in once. Open the extra order, tap
+**Void as duplicate**, pick the order that is the real one, and give a reason.
+
+- **Who:** Admin (the owner) only.
+- **The other order** must be paid, have the **same total**, and have been started within **24 hours** of this one.
+- **When:** within **30 days** of the extra order being paid.
+- **What happens:** the extra order shows as Voided, with a link to the real one, and counts as a void in
+  reports. Its payment is removed, so sales and payment totals for that day go down. A wallet charge goes back
+  to the customer, stock it took goes back, and its loyalty spend and unused rewards are taken back. No docket
+  prints. It can't be undone.
+- A shift that was **already closed** keeps the expected cash and difference recorded at closing.
+- Rows already sent to a connected Google Sheet are not removed.
+- **Not allowed** for online orders, orders whose payment Moniepoint or Paystack confirmed, and sales with returns.
+- If the customer really paid twice, it isn't a duplicate: give the money back to the customer.
 
 ## Discounts
 
@@ -2386,6 +2406,8 @@ business has switched that on; see `moniepoint-and-transfers.md`.
   `shifts.service.ts`). In the shift summary a wallet refund of a sale that was paid from the wallet comes off
   "paid from wallet"; a wallet refund of any other sale shows as "Store credit issued" in the email. Returns need
   a connection (not queued offline).
+- Void as duplicate (`DuplicateOrdersService`): payment rows are deleted and copied to `orders.voided_payments`;
+  `orders.duplicate_of_id` points at the order that stands.
 </article>
 
 <article path="articles/organization-settings.md">
@@ -3418,7 +3440,7 @@ Every error message the API sends back, grouped by area. Most are shown to the u
 
 Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 conflict.
 
-476 messages; 10 have a meaning and fix.
+481 messages; 10 have a meaning and fix.
 
 ## ai
 
@@ -3750,6 +3772,7 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | A receipt can only be emailed once the order is paid | 400 |  |  | `modules/orders/orders.controller.ts` |
 | A supervisor or manager needs to approve this with their PIN | 403 | `APPROVAL_REQUIRED` | A cashier tried to void, discount or remove an item. A supervisor or manager types their PIN to approve it. | `modules/orders/orders.service.ts` |
 | Amount exceeds the remaining balance of {remaining} | 400 |  | The payment entered is more than what's left on the bill. Enter the remaining amount or less. | `modules/orders/orders.service.ts` |
+| An order can't be a duplicate of itself | 400 |  |  | `modules/orders/duplicate-orders.service.ts` |
 | An order with a discount applied cannot be merged — clear the discount first | 400 |  |  | `modules/orders/orders.service.ts` |
 | Approval required | 403 |  |  | `modules/orders/orders.service.ts` |
 | Attach a loyalty member to the order first | 400 | `NOT_A_MEMBER` |  | `modules/orders/orders.service.ts` |
@@ -3802,7 +3825,7 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | Order is already attributed to this customer | 400 |  |  | `modules/orders/orders.service.ts` |
 | Order is already fully paid | 400 |  |  | `modules/orders/orders.service.ts` |
 | Order item not found | 404 |  |  | `modules/orders/orders.service.ts` |
-| Order not found | 404 |  |  | `modules/orders/orders.service.ts`, `modules/orders/sale-returns.service.ts` |
+| Order not found | 404 |  |  | `modules/orders/duplicate-orders.service.ts`, `modules/orders/orders.service.ts`, `modules/orders/sale-returns.service.ts` |
 | Order to merge not found | 404 |  |  | `modules/orders/orders.service.ts` |
 | Order was already closed or cancelled | 400 |  |  | `modules/orders/orders.service.ts` |
 | Organization not found | 404 |  |  | `modules/orders/orders.service.ts` |
@@ -3814,6 +3837,7 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | Return not found | 404 |  |  | `modules/orders/sale-returns.service.ts` |
 | Returns are for retail sales | 400 |  |  | `modules/orders/sale-returns.service.ts` |
 | Reward not found | 404 |  |  | `modules/orders/orders.service.ts` |
+| Say why this order is a duplicate | 400 |  |  | `modules/orders/duplicate-orders.service.ts` |
 | Store credit needs a customer on the sale. Attach one first, or refund another way | 400 |  |  | `modules/orders/sale-returns.service.ts` |
 | Table not found | 404 |  |  | `modules/orders/orders.service.ts` |
 | That PIN doesn't belong to a supervisor or manager | 403 | `APPROVAL_PIN_INVALID` | The PIN is wrong, or belongs to someone below Supervisor. Approval PINs are set on the Users page. | `modules/orders/orders.service.ts` |
@@ -3829,6 +3853,9 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | That reward was just used | 409 | `REWARD_UNAVAILABLE` |  | `modules/orders/orders.service.ts` |
 | The final total cannot be lower than the delivery fee | 400 |  |  | `modules/orders/orders.service.ts` |
 | The final total must be lower than the bill before any discount | 400 |  |  | `modules/orders/orders.service.ts` |
+| The original order must be a paid order | 400 |  |  | `modules/orders/duplicate-orders.service.ts` |
+| The two orders have different totals, so one is not a duplicate of the other | 400 |  |  | `modules/orders/duplicate-orders.service.ts` |
+| The two orders must be within {DUPLICATE_MATCH_WINDOW_HOURS} hours of each other | 400 |  |  | `modules/orders/duplicate-orders.service.ts` |
 | These items are already on this customer | 400 |  |  | `modules/orders/orders.service.ts` |
 | This customer is not a loyalty member | 400 | `NOT_A_MEMBER` |  | `modules/orders/orders.service.ts` |
 | This is {owner}'s table. Ask {owner} or a supervisor to make changes. | 403 |  |  | `modules/orders/orders.service.ts` |
@@ -4113,6 +4140,7 @@ The script could not read these messages from the code, so they are not in the t
 - api/src/modules/moniepoint/moniepoint.service.ts: `data?.message \|\| `Moniepoint API error (${response.status})``
 - api/src/modules/online-ordering/online-ordering.service.ts: `PHONE_REJECTION_MESSAGES[parsed.reason]`
 - api/src/modules/online-ordering/online-ordering.service.ts: `PHONE_REJECTION_MESSAGES[phone.reason]`
+- api/src/modules/orders/duplicate-orders.service.ts: `blocked`
 - api/src/modules/orders/orders.controller.ts: `OrdersService.TRANSFER_REFUSED`
 - api/src/modules/orders/sale-returns.service.ts: `left <= 0 ? `"${item.itemName}" has already been returned in full` : `Only ${left} of "${item.itemName}" can still be re`
 - api/src/modules/paystack/paystack.controller.ts: `message`
@@ -4141,6 +4169,8 @@ Timings, limits, prices and defaults the articles quote, read from the code each
 | Moniepoint: how far back (ms) Close & Pay looks for a waiting payment | 43200000 (720 min) | `api/src/modules/moniepoint/moniepoint.service.ts` `SUGGESTION_WINDOW_MS` | `moniepoint-and-transfers.md`, `orders-and-bills.md` |
 | Moniepoint: a payment matching no open order is linked to a hand-recorded payment of the same amount made at most this long (ms) before, and a hand payment is linked to a waiting payment that arrived at most this long before | 900000 (15 min) | `api/src/modules/moniepoint/hand-payment-link.ts` `LATE_WEBHOOK_LINK_WINDOW_MS` | `moniepoint-and-transfers.md` |
 | Move items to another customer: how many days after the order was paid | 30 | `api/src/modules/orders/orders.service.ts` `MOVE_TO_CUSTOMER_WINDOW_DAYS` | `customers-wallet-credit.md`, `orders-and-bills.md` |
+| Void as duplicate: how many days after the order was paid | 30 | `api/src/modules/orders/duplicate-orders.service.ts` `DUPLICATE_VOID_WINDOW_DAYS` | `orders-and-bills.md` |
+| Void as duplicate: the two orders must be started within this many hours of each other | 24 | `api/src/modules/orders/duplicate-orders.service.ts` `DUPLICATE_MATCH_WINDOW_HOURS` | `orders-and-bills.md` |
 | Payments at the till: shortfall (naira) written off when closing | 1 | `api/src/common/payment-tolerance.ts` `PAYMENT_WRITEOFF_TOLERANCE` | `orders-and-bills.md` |
 | Adding the customer after an automatic card/transfer close: window (ms) | 300000 (5 min) | `api/src/modules/orders/orders.service.ts` `AUTO_CLOSE_ATTACH_WINDOW_MS` | `moniepoint-and-transfers.md`, `organization-settings.md` |
 | Held sale: hours before it expires | 16 | `api/src/modules/held-sales/held-sales.service.ts` `HELD_SALE_TTL_HOURS` | `retail-checkout.md` |
@@ -4195,6 +4225,7 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 | `PAYMENT_REASSIGN` | Move a payment that landed on the wrong customer — a correction, so it sits above the cashier | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  | ✓ |
 | `ORDER_RETURN` | Take goods back on a paid retail sale and give the money back. Like a void, a cashier needs a supervisor's or manager's PIN (ORDER_APPROVE) to do it. | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  | ✓ | ✓ |
 | `ORDER_MOVE_TO_CUSTOMER` | Move items of a paid wallet order onto another customer's account (moves debt between people). | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
+| `ORDER_VOID_DUPLICATE` | Void a paid order that was entered twice. It takes a recorded payment off the books, so owner only. | ✓ | ✓ |  |  |  |  |  |  |  |  |  |  |
 | `CUSTOMER_LINK` | Fold a customer added from a transfer into the real one. | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |
 | `ONLINE_ORDERS_HANDLE` | Online orders: see, accept, decline before accepting, mark ready. Cancelling an accepted one needs ORDER_APPROVE. | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  | ✓ | ✓ |
 | `ONLINE_ORDERS_REFUND` | Record that a declined or held payment has been refunded | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
@@ -4584,6 +4615,8 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 | POST | `/orders/verify-approver` | `PAYMENT_TAKE` |  |
 | POST | `/orders/:id/close` | `PAYMENT_TAKE` |  |
 | POST | `/orders/:id/reassign-payment` | `PAYMENT_REASSIGN` |  |
+| GET | `/orders/:id/duplicate-candidates` | `ORDER_VOID_DUPLICATE` |  |
+| POST | `/orders/:id/void-duplicate` | `ORDER_VOID_DUPLICATE` |  |
 | GET | `/orders/:id/returns` | `ORDER_RETURN` |  |
 | GET | `/orders/:id/returns/:returnId/receipt-data` | `ORDER_RETURN` |  |
 | POST | `/orders/:id/returns/:returnId/print` | `ORDER_RETURN` |  |

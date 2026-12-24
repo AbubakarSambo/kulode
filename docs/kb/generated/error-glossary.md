@@ -6,7 +6,7 @@ Every error message the API sends back, grouped by area. Most are shown to the u
 
 Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 conflict.
 
-476 messages; 10 have a meaning and fix.
+481 messages; 10 have a meaning and fix.
 
 ## ai
 
@@ -338,6 +338,7 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | A receipt can only be emailed once the order is paid | 400 |  |  | `modules/orders/orders.controller.ts` |
 | A supervisor or manager needs to approve this with their PIN | 403 | `APPROVAL_REQUIRED` | A cashier tried to void, discount or remove an item. A supervisor or manager types their PIN to approve it. | `modules/orders/orders.service.ts` |
 | Amount exceeds the remaining balance of {remaining} | 400 |  | The payment entered is more than what's left on the bill. Enter the remaining amount or less. | `modules/orders/orders.service.ts` |
+| An order can't be a duplicate of itself | 400 |  |  | `modules/orders/duplicate-orders.service.ts` |
 | An order with a discount applied cannot be merged — clear the discount first | 400 |  |  | `modules/orders/orders.service.ts` |
 | Approval required | 403 |  |  | `modules/orders/orders.service.ts` |
 | Attach a loyalty member to the order first | 400 | `NOT_A_MEMBER` |  | `modules/orders/orders.service.ts` |
@@ -390,7 +391,7 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | Order is already attributed to this customer | 400 |  |  | `modules/orders/orders.service.ts` |
 | Order is already fully paid | 400 |  |  | `modules/orders/orders.service.ts` |
 | Order item not found | 404 |  |  | `modules/orders/orders.service.ts` |
-| Order not found | 404 |  |  | `modules/orders/orders.service.ts`, `modules/orders/sale-returns.service.ts` |
+| Order not found | 404 |  |  | `modules/orders/duplicate-orders.service.ts`, `modules/orders/orders.service.ts`, `modules/orders/sale-returns.service.ts` |
 | Order to merge not found | 404 |  |  | `modules/orders/orders.service.ts` |
 | Order was already closed or cancelled | 400 |  |  | `modules/orders/orders.service.ts` |
 | Organization not found | 404 |  |  | `modules/orders/orders.service.ts` |
@@ -402,6 +403,7 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | Return not found | 404 |  |  | `modules/orders/sale-returns.service.ts` |
 | Returns are for retail sales | 400 |  |  | `modules/orders/sale-returns.service.ts` |
 | Reward not found | 404 |  |  | `modules/orders/orders.service.ts` |
+| Say why this order is a duplicate | 400 |  |  | `modules/orders/duplicate-orders.service.ts` |
 | Store credit needs a customer on the sale. Attach one first, or refund another way | 400 |  |  | `modules/orders/sale-returns.service.ts` |
 | Table not found | 404 |  |  | `modules/orders/orders.service.ts` |
 | That PIN doesn't belong to a supervisor or manager | 403 | `APPROVAL_PIN_INVALID` | The PIN is wrong, or belongs to someone below Supervisor. Approval PINs are set on the Users page. | `modules/orders/orders.service.ts` |
@@ -417,6 +419,9 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | That reward was just used | 409 | `REWARD_UNAVAILABLE` |  | `modules/orders/orders.service.ts` |
 | The final total cannot be lower than the delivery fee | 400 |  |  | `modules/orders/orders.service.ts` |
 | The final total must be lower than the bill before any discount | 400 |  |  | `modules/orders/orders.service.ts` |
+| The original order must be a paid order | 400 |  |  | `modules/orders/duplicate-orders.service.ts` |
+| The two orders have different totals, so one is not a duplicate of the other | 400 |  |  | `modules/orders/duplicate-orders.service.ts` |
+| The two orders must be within {DUPLICATE_MATCH_WINDOW_HOURS} hours of each other | 400 |  |  | `modules/orders/duplicate-orders.service.ts` |
 | These items are already on this customer | 400 |  |  | `modules/orders/orders.service.ts` |
 | This customer is not a loyalty member | 400 | `NOT_A_MEMBER` |  | `modules/orders/orders.service.ts` |
 | This is {owner}'s table. Ask {owner} or a supervisor to make changes. | 403 |  |  | `modules/orders/orders.service.ts` |
@@ -701,6 +706,7 @@ The script could not read these messages from the code, so they are not in the t
 - api/src/modules/moniepoint/moniepoint.service.ts: `data?.message \|\| `Moniepoint API error (${response.status})``
 - api/src/modules/online-ordering/online-ordering.service.ts: `PHONE_REJECTION_MESSAGES[parsed.reason]`
 - api/src/modules/online-ordering/online-ordering.service.ts: `PHONE_REJECTION_MESSAGES[phone.reason]`
+- api/src/modules/orders/duplicate-orders.service.ts: `blocked`
 - api/src/modules/orders/orders.controller.ts: `OrdersService.TRANSFER_REFUSED`
 - api/src/modules/orders/sale-returns.service.ts: `left <= 0 ? `"${item.itemName}" has already been returned in full` : `Only ${left} of "${item.itemName}" can still be re`
 - api/src/modules/paystack/paystack.controller.ts: `message`

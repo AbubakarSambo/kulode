@@ -18,6 +18,7 @@ import { Response } from 'express';
 import { Throttle } from '@nestjs/throttler';
 import { ApiTags, ApiBearerAuth, ApiProduces } from '@nestjs/swagger';
 import { OrdersService } from './orders.service';
+import { DuplicateOrdersService } from './duplicate-orders.service';
 import { SaleReturnsService } from './sale-returns.service';
 import { OrderReceiptPdfService } from './order-receipt-pdf.service';
 import { PaystackService } from '../paystack/paystack.service';
@@ -46,6 +47,7 @@ import {
   PrintBillPreviewDto,
   EmailReceiptDto,
   ReturnItemsDto,
+  VoidDuplicateOrderDto,
 } from './dto';
 import { CurrentUser, CurrentUserData, Can } from '../../common';
 import { SetOrderDeliveryDto } from './dto/set-order-delivery.dto';
@@ -62,6 +64,7 @@ export class OrdersController {
     private readonly paystackService: PaystackService,
     private readonly emailService: EmailService,
     private readonly saleReturnsService: SaleReturnsService,
+    private readonly duplicateOrdersService: DuplicateOrdersService,
   ) {}
 
   @Get()
@@ -320,6 +323,22 @@ export class OrdersController {
     @CurrentUser() user: CurrentUserData,
   ) {
     return this.ordersService.reassignPayment(user.organizationId, id, user.id, dto, user.roles);
+  }
+
+  @Get(':id/duplicate-candidates')
+  @Can('ORDER_VOID_DUPLICATE')
+  duplicateCandidates(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: CurrentUserData) {
+    return this.duplicateOrdersService.candidates(user.organizationId, id);
+  }
+
+  @Post(':id/void-duplicate')
+  @Can('ORDER_VOID_DUPLICATE')
+  voidDuplicate(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: VoidDuplicateOrderDto,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    return this.duplicateOrdersService.voidDuplicate(user.organizationId, id, user.id, dto.originalOrderId, dto.reason);
   }
 
   @Get(':id/returns')

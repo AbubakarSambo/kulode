@@ -1,4 +1,5 @@
 export { CreateOrderDto, CreateOrderItemDto } from './create-order.dto';
+export * from './void-duplicate.dto';
 export { AddOrderItemsDto } from './add-order-items.dto';
 export { UpdateOrderItemStatusDto } from './update-order-item-status.dto';
 export { UpdateOrderItemDto } from './update-order-item.dto';
