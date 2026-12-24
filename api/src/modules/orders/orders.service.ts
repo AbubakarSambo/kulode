@@ -30,6 +30,7 @@ import {
 } from './dto';
 import { SetOrderDeliveryDto } from './dto/set-order-delivery.dto';
 import { computeOrderCharges, discountForTargetTotal, splitPaidOrderCharges } from './order-charges';
+import { restoreRewards } from './restore-rewards';
 import { creditOrderSpendSafe, reverseOrderSpend } from '../loyalty/loyalty.earn';
 import { loyaltyReceipt } from '../loyalty/loyalty.receipt';
 import { discountReasonWith, memberDiscountFor, stripMemberLabel } from '../loyalty/loyalty.discount';
@@ -203,6 +204,7 @@ export class OrdersService {
     waiter: { select: { id: true, firstName: true, lastName: true, phone: true } },
     createdBy: { select: { id: true, firstName: true, lastName: true } },
     cancelledBy: { select: { id: true, firstName: true, lastName: true } },
+    duplicates: { select: { id: true } },
     items: {
       // `id` breaks ties: items on the same order are created together in one nested `create`,
       // so they share an identical `createdAt` — sorting on that alone left Postgres free to
@@ -845,7 +847,7 @@ export class OrdersService {
 
     const updated = await this.prisma.$transaction(async (tx) => {
       if (dto.quantity === 0) {
-        await this.restoreRewards(tx, { id: itemId });
+        await restoreRewards(tx, { id: itemId });
         await tx.orderItem.delete({ where: { id: itemId } });
       } else {
         await tx.orderItem.update({
@@ -974,27 +976,6 @@ export class OrdersService {
 
     this.dispatchPrintDockets(organizationId, updated, updated.items.filter((i) => i.id === newItemId));
     return updated;
-  }
-
-  /** Gives rewards back (to AVAILABLE) when the line they were redeemed on is removed or its order is voided. */
-  private async restoreRewards(tx: Prisma.TransactionClient, where: Prisma.OrderItemWhereInput) {
-    const lines = await tx.orderItem.findMany({ where: { ...where, loyaltyRewardId: { not: null } }, select: { id: true, loyaltyRewardId: true } });
-    if (lines.length === 0) return;
-    const rewardIds = lines.map((l) => l.loyaltyRewardId as string);
-    await tx.loyaltyReward.updateMany({
-      where: { id: { in: rewardIds }, status: 'REDEEMED' },
-      data: {
-        status: 'AVAILABLE',
-        redeemedOrderId: null,
-        redeemedMenuItemId: null,
-        redeemedById: null,
-        redeemedAt: null,
-        redeemedMenuPrice: null,
-        redeemedFoodCost: null,
-      },
-    });
-    // Free the link so the same reward can be redeemed again on another order.
-    await tx.orderItem.updateMany({ where: { id: { in: lines.map((l) => l.id) } }, data: { loyaltyRewardId: null } });
   }
 
   async setCustomer(organizationId: string, id: string, dto: UpdateOrderCustomerDto, actor?: { id: string; roles: string[] }) {
@@ -1735,7 +1716,7 @@ export class OrdersService {
         });
       }
       // Rewards redeemed on a voided order go back to the member.
-      await this.restoreRewards(tx, { orderId: id });
+      await restoreRewards(tx, { orderId: id });
 
       return tx.order.findUniqueOrThrow({ where: { id }, include: this.orderInclude });
     });

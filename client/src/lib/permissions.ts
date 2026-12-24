@@ -53,6 +53,8 @@ export const PERMISSIONS = {
   PAYMENT_REASSIGN: [...SUPERVISOR_UP, 'ACCOUNTANT'],
   // Move items of a paid wallet order onto another customer's account (moves debt between people).
   ORDER_MOVE_TO_CUSTOMER: MANAGER_UP,
+  // Void a paid order that was entered twice. It takes a recorded payment off the books, so owner only.
+  ORDER_VOID_DUPLICATE: ADMINS,
   // Take goods back on a paid retail sale and refund them. A cashier needs a supervisor's PIN.
   ORDER_RETURN: [...CASHIER_UP, ...LEGACY],
   // Fold a customer added from a transfer into the real one.

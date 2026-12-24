@@ -2149,6 +2149,13 @@ model Order {
   // Cancelled by its own waiter inside the org's undo window: a correction, not a void, so the
   // voids report leaves it out.
   cancelUndone         Boolean @default(false) @map("cancel_undone")
+  // Set when a paid order is voided because it was entered twice: the order that stands, when it
+  // was voided, and the payment rows that were taken off the books (kept here as the record).
+  duplicateOfId        String?   @map("duplicate_of_id")
+  duplicateOf          Order?    @relation("OrderDuplicate", fields: [duplicateOfId], references: [id], onDelete: SetNull)
+  duplicates           Order[]   @relation("OrderDuplicate")
+  duplicateVoidedAt    DateTime? @map("duplicate_voided_at")
+  voidedPayments       Json?     @map("voided_payments")
 
   closedAt        DateTime? @map("closed_at")
   // Set only when a waiter adds/edits/removes an item on an order already sent to the kitchen —
@@ -2175,6 +2182,7 @@ model Order {
   onlineOrder                     OnlineOrder?
   saleReturns                     SaleReturn[]
 
+  @@index([duplicateOfId])
   @@index([organizationId])
   @@index([tableId])
   @@index([customerId])

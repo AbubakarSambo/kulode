@@ -15,6 +15,7 @@ import { useLoyaltyOn } from '@/hooks/useLoyaltyOn'
 import { MemberPanel } from '@/components/pos/MemberPanel'
 import { OrderReturns } from '@/components/pos/OrderReturns'
 import { MoveItemsToCustomerModal } from '@/components/pos/MoveItemsToCustomerModal'
+import { VoidDuplicateModal } from '@/components/pos/VoidDuplicateModal'
 import { withinMoveWindow } from '@/lib/moveToCustomer'
 import { moniepointApi } from '@/api/moniepoint'
 import { ordersApi, menuCategoriesApi, menuItemsApi, customersApi, walletApi, usersApi, tablesApi, orderTypesApi, paymentTypesApi, organizationsApi } from '@/api'
@@ -481,6 +482,7 @@ function SyncedOrderView({ id }: { id: string }) {
   const [reductionApproverPin, setReductionApproverPin] = useState('')
   const [reductionReason, setReductionReason] = useState('')
   const [reassignModalOpen, setReassignModalOpen] = useState(false)
+  const [voidDuplicateOpen, setVoidDuplicateOpen] = useState(false)
   const [moveToCustomerOpen, setMoveToCustomerOpen] = useState(false)
   const [reassignCustomerId, setReassignCustomerId] = useState('')
   const [reassignReason, setReassignReason] = useState('')
@@ -1243,6 +1245,11 @@ function SyncedOrderView({ id }: { id: string }) {
               <Download className="mr-1.5 h-4 w-4" /> Receipt
             </Button>
           )}
+          {order.status === 'CLOSED_PAID' && can(currentUser, 'ORDER_VOID_DUPLICATE') && (
+            <Button variant="ghost" size="sm" className="ml-auto text-destructive" onClick={() => setVoidDuplicateOpen(true)}>
+              Void as duplicate
+            </Button>
+          )}
           {canAddItems && (
             <Button variant="outline" size="sm" className="ml-auto" onClick={() => setAddItemsOpen(true)}>
               <Plus className="mr-1.5 h-4 w-4" /> Add Items
@@ -1256,6 +1263,22 @@ function SyncedOrderView({ id }: { id: string }) {
               Voided{order.cancelledBy ? ` by ${order.cancelledBy.firstName} ${order.cancelledBy.lastName}` : ''}
             </div>
             {order.cancelReason && <div className="text-xs text-muted-foreground">{order.cancelReason}</div>}
+            {order.duplicateOfId && (
+              <Link to={`/pos/orders/${order.duplicateOfId}`} className="text-xs font-medium text-primary hover:underline">
+                Open the order that stands
+              </Link>
+            )}
+          </div>
+        )}
+
+        {!!order.duplicates?.length && (
+          <div className="mb-4 rounded-xl border border-border p-3">
+            <div className="text-sm font-medium text-foreground">A duplicate of this order was voided</div>
+            {order.duplicates.map((d) => (
+              <Link key={d.id} to={`/pos/orders/${d.id}`} className="mr-3 text-xs font-medium text-primary hover:underline">
+                #{d.id.slice(0, 8).toUpperCase()}
+              </Link>
+            ))}
           </div>
         )}
 
@@ -2132,6 +2155,16 @@ function SyncedOrderView({ id }: { id: string }) {
           </div>
         </div>
       </Modal>
+
+      <VoidDuplicateModal
+        order={order}
+        isOpen={voidDuplicateOpen}
+        onClose={() => setVoidDuplicateOpen(false)}
+        onVoided={() => {
+          setVoidDuplicateOpen(false)
+          queryClient.invalidateQueries()
+        }}
+      />
 
       <Modal
         isOpen={reassignModalOpen}

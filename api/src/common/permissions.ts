@@ -58,6 +58,8 @@ export const PERMISSIONS = {
   ORDER_RETURN: [...CASHIER_UP, ...LEGACY],
   // Move items of a paid wallet order onto another customer's account (moves debt between people).
   ORDER_MOVE_TO_CUSTOMER: MANAGER_UP,
+  // Void a paid order that was entered twice. It takes a recorded payment off the books, so owner only.
+  ORDER_VOID_DUPLICATE: ADMINS,
   // Fold a customer added from a transfer into the real one.
   CUSTOMER_LINK: SUPERVISOR_UP,
   // Online orders: see, accept, decline before accepting, mark ready. Cancelling an accepted one needs ORDER_APPROVE.

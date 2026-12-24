@@ -5,6 +5,8 @@ sources:
   - api/src/modules/orders/order-charges.ts
   - api/src/modules/orders/sale-returns.service.ts
   - api/src/modules/orders/sale-return-math.ts
+  - api/src/modules/orders/duplicate-orders.service.ts
+  - client/src/components/pos/VoidDuplicateModal.tsx
   - client/src/components/pos/OrderReturns.tsx
   - client/src/pages/pos/OrderTakingPage.tsx
   - client/src/pages/pos/OrderDetailPage.tsx
@@ -23,7 +25,7 @@ Status: live. Restaurant mode (retail sales are in `retail-checkout.md`). Verifi
 |---|---|
 | Open / In kitchen / Ready | Being served. Items can be added. |
 | Closed, unpaid | "Mark Ready for Payment" was pressed, or part of the bill has been paid. It waits for the cashier and can still be paid or voided. |
-| Closed, paid | Fully paid. Can't be voided or changed. |
+| Closed, paid | Fully paid. Can't be voided or changed, unless it was entered twice (see **Void as duplicate**). |
 | Cancelled | Voided or undone. |
 | Merged | Folded into another order. Not counted as a void in reports. |
 
@@ -36,6 +38,7 @@ Status: live. Restaurant mode (retail sales are in `retail-checkout.md`). Verifi
 | **Merge Another Order In** | Cashier and up |
 | Void an order, apply a discount | Cashier and up; a **Cashier needs a Supervisor's or Manager's PIN** |
 | Close & Pay (take payment) | Cashier and up |
+| **Void as duplicate** (a paid order entered twice) | Admin only |
 | Reassign a wallet payment to the right customer | Supervisor and up, or Accountant |
 | Move some items of a paid wallet order to another customer (within 30 days) | Manager and up |
 
@@ -123,9 +126,26 @@ Merging and moving are blocked when either order:
 - **Void Order** (Cashier and up, Cashier with a PIN): any order that isn't fully paid. A cancellation
   docket prints. Loyalty rewards used on it go back to the member. A voided paid online order is flagged
   for refund.
-- A **fully paid order can't be voided**. In a retail business, take the goods back with **Return Items** instead
-  (see Returns below).
+- A **fully paid order can't be voided**, except as a duplicate (below). In a retail business, take goods a
+  shopper brings back with **Return Items** instead (see Returns below).
 - **Declining a new online order** on the Online orders page needs no PIN. See `online-ordering.md`.
+
+## Void as duplicate
+
+For one sale that was entered and paid **twice**, when the money came in once. Open the extra order, tap
+**Void as duplicate**, pick the order that is the real one, and give a reason.
+
+- **Who:** Admin (the owner) only.
+- **The other order** must be paid, have the **same total**, and have been started within **24 hours** of this one.
+- **When:** within **30 days** of the extra order being paid.
+- **What happens:** the extra order shows as Voided, with a link to the real one, and counts as a void in
+  reports. Its payment is removed, so sales and payment totals for that day go down. A wallet charge goes back
+  to the customer, stock it took goes back, and its loyalty spend and unused rewards are taken back. No docket
+  prints. It can't be undone.
+- A shift that was **already closed** keeps the expected cash and difference recorded at closing.
+- Rows already sent to a connected Google Sheet are not removed.
+- **Not allowed** for online orders, orders whose payment Moniepoint or Paystack confirmed, and sales with returns.
+- If the customer really paid twice, it isn't a duplicate: give the money back to the customer.
 
 ## Discounts
 
@@ -244,3 +264,5 @@ business has switched that on; see `moniepoint-and-transfers.md`.
   `shifts.service.ts`). In the shift summary a wallet refund of a sale that was paid from the wallet comes off
   "paid from wallet"; a wallet refund of any other sale shows as "Store credit issued" in the email. Returns need
   a connection (not queued offline).
+- Void as duplicate (`DuplicateOrdersService`): payment rows are deleted and copied to `orders.voided_payments`;
+  `orders.duplicate_of_id` points at the order that stands.
