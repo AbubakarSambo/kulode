@@ -158,6 +158,7 @@ export const platformApi = {
       enabledModules?: OrgModule
       isTestAccount?: boolean
       isAccountingFeedEnabled?: boolean
+      supportChatEnabled?: boolean
       posMode?: PosMode
     }
   ): Promise<PlatformOrganization> => {

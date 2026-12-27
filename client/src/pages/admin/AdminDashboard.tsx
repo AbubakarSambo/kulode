@@ -2078,6 +2078,7 @@ function EditOrgModalForm({ org, onClose }: EditOrgModalFormProps) {
   const [isGrandfathered, setIsGrandfathered] = useState<boolean>(org.isGrandfathered)
   const [isTestAccount, setIsTestAccount] = useState<boolean>(org.isTestAccount)
   const [isAccountingFeedEnabled, setIsAccountingFeedEnabled] = useState<boolean>(org.isAccountingFeedEnabled)
+  const [supportChatEnabled, setSupportChatEnabled] = useState<boolean>(org.supportChatEnabled ?? false)
   const [platformFeePercent] = useState<number>(org.platformFeePercent)
   const [enabledModules, setEnabledModules] = useState<string>(org.enabledModules)
   const [posMode, setPosMode] = useState<string>(org.posMode)
@@ -2165,6 +2166,7 @@ function EditOrgModalForm({ org, onClose }: EditOrgModalFormProps) {
       enabledModules?: OrgModule
       isTestAccount?: boolean
       isAccountingFeedEnabled?: boolean
+      supportChatEnabled?: boolean
       posMode?: PosMode
     }) => platformApi.updateOrganization(org.id, data),
     onSuccess: () => {
@@ -2190,6 +2192,7 @@ function EditOrgModalForm({ org, onClose }: EditOrgModalFormProps) {
       enabledModules: enabledModules as OrgModule,
       isTestAccount,
       isAccountingFeedEnabled,
+      supportChatEnabled,
       posMode: posMode as PosMode,
     })
   }
@@ -2437,6 +2440,20 @@ function EditOrgModalForm({ org, onClose }: EditOrgModalFormProps) {
                   type="checkbox"
                   checked={isAccountingFeedEnabled}
                   onChange={(e) => setIsAccountingFeedEnabled(e.target.checked)}
+                  className="h-5 w-5 rounded border-slate-300 text-primary focus:ring-primary/20 accent-[#0037b0] cursor-pointer"
+                />
+              </div>
+
+              <div className="flex items-center justify-between py-2">
+                <div className="space-y-0.5">
+                  <Label htmlFor="supportChatEnabled" className="text-xs font-semibold text-[#121c28]">Support Chat</Label>
+                  <p className="text-[10px] text-[#434655]">Let this org's Super Admins and Admins ask the AI support assistant from inside the app</p>
+                </div>
+                <input
+                  id="supportChatEnabled"
+                  type="checkbox"
+                  checked={supportChatEnabled}
+                  onChange={(e) => setSupportChatEnabled(e.target.checked)}
                   className="h-5 w-5 rounded border-slate-300 text-primary focus:ring-primary/20 accent-[#0037b0] cursor-pointer"
                 />
               </div>

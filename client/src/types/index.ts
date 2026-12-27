@@ -1121,6 +1121,7 @@ export interface PlatformOrganization {
   isGrandfathered: boolean
   isTestAccount: boolean
   isAccountingFeedEnabled: boolean
+  supportChatEnabled?: boolean
   platformFeePercent: number
   enabledModules: OrgModule
   posMode: PosMode

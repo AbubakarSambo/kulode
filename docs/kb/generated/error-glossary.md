@@ -6,7 +6,7 @@ Every error message the API sends back, grouped by area. Most are shown to the u
 
 Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 conflict.
 
-480 messages; 10 have a meaning and fix.
+483 messages; 10 have a meaning and fix.
 
 ## ai
 
@@ -604,11 +604,14 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | Message | Status | Code | Meaning and fix | Source |
 |---|---|---|---|---|
 | Organization not found | 404 |  |  | `modules/support-agent/support-agent.service.ts` |
+| Question not found | 404 |  |  | `modules/support-agent/support-chat.service.ts` |
+| Support chat is not available for this business | 403 |  |  | `modules/support-agent/support-chat.service.ts` |
 | The question must be 1 to {MAX_QUESTION_LENGTH} characters | 400 |  |  | `modules/support-agent/support-agent.service.ts` |
 | The support agent is not configured on this environment (DEEPSEEK_API_KEY missing) | 503 |  |  | `modules/support-agent/support-agent.service.ts` |
 | The support agent is switched off | 503 |  |  | `modules/support-agent/support-agent.service.ts` |
 | The support knowledge base is not part of this deploy | 503 |  |  | `modules/support-agent/kb-loader.ts` |
 | Turn not found | 404 |  |  | `modules/support-agent/agent-trace.service.ts`, `modules/support-agent/support-handover.service.ts` |
+| You have reached the number of support questions for today. Please email support@tarione.com. | ? |  |  | `modules/support-agent/support-chat.service.ts` |
 
 ## tables
 

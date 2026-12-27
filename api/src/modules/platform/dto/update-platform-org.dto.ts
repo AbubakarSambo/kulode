@@ -57,6 +57,11 @@ export class UpdatePlatformOrgDto {
   @IsBoolean()
   isAccountingFeedEnabled?: boolean;
 
+  @ApiPropertyOptional({ example: false, description: 'Whether this org\'s Super Admins and Admins can use the in-app support chat' })
+  @IsOptional()
+  @IsBoolean()
+  supportChatEnabled?: boolean;
+
   @ApiPropertyOptional({
     enum: PosMode,
     example: PosMode.RETAIL,

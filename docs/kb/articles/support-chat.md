@@ -1,0 +1,52 @@
+---
+sources:
+  - api/src/modules/support-agent/support-chat.service.ts
+  - api/src/modules/support-agent/support-chat.controller.ts
+  - client/src/components/support/**
+---
+
+# Support chat (Help button)
+
+Status: being tried with a few businesses. If there is no **Help** button, it isn't switched on for that
+business yet.
+
+## What it does
+
+A **Help** button at the bottom right of the app opens a chat with Tarione support. Ask how to do something, or
+say what isn't working. An AI assistant answers. It can look at some of the business's own settings, for
+example why a dish isn't printing, and it can pass the question to the Tarione team.
+
+- **Who:** Super Admin and Admin.
+- It **only reads**. It can't change orders, prices, payments or settings.
+- It only sees **this business**. To ask about another one, switch to it first.
+- It works even when the subscription has expired.
+- Follow-up questions work: it remembers the last few messages. Reloading the app starts a new chat.
+- Each business can ask **30 questions in 24 hours**.
+- Never type a PIN, password or card number in it.
+
+## When a person is needed
+
+- **"Passed to the Tarione team. They will contact you."**: the team has been told, with the question and who
+  asked. This always happens for missing or wrong payments and refunds.
+- **Did this help?** Press **No, ask the team** to pass the question on.
+- **"This needs our team, but we couldn't alert them."**: email support@tarione.com.
+
+## Troubleshooting
+
+**There is no Help button**
+It isn't switched on for the business yet, or the person isn't a Super Admin or Admin. It's also hidden on the
+**Sell** screen and inside an order, so it doesn't cover the till: open another page.
+
+**"You have reached the number of support questions for today"**
+The business has used its 30 questions. Email support@tarione.com, or try again later.
+
+**"That didn't go through"**
+Check the internet connection and try again. If it keeps happening, email support@tarione.com.
+
+## Internal notes (not for customers)
+
+- Switches: `SUPPORT_CHAT_ENABLED` and `SUPPORT_AGENT_ENABLED` on the server, `Organization.supportChatEnabled`
+  per business (platform dashboard, org configuration).
+- The team is told through `support-handover.service.ts` (WhatsApp template `support_handover_v1`).
+- `SUPPORT_CHAT_DAILY_LIMIT` counts `agent_turns` with channel `in_app` in the last 24 hours. There is also a
+  limit of 10 questions a minute.

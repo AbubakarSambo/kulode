@@ -20,6 +20,7 @@ Timings, limits, prices and defaults the articles quote, read from the code each
 | Adding the customer after an automatic card/transfer close: window (ms) | 300000 (5 min) | `api/src/modules/orders/orders.service.ts` `AUTO_CLOSE_ATTACH_WINDOW_MS` | `moniepoint-and-transfers.md`, `organization-settings.md` |
 | Held sale: hours before it expires | 16 | `api/src/modules/held-sales/held-sales.service.ts` `HELD_SALE_TTL_HOURS` | `retail-checkout.md` |
 | Held sales: most held at once per business | 50 | `api/src/modules/held-sales/held-sales.service.ts` `MAX_HELD_PER_ORG` | `retail-checkout.md` |
+| Support chat: questions one business may ask in 24 hours | 30 | `api/src/modules/support-agent/support-chat.service.ts` `SUPPORT_CHAT_DAILY_LIMIT` | `support-chat.md` |
 | Print agent: counts as online if seen within this many ms | 90000 (90 s) | `api/src/modules/printers/print-agent.guard.ts` `AGENT_ONLINE_WINDOW_MS` | `printing.md` |
 | Print job: ms before a waiting job is treated as stale | 600000 (10 min) | `api/src/modules/printers/printing.service.ts` `STALE_JOB_MS` | `printing.md` |
 | PIN sign-in: wrong attempts before lockout | 5 | `api/src/modules/auth/auth.service.ts` `AuthService.PIN_MAX_ATTEMPTS` | `users-and-pins.md` |

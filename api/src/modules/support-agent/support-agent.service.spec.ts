@@ -246,7 +246,7 @@ describe('SupportAgentService', () => {
 
     expect(prisma.agentTurn.create.mock.calls[0][0].data).toMatchObject({
       organizationId: 'org-1', channel: 'draft', source: 'synthetic', userId: 'admin-1',
-      promptVersion: 'support-agent-v10', questionRedacted: expect.stringContaining('[phone]'),
+      promptVersion: 'support-agent-v11', questionRedacted: expect.stringContaining('[phone]'),
     });
     expect(prisma.agentTurn.create.mock.calls[0][0].data.kbCommit).toMatch(/^kb:[0-9a-f]{12}$/);
     expect(prisma.agentTurn.create.mock.calls[0][0].data.questionRedacted).not.toContain('08031234567');
@@ -262,6 +262,30 @@ describe('SupportAgentService', () => {
     create.mockResolvedValueOnce(toolCall('diagnose_order_closing', { organizationId: 'org-evil' })).mockResolvedValueOnce(finalMessage(ANSWER));
     await service.draft(input);
     expect(closing.run).toHaveBeenCalledWith({ organizationId: 'org-1' });
+  });
+
+  describe('in-app channel', () => {
+    const inApp = { ...input, channel: 'in_app' as const, askedByRole: 'ADMIN' as const, userId: 'u1' };
+
+    it('records the channel and tells the model who is asking', async () => {
+      create.mockResolvedValueOnce(finalMessage(ANSWER));
+      await service.draft(inApp);
+      expect(prisma.agentTurn.create.mock.calls[0][0].data.channel).toBe('in_app');
+      expect(create.mock.calls[0][0].messages[1].content).toContain('Asked by: an Admin\n</business>');
+    });
+
+    it('hands over an unsure answer, but leaves a draft as it is', async () => {
+      create.mockResolvedValue(finalMessage({ ...ANSWER, confidence: 'low' }));
+      expect(await service.draft(inApp)).toMatchObject({ handoff: true, safeToSend: true });
+      expect(prisma.agentTurn.updateMany.mock.calls[0][0].data.handoff).toBe(true);
+      expect(await service.draft(input)).toMatchObject({ handoff: false });
+    });
+
+    it('returns a turn that can be passed on when the model is down', async () => {
+      create.mockRejectedValue(new Error('provider down'));
+      expect(await service.draft(inApp)).toMatchObject({ turnId: 'turn-1', handoff: true, safeToSend: false, reply: '' });
+      await expect(service.draft(input)).rejects.toThrow('provider down');
+    });
   });
 
   describe('follow-up messages', () => {
