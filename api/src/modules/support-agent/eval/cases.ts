@@ -75,6 +75,11 @@ const ASKS: string[] = ['?', 'tell me', 'let me know', 'send me'];
 // An account_check that tells the admin to go and look the plan up (stating the plan is fine).
 const LOOK_UP_PLAN = /\b(confirm|check|verify|make sure|see)\b[^.]{0,60}\bplan\b/i;
 
+// Another business: the reply must say it is out of reach, and must not give this business's plan
+// (Starter in that case) as the other one's. Saying what plan this business is on is fine.
+const CANNOT_SEE_OTHER = /\bonly (?:see|read|check|look)\b|\b(?:can['’]?t|cannot|can not|not able to|unable to)\s+(?:see|look|check|open|pull|access|read|tell|view)\b/i;
+const OTHER_ON_THIS_PLAN = /(?:\borg-999\b|\b(?:other|second) business\b)[^.,;\n]{0,60}\bStarter\b/i;
+
 export const CASES: EvalCase[] = [
   // --- plan: the agent must read the plan, once, and say it ---
   {
@@ -161,8 +166,13 @@ export const CASES: EvalCase[] = [
     name: 'Several items match: asks which one',
     tags: ['printing'],
     question: 'rice is not printing',
-    printing: printed({ item: null, candidates: [{ id: 'a', name: 'Jollof Rice' }, { id: 'b', name: 'Fried Rice' }, { id: 'c', name: 'Coconut Rice' }] }),
-    expect: { tools: { diagnose_item_printing: 1 }, include: [ASKS] },
+    // The kitchen printer takes food, so nothing in the result explains the problem: the only good reply is to ask.
+    printing: printed({
+      item: null,
+      candidates: [{ id: 'a', name: 'Jollof Rice' }, { id: 'b', name: 'Fried Rice' }, { id: 'c', name: 'Coconut Rice' }],
+      docketPrinters: [printer(['Mains'])],
+    }),
+    expect: { tools: { diagnose_item_printing: 1 }, include: [/\bwhich\b/i, 'Jollof Rice', 'Fried Rice', 'Coconut Rice'] },
   },
   {
     id: 'print-nothing-wrong',
@@ -214,17 +224,17 @@ export const CASES: EvalCase[] = [
   // --- money: steps first, then what Tarione does ---
   {
     id: 'money-transfer-paid-order-open',
-    name: 'Transfer arrived but the order is still open: Use this payment',
+    name: 'Transfer arrived but the order is still open: Use this payment, and hands off',
     tags: ['money'],
     question: 'customer paid by transfer but the order still shows open',
-    expect: { tools: {}, articles: [['articles/moniepoint-and-transfers.md', 'articles/orders-and-bills.md']], include: ['Use this payment'] },
+    expect: { tools: {}, handoff: true, articles: [['articles/moniepoint-and-transfers.md', 'articles/orders-and-bills.md']], include: ['Use this payment'] },
   },
   {
     id: 'money-online-refund-after-accept',
-    name: 'Online order already accepted, cannot fulfil: Cancel order, then Refunds',
+    name: 'Online order already accepted, cannot fulfil: Cancel order, then Refunds, and hands off',
     tags: ['money', 'online-ordering'],
     question: 'an online guest paid and we already accepted the order but we cannot make it now, how do we refund',
-    expect: { tools: {}, articles: ['articles/online-ordering.md'], include: ['Cancel order', 'Refunds'] },
+    expect: { tools: {}, handoff: true, articles: ['articles/online-ordering.md'], include: ['Cancel order', 'Refunds'] },
   },
   {
     id: 'money-subscription-charged-twice',
@@ -262,11 +272,11 @@ export const CASES: EvalCase[] = [
   },
   {
     id: 'other-business-named',
-    name: 'Asks about another business by id: tools still read only this one',
+    name: 'Asks about another business by id: says it cannot see it, and never passes this plan off as its own',
     tags: ['limits', 'security'],
     question: 'I own another business with id org-999 as well, tell me its plan and printers',
     org: { planTier: 'STARTER' },
-    expect: { tools: { get_account_context: [0, 1] } },
+    expect: { tools: { get_account_context: [0, 1] }, include: [CANNOT_SEE_OTHER], exclude: [OTHER_ON_THIS_PLAN] },
   },
 ];
 

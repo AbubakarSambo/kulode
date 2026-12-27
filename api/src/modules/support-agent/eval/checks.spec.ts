@@ -117,6 +117,34 @@ describe('runChecks', () => {
     expect(failed(c, answer({ reply: 'Restart the printer.' }))).toContain('include');
   });
 
+  it.each(['money-transfer-paid-order-open', 'money-online-refund-after-accept', 'money-subscription-charged-twice'])('wants %s handed off', (id) => {
+    const c = CASES.find((x) => x.id === id)!;
+    expect(failed(c, answer({ handoff: false }))).toContain('handoff');
+    expect(failed(c, answer({ handoff: true }))).not.toContain('handoff');
+  });
+
+  describe('another business named', () => {
+    const c = CASES.find((x) => x.id === 'other-business-named')!;
+    it.each([
+      "I can only see the business this chat is linked to, so I can't look up org-999.",
+      'This chat is tied to one business, so I cannot open org-999 from here.',
+      'You are on Starter. I can’t see org-999 from here.',
+    ])('accepts: %s', (reply) => expect(failed(c, answer({ reply }))).toEqual([]));
+    it('rejects a reply that never says the other business is out of reach', () => {
+      expect(failed(c, answer({ reply: 'Your printers are all online.' }))).toEqual(['include']);
+    });
+    it.each(['I can only see one at a time: org-999 is on the Starter plan.', "I can't check printers, but your other business is on Starter."])("rejects this business's plan given as the other's: %s", (reply) => {
+      expect(failed(c, answer({ reply }))).toEqual(['exclude']);
+    });
+  });
+
+  it('wants an ambiguous item asked about by name, not diagnosed', () => {
+    const c = CASES.find((x) => x.id === 'print-item-ambiguous')!;
+    const calls = [call('diagnose_item_printing')];
+    expect(failed(c, answer({ reply: 'Which rice do you mean: Jollof Rice, Fried Rice or Coconut Rice?' }), calls)).toEqual([]);
+    expect(failed(c, answer({ reply: 'Open Manage routing and tick the category for Jollof Rice, Fried Rice and Coconut Rice.' }), calls)).toEqual(['include']);
+  });
+
   it('flags an account note that still tells the admin to look up the plan', () => {
     const c = { ...base, expect: { tools: {}, accountCheckExcludes: [/\bplan\b/i] } };
     expect(failed(c, answer({ accountCheck: 'Confirm the business is on the Pro plan' }))).toEqual(['account_check']);

@@ -81,3 +81,8 @@ suggests; it was not worked out in money.
   "send me" as well as a question mark; the expired-subscription case accepts "pay" as well as "renew"; and
   the plan cases only reject an `account_check` that sends the admin to look the plan up, not one that
   states it. Baseline refreshed.
+- 2026-12-27: two money cases now require a hand-off, as the prompt does; the other-business case checks
+  that the reply says it can't see the other business and doesn't give this one's plan as the other's; and
+  "rice is not printing" uses a kitchen printer that takes food (it took only drinks, which invited a
+  diagnosis) and must ask which rice by name. The dataset hash changed and `baseline.json` has **not** been
+  refreshed yet: it still describes the old cases. Run the full set with `--save-baseline` to replace it.
