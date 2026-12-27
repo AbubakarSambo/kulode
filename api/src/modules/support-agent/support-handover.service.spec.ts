@@ -1,5 +1,5 @@
 import { NotFoundException } from '@nestjs/common';
-import { SupportHandoverService } from './support-handover.service';
+import { describeCheck, SupportHandoverService } from './support-handover.service';
 
 const TURN = {
   id: '0f0e0d0c-1111-4222-8333-444455556666',
@@ -12,7 +12,7 @@ const TURN = {
   handoff: true,
   handoffReason: 'A payment closed the wrong order',
   organization: { name: 'Mama Put' },
-  steps: [{ name: 'diagnose_order_closing', error: null, resultSummary: { findings: ['MONIEPOINT_CLOSED_ORDERS'] } }],
+  steps: [{ name: 'diagnose_order_closing', error: null, resultSummary: { moniepointConnected: true, total: 90, byMoniepoint: 38, byPaystackLink: 0, byStaff: 52, waitingForPayment: 2, findings: ['MONIEPOINT_CLOSED_ORDERS'] } }],
 };
 
 describe('SupportHandoverService', () => {
@@ -71,7 +71,7 @@ describe('SupportHandoverService', () => {
         'Mama Put',
         'Ada Obi, super admin, 08030000009',
         'A transfer closed table 4 but it was for table 6',
-        'order closing: moniepoint closed orders',
+        'Moniepoint closed 38 of 90 orders in the last 7 days, staff closed 52, 2 orders waiting for payment',
         'A payment closed the wrong order',
         '0f0e0d0c',
       ],
@@ -117,7 +117,7 @@ describe('SupportHandoverService', () => {
   it('says when a check failed', async () => {
     turn.steps = [{ name: 'get_account_context', error: 'boom', resultSummary: null }, { name: 'diagnose_item_printing', error: null, resultSummary: { findings: [] } }];
     await service.alert(TURN.id);
-    expect(whatsapp.sendCustomerTemplate.mock.calls[0][0].bodyValues[3]).toBe('account context (the check failed); item printing: nothing wrong found');
+    expect(whatsapp.sendCustomerTemplate.mock.calls[0][0].bodyValues[3]).toBe('Plan: the check failed. Printing: nothing wrong found');
   });
 
   it('sends once, even when asked twice at the same moment', async () => {
@@ -147,4 +147,13 @@ describe('SupportHandoverService', () => {
     await expect(service.alert(TURN.id)).rejects.toBeInstanceOf(NotFoundException);
     expect(whatsapp.sendCustomerTemplate).not.toHaveBeenCalled();
   });
+});
+
+describe('describeCheck', () => {
+  it.each([
+    ['get_account_context', { plan: 'PRO', status: 'EXPIRED', readOnly: true }, 'Plan: pro, expired, read-only'],
+    ['diagnose_item_printing', { findings: ['AGENT_OFFLINE'] }, 'Printing: agent offline'],
+    ['diagnose_order_closing', { total: 1, byMoniepoint: 0, byPaystackLink: 0, byStaff: 1, waitingForPayment: 0, moniepointConnected: false }, 'staff closed 1, Moniepoint is not connected'],
+    ['diagnose_order_closing', { total: 0, byMoniepoint: 0, byPaystackLink: 0, byStaff: 0, waitingForPayment: 0, moniepointConnected: true }, 'No orders closed in the last 7 days'],
+  ])('%s', (name, summary, expected) => expect(describeCheck(name, null, summary)).toBe(expected));
 });

@@ -429,6 +429,8 @@ model Organization {
   // accounting feed (see FeedModule / GET /public/feed/sales). Off by default so a shared
   // feed secret never exposes a tenant that hasn't explicitly been granted access.
   isAccountingFeedEnabled      Boolean            @default(false) @map("is_accounting_feed_enabled")
+  // The in-app support chat for this business. Also needs SUPPORT_CHAT_ENABLED=true on the server.
+  supportChatEnabled           Boolean            @default(false) @map("support_chat_enabled")
   // Set once by a platform admin's "Go live" (see OrgGoLiveService), which deletes the org's
   // pre-launch test activity. Its presence locks go-live so a live org's trading can never be
   // wiped by a second press. goLiveSummary records who ran it and the counts deleted.
@@ -2016,6 +2018,7 @@ model AgentTurn {
   // When the TariOne team was told on WhatsApp that this question needs a person. Null = not told.
   handoverAlertedAt   DateTime? @map("handover_alerted_at")
   verdict             String? // right | edited | wrong
+  helped              Boolean? // what the customer said in the in-app chat; null = did not say
   latencyMs           Int?     @map("latency_ms")
   tokensIn            Int?     @map("tokens_in")
   tokensOut           Int?     @map("tokens_out")

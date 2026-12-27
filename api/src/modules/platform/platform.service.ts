@@ -1079,6 +1079,7 @@ export class PlatformService {
           isGrandfathered: true,
           isTestAccount: true,
           isAccountingFeedEnabled: true,
+          supportChatEnabled: true,
           platformFeePercent: true,
           enabledModules: true,
           posMode: true,
@@ -1223,6 +1224,7 @@ export class PlatformService {
     enabledModules?: OrgModule;
     isTestAccount?: boolean;
     isAccountingFeedEnabled?: boolean;
+    supportChatEnabled?: boolean;
     posMode?: PosMode;
   }) {
     const updateData: any = {};
@@ -1255,6 +1257,10 @@ export class PlatformService {
 
     if (data.isAccountingFeedEnabled !== undefined) {
       updateData.isAccountingFeedEnabled = data.isAccountingFeedEnabled;
+    }
+
+    if (data.supportChatEnabled !== undefined) {
+      updateData.supportChatEnabled = data.supportChatEnabled;
     }
 
     if (data.posMode !== undefined) {

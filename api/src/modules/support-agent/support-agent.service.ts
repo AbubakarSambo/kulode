@@ -17,7 +17,8 @@ const MAX_ROUNDS = 4;
 const MAX_QUESTION_LENGTH = 2000;
 const UNPARSED_TOPIC = 'Unknown'; // the model never gave the JSON answer; its raw text is for a person only
 
-export type DraftInput = { organizationId: string; question: string; conversationId?: string | null; userId?: string | null; source?: 'real' | 'synthetic' };
+export type AskerRole = 'SUPER_ADMIN' | 'ADMIN';
+export type DraftInput = { organizationId: string; question: string; channel?: 'draft' | 'in_app'; askedByRole?: AskerRole; conversationId?: string | null; userId?: string | null; source?: 'real' | 'synthetic' };
 
 export type DraftResult = {
   turnId: string | null;
@@ -111,7 +112,8 @@ function earlierBlock(turns: EarlierTurn[]): string {
 
 // Draft mode: a platform admin pastes a customer's question and names the business it is about; the
 // agent answers from the knowledge base and from read-only tools that read only that business. A
-// person reads every draft. Nothing here sends anything to a customer.
+// person reads every draft. The in-app chat (support-chat.service.ts) uses the same path with channel
+// 'in_app' and decides there what the customer may see.
 @Injectable()
 export class SupportAgentService {
   private readonly logger = new Logger(SupportAgentService.name);
@@ -153,10 +155,11 @@ export class SupportAgentService {
     const model = process.env.SUPPORT_AGENT_MODEL || DEFAULT_MODEL;
     const earlier = await this.earlier(input, org.id);
     const conversationId = earlier ? input.conversationId! : randomUUID();
+    const inApp = input.channel === 'in_app';
     const handle = await this.trace.startTurn({
       organizationId: org.id,
       conversationId,
-      channel: 'draft',
+      channel: input.channel ?? 'draft',
       question,
       source: input.source ?? 'real',
       userId: input.userId ?? null,
@@ -174,11 +177,18 @@ export class SupportAgentService {
       // Instructions and knowledge base first and unchanging, so the provider's prefix cache serves them.
       const messages: Chat[] = [
         { role: 'system', content: `${INSTRUCTIONS}\n\n<knowledge_base>\n${kb.text}\n</knowledge_base>` },
-        { role: 'user', content: `${businessBlock(org)}\n\n${earlierBlock(earlier ?? [])}<customer_message>\n${maskForModel(question)}\n</customer_message>` },
+        { role: 'user', content: `${businessBlock(org, input.askedByRole)}\n\n${earlierBlock(earlier ?? [])}<customer_message>\n${maskForModel(question)}\n</customer_message>` },
       ];
       result = this.guarded(await this.loop(handle, org.id, model, messages, tokens, toolsUsed));
+      // Nobody reads an in-app reply first, so an unsure one also goes to a person.
+      if (inApp && result.confidence === 'low' && !result.handoff) result = { ...result, handoff: true, handoffReason: 'The agent was not sure of its answer' };
     } catch (error) {
       await this.trace.finishTurn(handle, { handoff: true, handoffReason: 'The agent failed', latencyMs: Date.now() - t0, tokensIn: tokens.in, tokensOut: tokens.out });
+      // A customer's question must still reach a person, so the turn is handed back instead of lost.
+      if (inApp && handle) {
+        this.logger.error(`The agent failed on turn ${handle.turnId}: ${(error as Error).message}`);
+        return { ...this.unparsed('', toolsUsed, 'The agent failed'), turnId: handle.turnId, conversationId };
+      }
       throw error;
     }
 
@@ -197,7 +207,7 @@ export class SupportAgentService {
   private async earlier(input: DraftInput, organizationId: string): Promise<EarlierTurn[] | null> {
     if (!input.conversationId) return null;
     try {
-      return await this.trace.history({ conversationId: input.conversationId, organizationId, userId: input.userId ?? null, channel: 'draft' });
+      return await this.trace.history({ conversationId: input.conversationId, organizationId, userId: input.userId ?? null, channel: input.channel ?? 'draft' });
     } catch (error) {
       this.logger.warn(`Could not read the earlier messages: ${(error as Error).message}`);
       return null;

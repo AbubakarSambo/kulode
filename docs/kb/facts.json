@@ -16,6 +16,8 @@
   { "fact": "Held sale: hours before it expires", "file": "api/src/modules/held-sales/held-sales.service.ts", "name": "HELD_SALE_TTL_HOURS", "value": 16, "articles": ["retail-checkout.md"] },
   { "fact": "Held sales: most held at once per business", "file": "api/src/modules/held-sales/held-sales.service.ts", "name": "MAX_HELD_PER_ORG", "value": 50, "articles": ["retail-checkout.md"] },
 
+  { "fact": "Support chat: questions one business may ask in 24 hours", "file": "api/src/modules/support-agent/support-chat.service.ts", "name": "SUPPORT_CHAT_DAILY_LIMIT", "value": 30, "articles": ["support-chat.md"] },
+
   { "fact": "Print agent: counts as online if seen within this many ms", "file": "api/src/modules/printers/print-agent.guard.ts", "name": "AGENT_ONLINE_WINDOW_MS", "value": 90000, "articles": ["printing.md"] },
   { "fact": "Print job: ms before a waiting job is treated as stale", "file": "api/src/modules/printers/printing.service.ts", "name": "STALE_JOB_MS", "value": 600000, "articles": ["printing.md"] },
 
