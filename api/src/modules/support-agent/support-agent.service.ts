@@ -4,6 +4,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AgentTraceService, StepSummary, TraceHandle } from './agent-trace.service';
 import { loadKnowledgeBase } from './kb-loader';
 import { businessBlock, INSTRUCTIONS, PROMPT_VERSION, TOOL_DEFINITIONS } from './prompt';
+import { maskForModel } from './redact';
+import { whyNotSafeToSend } from './reply-guard';
 import { DiagnoseItemPrintingTool, summarizeDiagnosis } from './tools/diagnose-item-printing';
 import { DiagnoseOrderClosingTool, summarizeOrderClosing } from './tools/diagnose-order-closing';
 import { DiagnoseStockDeductionTool, summarizeStockDiagnosis } from './tools/diagnose-stock-deduction';
@@ -12,6 +14,7 @@ import { GetAccountContextTool, summarizeAccountContext } from './tools/get-acco
 const DEFAULT_MODEL = 'deepseek-v4-pro';
 const MAX_ROUNDS = 4;
 const MAX_QUESTION_LENGTH = 2000;
+const UNPARSED_TOPIC = 'Unknown'; // the model never gave the JSON answer; its raw text is for a person only
 
 export type DraftInput = { organizationId: string; question: string; userId?: string | null; source?: 'real' | 'synthetic' };
 
@@ -25,6 +28,9 @@ export type DraftResult = {
   handoffReason: string;
   confidence: 'high' | 'medium' | 'low';
   toolsUsed: string[];
+  // False when the reply failed the code check in reply-guard.ts. A person may read it, but nothing may
+  // send it to a customer.
+  safeToSend: boolean;
 };
 
 type Chat = OpenAI.Chat.Completions.ChatCompletionMessageParam;
@@ -148,9 +154,9 @@ export class SupportAgentService {
       // Instructions and knowledge base first and unchanging, so the provider's prefix cache serves them.
       const messages: Chat[] = [
         { role: 'system', content: `${INSTRUCTIONS}\n\n<knowledge_base>\n${kb.text}\n</knowledge_base>` },
-        { role: 'user', content: `${businessBlock(org)}\n\n<customer_message>\n${question}\n</customer_message>` },
+        { role: 'user', content: `${businessBlock(org)}\n\n<customer_message>\n${maskForModel(question)}\n</customer_message>` },
       ];
-      result = await this.loop(handle, org.id, model, messages, tokens, toolsUsed);
+      result = this.guarded(await this.loop(handle, org.id, model, messages, tokens, toolsUsed));
     } catch (error) {
       await this.trace.finishTurn(handle, { handoff: true, handoffReason: 'The agent failed', latencyMs: Date.now() - t0, tokensIn: tokens.in, tokensOut: tokens.out });
       throw error;
@@ -215,6 +221,7 @@ export class SupportAgentService {
             handoffReason: parsed.handoff_reason,
             confidence: parsed.confidence,
             toolsUsed,
+            safeToSend: true, // decided by guarded()
           };
         }
         // The model sometimes answers in plain words after using a tool. Ask once for the JSON object.
@@ -249,6 +256,14 @@ export class SupportAgentService {
     return this.unparsed('', toolsUsed, 'The agent used all its tool rounds without an answer');
   }
 
+  // A reply that fails the code check becomes a hand-off, so a person looks at it.
+  private guarded(result: DraftResult): DraftResult {
+    const why = whyNotSafeToSend(result.reply);
+    if (!why) return { ...result, safeToSend: result.reply !== '' && result.topic !== UNPARSED_TOPIC };
+    this.logger.warn(`A draft was held back: ${why}`);
+    return { ...result, safeToSend: false, handoff: true, handoffReason: [`The reply was held back because ${why}`, result.handoffReason].filter(Boolean).join('. '), confidence: 'low' };
+  }
+
   // The business comes from the request, never from the model's arguments.
   private async runTool(handle: TraceHandle | null, organizationId: string, name: string, rawArgs: string): Promise<string> {
     let args: unknown;
@@ -281,7 +296,7 @@ export class SupportAgentService {
   private unparsed(content: string, toolsUsed: string[], reason: string): DraftResult {
     return {
       turnId: null,
-      topic: 'Unknown',
+      topic: UNPARSED_TOPIC,
       reply: content.trim(),
       articles: [],
       accountCheck: '',
@@ -289,6 +304,7 @@ export class SupportAgentService {
       handoffReason: reason,
       confidence: 'low',
       toolsUsed,
+      safeToSend: false,
     };
   }
 }

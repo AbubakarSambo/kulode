@@ -30,5 +30,6 @@ inconsistent.
 
 The API deploys from `api/` alone, so it can't read this folder at runtime. `node scripts/kb/generate-kb.mjs`
 also writes `api/kb-bundle/knowledge-base.md`: every article and every generated file in one file, which the
-support agent loads. Changing an article means regenerating and committing the bundle; `--check` (and the
+support agent loads. It leaves out what customers must not see (internal notes, sources, code names, the API
+endpoint list), and the script fails if an article mentions code outside its internal notes. Changing an article means regenerating and committing the bundle; `--check` (and the
 "Support docs check" on a PR) fails when it is stale.

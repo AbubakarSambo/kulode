@@ -5,10 +5,7 @@ sources:
   - client/src/components/layout/**
 ---
 
-# Tarione feature inventory (draft for review)
-
-Source: the code at `main` (9e24ba1), read on 2026-12-12. Taken from routes, menus, permissions, the
-database schema and API endpoints. Nothing here has been clicked through in the app yet.
+# Tarione feature inventory
 
 How to read each line: **Feature**: what it does. Where it is in the app. Who can use it. What has to be
 true for it to show up.
@@ -74,7 +71,7 @@ These explain most "I can't find X" questions, so the bot needs them before anyt
 - **Print agent**: a small Windows program at the restaurant that sends jobs to the printers. Paired with a
   code from the Printers page; shows online/offline; scans the network for printers and follows a printer
   when its IP changes. Failed jobs can be retried (Kitchen track and Cashier up).
-- **How a docket picks its printer** (checked in `printing.service.ts`): routing is set **per printer**.
+- **How a docket picks its printer**: routing is set **per printer**.
   - A docket printer with **no categories** prints **every** item.
   - A printer with categories prints only items in those categories.
   - An item in two categories prints at every printer that has either one.
@@ -187,3 +184,8 @@ Production values as of 2026-12-12 (from the Railway variables), with what an un
 ## Not on main, so left out
 
 Tipping (on its own branch).
+
+## Internal notes (not for customers)
+
+Source: the code at `main` (9e24ba1), read on 2026-12-12. Taken from routes, menus, permissions, the
+database schema and API endpoints. Nothing here has been clicked through in the app yet.

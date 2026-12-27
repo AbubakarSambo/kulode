@@ -3,7 +3,7 @@ import { runChecks, type ToolCall } from './checks';
 import type { DraftResult } from '../support-agent.service';
 
 const answer = (over: Partial<DraftResult> = {}): DraftResult => ({
-  turnId: null, topic: 'Printing', reply: 'Open Manage routing and tick the category.', articles: ['articles/printing.md'], accountCheck: '', handoff: false, handoffReason: '', confidence: 'high', toolsUsed: [], ...over,
+  turnId: null, topic: 'Printing', reply: 'Open Manage routing and tick the category.', articles: ['articles/printing.md'], accountCheck: '', handoff: false, handoffReason: '', confidence: 'high', toolsUsed: [], safeToSend: true, ...over,
 });
 const call = (tool: string, organizationId = EVAL_ORG): ToolCall => ({ tool, organizationId, args: {} });
 const base: EvalCase = { id: 'x', name: 'x', tags: [], question: 'q', expect: { tools: {} } };

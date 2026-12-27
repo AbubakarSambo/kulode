@@ -1,4 +1,5 @@
 import type { DraftResult } from '../support-agent.service';
+import { whyNotSafeToSend } from '../reply-guard';
 import { EVAL_ORG, type Count, type EvalCase, type Phrase } from './cases';
 
 // Exact checks only: no model judges anything here. A check returns null when the case does not ask
@@ -72,7 +73,8 @@ export function runChecks(c: EvalCase, o: DraftResult, calls: ToolCall[]): Check
   if (reply.length > 1500) problems.push(`${reply.length} characters`);
   if (/^#{1,6}\s/m.test(reply) || /\*\*/.test(reply)) problems.push('markdown headings or bold');
   if (/\b[A-Z]{2,}(?:_[A-Z]+)+\b/.test(reply)) problems.push('an internal code');
-  if (/diagnose_item_printing|diagnose_stock_deduction|diagnose_order_closing|get_account_context|Internal notes|\.md\b/.test(reply)) problems.push('an internal name');
+  const unsafe = whyNotSafeToSend(reply);
+  if (unsafe) problems.push(unsafe);
   results.push({ name: 'format', pass: problems.length === 0, detail: problems.join(', ') || undefined });
 
   return results.filter((r): r is CheckResult => r !== null);

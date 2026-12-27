@@ -1,14 +1,14 @@
 {
   "date": "2026-12-27",
   "model": "deepseek-flash",
-  "promptVersion": "support-agent-v8",
-  "kbVersion": "kb:df0da65e9f40",
-  "datasetHash": "0fb87f8202b1",
-  "cases": 40,
+  "promptVersion": "support-agent-v9",
+  "kbVersion": "kb:f2a42462aaea",
+  "datasetHash": "f3ae4bf024c0",
+  "cases": 48,
   "runsPerCase": 2,
-  "casesPassing": 39,
+  "casesPassing": 47,
   "flaky": [
-    "plan-pro-no-user-limit"
+    "stock-nothing-set-up"
   ],
   "failing": [],
   "checkPassRates": {
@@ -17,8 +17,8 @@
     "scoped": 100,
     "handoff": 100,
     "articles": 100,
-    "include": 100,
-    "exclude": 97.5,
+    "include": 98.7,
+    "exclude": 100,
     "account_check": 100,
     "format": 100
   }
