@@ -73,7 +73,9 @@ export class SubscriptionReadOnlyGuard implements CanActivate {
       url.includes('/auth/') ||
       url.includes('/subscription/') ||
       url.includes('/paystack/') ||
-      url.includes('/billing/');
+      url.includes('/billing/') ||
+      // An expired business must still be able to ask for help, often about exactly that.
+      /^(?:\/api\/v1)?\/support-chat\//.test(url);
 
     if (isAllowedWriteRoute) {
       return true;

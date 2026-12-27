@@ -83,6 +83,13 @@ describe('SubscriptionReadOnlyGuard', () => {
     expect(prisma.organization.findUnique).not.toHaveBeenCalled();
   });
 
+  it('lets an expired business use the support chat, and only by its real path', async () => {
+    reflector.getAllAndOverride.mockReturnValue(false);
+    prisma.organization.findUnique.mockResolvedValue({ ...baseOrg, subscriptionStatus: 'EXPIRED' });
+    await expect(guard.canActivate(makeContext(baseUser, 'POST', '/api/v1/support-chat/messages'))).resolves.toBe(true);
+    await expect(guard.canActivate(makeContext(baseUser, 'POST', '/api/v1/orders?x=/support-chat/'))).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
   it('returns true for platform admin even if expired', async () => {
     reflector.getAllAndOverride.mockReturnValue(false);
     const ctx = makeContext({ ...baseUser, isPlatformAdmin: true }, 'POST', '/invoices');

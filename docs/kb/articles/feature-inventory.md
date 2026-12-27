@@ -141,6 +141,8 @@ These explain most "I can't find X" questions, so the bot needs them before anyt
 - **Business day**: reports count "today" from the shift start and end times set for the organization.
 - **Shift report** for the owner: sent automatically by WhatsApp and email when a shift closes, to the
   numbers and addresses under Settings → Organization. The owner doesn't need a login. (See `shifts.md`.)
+- **Support chat** (Admins, where Tarione has switched it on): the **Help** button. Ask Tarione support how to
+  do something or what's wrong. See [support-chat.md](support-chat.md).
 - **AI Chat** (Pro, Admins): ask questions about the business's own data. There are separate POS and
   invoicing versions.
 - **Insights** (Pro).

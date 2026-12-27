@@ -15,7 +15,8 @@ shift close, no menu changes**. The message is:
 "Your subscription has expired. The system is in read-only mode. Please renew your subscription to perform
 this action."
 
-- Fix: an admin renews under **Billing & Plans**. Payment and sign-in still work while read-only.
+- Fix: an admin renews under **Billing & Plans**. Payment and sign-in still work while read-only,
+  and so does the support chat (the **Help** button) where it's switched on.
 - After renewing, it can take up to 30 seconds before saving works again.
 - A **cancelled** subscription, or one whose renewal payment failed, keeps working until the paid period
   ends. Then it expires and the business goes read-only, like an ended trial. A bank debit that is still
@@ -77,7 +78,7 @@ What each level adds (POS):
 | Cashier | Take payments, merge orders, void and discount (with a supervisor's PIN), take goods back on a retail sale (with a supervisor's PIN), open and close shifts, wallet top-ups, unreconciled transfers, POS payments list, all staff's item sales, add menu items and categories, handle online orders (including declining ones not yet accepted) |
 | Supervisor | Approve voids and discounts with their own PIN, POS dashboard, reassign payments, key in phone numbers for others, link a customer added from a transfer to an existing one |
 | Manager | Menu, table, order type and payment type setup; sales report; open a shift after the fact; wallet adjustments and customer credit limits; move items of a paid wallet order to another customer; Daily Reconciliation (upload statements and resolve); stock restocks; add and manage floor staff; see everyone's leaderboard amounts; mark online order refunds |
-| Admin | Settings (printers, Moniepoint, loyalty, online ordering, delivery areas, year in review), billing, AI Chat, leaderboard and phone-collection setup, product setup, manage all staff except admins; void a paid order entered twice |
+| Admin | Settings (printers, Moniepoint, loyalty, online ordering, delivery areas, year in review), billing, AI Chat, the support chat (**Help** button, where it's switched on), leaderboard and phone-collection setup, product setup, manage all staff except admins; void a paid order entered twice |
 | Super Admin | Everything, including managing admins |
 
 Sign-in:
@@ -685,6 +686,8 @@ These explain most "I can't find X" questions, so the bot needs them before anyt
 - **Business day**: reports count "today" from the shift start and end times set for the organization.
 - **Shift report** for the owner: sent automatically by WhatsApp and email when a shift closes, to the
   numbers and addresses under Settings → Organization. The owner doesn't need a login. (See `shifts.md`.)
+- **Support chat** (Admins, where Tarione has switched it on): the **Help** button. Ask Tarione support how to
+  do something or what's wrong. See [support-chat.md](support-chat.md).
 - **AI Chat** (Pro, Admins): ask questions about the business's own data. There are separate POS and
   invoicing versions.
 - **Insights** (Pro).
@@ -2587,6 +2590,46 @@ That's intended: Cashier and up only.
 - Only Managers and up can open a shift after the fact; there's no way to close one at an earlier time.
 </article>
 
+<article path="articles/support-chat.md">
+# Support chat (Help button)
+
+Status: being tried with a few businesses. If there is no **Help** button, it isn't switched on for that
+business yet.
+
+## What it does
+
+A **Help** button at the bottom right of the app opens a chat with Tarione support. Ask how to do something, or
+say what isn't working. An AI assistant answers. It can look at some of the business's own settings, for
+example why a dish isn't printing, and it can pass the question to the Tarione team.
+
+- **Who:** Super Admin and Admin.
+- It **only reads**. It can't change orders, prices, payments or settings.
+- It only sees **this business**. To ask about another one, switch to it first.
+- It works even when the subscription has expired.
+- Follow-up questions work: it remembers the last few messages. Reloading the app starts a new chat.
+- Each business can ask **30 questions in 24 hours**.
+- Never type a PIN, password or card number in it.
+
+## When a person is needed
+
+- **"Passed to the Tarione team. They will contact you."**: the team has been told, with the question and who
+  asked. This always happens for missing or wrong payments and refunds.
+- **Did this help?** Press **No, ask the team** to pass the question on.
+- **"This needs our team, but we couldn't alert them."**: email support@tarione.com.
+
+## Troubleshooting
+
+**There is no Help button**
+It isn't switched on for the business yet, or the person isn't a Super Admin or Admin. It's also hidden on the
+**Sell** screen and inside an order, so it doesn't cover the till: open another page.
+
+**"You have reached the number of support questions for today"**
+The business has used its 30 questions. Email support@tarione.com, or try again later.
+
+**"That didn't go through"**
+Check the internet connection and try again. If it keeps happening, email support@tarione.com.
+</article>
+
 <article path="articles/tables-order-types-payment-types.md">
 # Tables, order types and payment types
 
@@ -3468,10 +3511,13 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | Message | Status | Code | Meaning and fix |
 |---|---|---|---|
 | Organization not found | 404 |  |  |
+| Question not found | 404 |  |  |
+| Support chat is not available for this business | 403 |  |  |
 | The question must be 1 to {MAX_QUESTION_LENGTH} characters | 400 |  |  |
 | The support agent is switched off | 503 |  |  |
 | The support knowledge base is not part of this deploy | 503 |  |  |
 | Turn not found | 404 |  |  |
+| You have reached the number of support questions for today. Please email support@tarione.com. | ? |  |  |
 
 ## tables
 
@@ -3581,6 +3627,7 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | Adding the customer after an automatic card/transfer close: window (ms) | 300000 (5 min) |
 | Held sale: hours before it expires | 16 |
 | Held sales: most held at once per business | 50 |
+| Support chat: questions one business may ask in 24 hours | 30 |
 | Print agent: counts as online if seen within this many ms | 90000 (90 s) |
 | Print job: ms before a waiting job is treated as stale | 600000 (10 min) |
 | PIN sign-in: wrong attempts before lockout | 5 |
@@ -3661,6 +3708,7 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 | `LOYALTY_ENROL` | Loyalty programme. Anyone on the floor can enrol a member; only an admin changes the programme's rules. | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |
 | `LOYALTY_CONFIGURE` |  | ✓ | ✓ |  |  |  |  |  |  |  |  |  |  |
 | `YEAR_IN_REVIEW_VIEW` | The restaurant's own year in review: sales, best month, top dishes, customers and the team's order counts. | ✓ | ✓ |  |  |  |  |  |  |  |  |  |  |
+| `SUPPORT_CHAT` | Support chat: ask Tarione support a question from inside the app. Off for a business until Tarione switches it on. | ✓ | ✓ |  |  |  |  |  |  |  |  |  |  |
 | `LOYALTY_REPORT` | Loyalty reports and the Welcome queue (members whose welcome message failed) — manager and above | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
 | `TODAY_TAKINGS_VIEW` | Today's running takings (paid + still-open) for the branch — the strip above the POS pages | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |
 | `INVENTORY_ADJUST` | Stock counts/restocks vs. creating/editing/deleting/importing inventory items The storekeeper runs the stock room end to end: counts and receives stock (ADJUST) and creates, edits, reprices, deletes and imports items (MANAGE) — but never sells. | ✓ | ✓ | ✓ |  |  |  |  |  |  | ✓ |  |  |

@@ -19,6 +19,32 @@ function fit(text: string | null | undefined, max: number, fallback: string): st
 
 const words = (code: string) => code.toLowerCase().replace(/_/g, ' ');
 
+type Summary = Record<string, any>;
+
+const orders = (n: number) => `${n} order${n === 1 ? '' : 's'}`;
+
+// What a check found, in words the owner can act on. Built from the counts the trace keeps.
+export function describeCheck(name: string, error: string | null, s: Summary): string {
+  const subject: Record<string, string> = { diagnose_item_printing: 'Printing', diagnose_stock_deduction: 'Stock', diagnose_order_closing: 'Orders closing', get_account_context: 'Plan' };
+  const label = subject[name] ?? words(name);
+  if (error) return `${label}: the check failed`;
+  if (name === 'diagnose_order_closing' && typeof s.total === 'number') {
+    const parts = [
+      s.byMoniepoint > 0 && `Moniepoint closed ${s.byMoniepoint} of ${orders(s.total)} in the last 7 days`,
+      s.byPaystackLink > 0 && `Paystack closed ${s.byPaystackLink}`,
+      s.byStaff > 0 && `staff closed ${s.byStaff}`,
+      s.waitingForPayment > 0 && `${orders(s.waitingForPayment)} waiting for payment`,
+      s.moniepointConnected === false && 'Moniepoint is not connected',
+    ].filter(Boolean);
+    return parts.length > 0 ? parts.join(', ') : 'No orders closed in the last 7 days';
+  }
+  if (name === 'get_account_context' && s.plan) {
+    return `Plan: ${words(String(s.plan))}, ${words(String(s.status))}${s.readOnly ? ', read-only' : ''}`;
+  }
+  const findings: string[] = s.findings ?? [];
+  return findings.length > 0 ? `${label}: ${findings.map(words).join(', ')}` : `${label}: nothing wrong found`;
+}
+
 // Tells the TariOne team on WhatsApp that a question needs a person. Off unless
 // SUPPORT_HANDOVER_ENABLED=true, and it only ever sends to SUPPORT_HANDOVER_PHONES, never to a customer.
 // The result says whether anyone was really told: a customer must not be told "I've passed this on"
@@ -102,13 +128,6 @@ export class SupportHandoverService {
   }
 
   private checked(steps: { name: string; error: string | null; resultSummary: unknown }[]): string {
-    return steps
-      .map((step) => {
-        const name = words(step.name).replace(/^(diagnose|get) /, '');
-        if (step.error) return `${name} (the check failed)`;
-        const findings = (step.resultSummary as { findings?: string[] } | null)?.findings ?? [];
-        return findings.length > 0 ? `${name}: ${findings.map(words).join(', ')}` : `${name}: nothing wrong found`;
-      })
-      .join('; ');
+    return steps.map((step) => describeCheck(step.name, step.error, (step.resultSummary ?? {}) as Summary)).join('. ');
   }
 }
