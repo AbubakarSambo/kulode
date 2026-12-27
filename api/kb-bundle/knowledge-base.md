@@ -4063,7 +4063,7 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | The support agent is not configured on this environment (DEEPSEEK_API_KEY missing) | 503 |  |  | `modules/support-agent/support-agent.service.ts` |
 | The support agent is switched off | 503 |  |  | `modules/support-agent/support-agent.service.ts` |
 | The support knowledge base is not part of this deploy | 503 |  |  | `modules/support-agent/kb-loader.ts` |
-| Turn not found | 404 |  |  | `modules/support-agent/agent-trace.service.ts` |
+| Turn not found | 404 |  |  | `modules/support-agent/agent-trace.service.ts`, `modules/support-agent/support-handover.service.ts` |
 
 ## tables
 
@@ -4859,6 +4859,7 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 |---|---|---|---|
 | POST | `/platform/support-agent/draft` | `PlatformAdminGuard` |  |
 | GET | `/platform/support-agent/turns/:turnId` | `PlatformAdminGuard` |  |
+| POST | `/platform/support-agent/turns/:turnId/handover` | `PlatformAdminGuard` |  |
 | PATCH | `/platform/support-agent/turns/:turnId` | `PlatformAdminGuard` |  |
 
 ### `api/src/modules/tables/tables.controller.ts`

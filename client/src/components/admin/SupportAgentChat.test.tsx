@@ -5,10 +5,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useAuthStore } from '@/stores/auth'
 import { SupportAgentChat } from './SupportAgentChat'
 
-const { draft, getTurn, recordOutcome } = vi.hoisted(() => ({ draft: vi.fn(), getTurn: vi.fn(), recordOutcome: vi.fn() }))
+const { draft, getTurn, recordOutcome, sendHandover } = vi.hoisted(() => ({ draft: vi.fn(), getTurn: vi.fn(), recordOutcome: vi.fn(), sendHandover: vi.fn() }))
 vi.mock('@/api/supportAgent', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/supportAgent')>()),
-  supportAgentApi: { draft, getTurn, recordOutcome },
+  supportAgentApi: { draft, getTurn, recordOutcome, sendHandover },
 }))
 
 const DRAFT = {
@@ -178,6 +178,30 @@ describe('SupportAgentChat', () => {
     await user.type(screen.getByLabelText('Question'), 'q')
     await user.click(screen.getByRole('button', { name: /Ask/ }))
     expect(await screen.findByText('Plain reply')).toBeInTheDocument()
+  })
+
+  it('sends the team alert only for a draft that needs a person, once', async () => {
+    draft.mockResolvedValue({ ...DRAFT, handoff: true, handoffReason: 'Money' })
+    sendHandover.mockResolvedValue({ sent: true })
+    renderChat()
+    const user = await ask()
+    expect(sendHandover).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Send the team alert' }))
+    expect(sendHandover).toHaveBeenCalledWith('admin-token', 'turn-1')
+    expect(await screen.findByText('Alert sent to the TariOne team on WhatsApp.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Send the team alert' })).toBeDisabled()
+  })
+
+  it('says when alerts are switched off, and offers none for a normal answer', async () => {
+    renderChat()
+    const user = await ask()
+    expect(screen.queryByRole('button', { name: 'Send the team alert' })).not.toBeInTheDocument()
+    draft.mockResolvedValue({ ...DRAFT, reply: 'Passed on', handoff: true })
+    sendHandover.mockResolvedValue({ sent: false, reason: 'off' })
+    await user.type(screen.getByLabelText('Question'), 'my money')
+    await user.click(screen.getByRole('button', { name: /Ask/ }))
+    await user.click(await screen.findByRole('button', { name: 'Send the team alert' }))
+    expect(await screen.findByText('Handover alerts are switched off.')).toBeInTheDocument()
   })
 
   it('does not send an empty question', async () => {

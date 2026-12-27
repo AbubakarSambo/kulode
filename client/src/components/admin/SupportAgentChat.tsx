@@ -4,6 +4,7 @@ import { ChevronDown, Loader2, MessageSquareText, Send, X } from 'lucide-react'
 import { useAuthStore } from '@/stores/auth'
 import { cn } from '@/lib/utils'
 import {
+  handoverMessage,
   supportAgentApi,
   supportAgentErrorMessage,
   type SupportDraft,
@@ -182,6 +183,8 @@ function DraftCard({ draft, token }: { draft: SupportDraft; token: string }) {
     onError: (e) => setError(supportAgentErrorMessage(e)),
   })
 
+  const handover = useMutation({ mutationFn: () => supportAgentApi.sendHandover(token, draft.turnId!) })
+
   const toolSteps = trace.data?.steps.filter((s) => s.kind === 'tool') ?? []
 
   return (
@@ -201,6 +204,23 @@ function DraftCard({ draft, token }: { draft: SupportDraft; token: string }) {
 
       {draft.handoff && draft.handoffReason && (
         <p className="text-xs text-[#434655]">Why hand off: {draft.handoffReason}</p>
+      )}
+      {draft.handoff && draft.turnId && (
+        <div className="space-y-1">
+          <button
+            type="button"
+            onClick={() => handover.mutate()}
+            disabled={handover.isPending || handover.data?.sent}
+            className="h-11 rounded-xl border border-[#c4c5d7]/40 px-4 text-sm font-semibold text-[#0037b0] hover:bg-[#0037b0]/5 disabled:opacity-50"
+          >
+            Send the team alert
+          </button>
+          {(handover.data || handover.isError) && (
+            <p role="status" className="text-xs text-[#434655]">
+              {handover.data ? handoverMessage(handover.data) : supportAgentErrorMessage(handover.error)}
+            </p>
+          )}
+        </div>
       )}
       {draft.accountCheck && <p className="text-xs text-[#434655]">Check in the account: {draft.accountCheck}</p>}
       {(draft.articles?.length ?? 0) > 0 && <p className="text-xs text-[#434655]">Articles: {draft.articles.join(', ')}</p>}
