@@ -11,6 +11,8 @@ const base = {
   isGrandfathered: false,
   posMode: 'RESTAURANT',
   enabledModules: 'POS',
+  paystackSubaccountCode: null as string | null,
+  onlineOrderingSettings: null as { enabled: boolean } | null,
 };
 
 describe('GetAccountContextTool', () => {
@@ -27,8 +29,9 @@ describe('GetAccountContextTool', () => {
     const arg = findUnique.mock.calls[0][0];
     expect(arg.where).toEqual({ id: 'org-1' });
     expect(Object.keys(arg.select).sort()).toEqual(
-      ['billingPeriod', 'enabledModules', 'isGrandfathered', 'planTier', 'posMode', 'subscriptionEndDate', 'subscriptionStatus', 'trialEndDate'],
+      ['billingPeriod', 'enabledModules', 'isGrandfathered', 'onlineOrderingSettings', 'paystackSubaccountCode', 'planTier', 'posMode', 'subscriptionEndDate', 'subscriptionStatus', 'trialEndDate'],
     );
+    expect(arg.select.onlineOrderingSettings).toEqual({ select: { enabled: true } });
   });
 
   it('reports an active Pro business with nothing restricted and no findings', async () => {
@@ -91,6 +94,18 @@ describe('GetAccountContextTool', () => {
     expect((await run({ posMode: 'RETAIL' })).mode).toBe('RETAIL');
   });
 
+  it('says whether a restaurant has Paystack and online ordering, without giving the Paystack code', async () => {
+    expect((await run({})).onlineOrdering).toEqual({ enabled: false, paystackSetUp: false });
+    const ready = await run({ paystackSubaccountCode: 'ACCT_test', onlineOrderingSettings: { enabled: true } });
+    expect(ready.onlineOrdering).toEqual({ enabled: true, paystackSetUp: true });
+    expect(JSON.stringify(ready)).not.toContain('ACCT_test');
+    expect((await run({ paystackSubaccountCode: 'ACCT_test', onlineOrderingSettings: { enabled: false } })).onlineOrdering).toEqual({ enabled: false, paystackSetUp: true });
+  });
+
+  it('gives a retail shop no online ordering status, since it cannot use it', async () => {
+    expect((await run({ posMode: 'RETAIL', paystackSubaccountCode: 'ACCT_test' })).onlineOrdering).toBeNull();
+  });
+
   it('throws for an unknown business', async () => {
     findUnique.mockResolvedValue(null);
     await expect(tool.run({ organizationId: 'nope' }, NOW)).rejects.toThrow('Organization not found');
@@ -99,7 +114,7 @@ describe('GetAccountContextTool', () => {
   it('keeps only plan facts and finding codes in the trace', async () => {
     const r = await run({ subscriptionStatus: 'EXPIRED' });
     expect(summarizeAccountContext(r)).toEqual({
-      summary: { plan: 'FREE', status: 'EXPIRED', readOnly: true, mode: 'RESTAURANT', restrictedPages: 10, findings: ['SUBSCRIPTION_EXPIRED'] },
+      summary: { plan: 'FREE', status: 'EXPIRED', readOnly: true, mode: 'RESTAURANT', onlineOrdering: { enabled: false, paystackSetUp: false }, restrictedPages: 10, findings: ['SUBSCRIPTION_EXPIRED'] },
       rowCount: 1,
     });
   });

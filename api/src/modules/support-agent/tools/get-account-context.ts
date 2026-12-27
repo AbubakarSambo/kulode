@@ -33,6 +33,9 @@ export type AccountContextResult = {
   restrictedPages: string[];
   maxUsers: number | null;
   mode: string;
+  // The two things a restaurant must do before guests can order online. Null for a retail shop, which
+  // cannot use it. Same Paystack check as OnlineOrderingService.updateSettings.
+  onlineOrdering: { enabled: boolean; paystackSetUp: boolean } | null;
   enabledModules: string;
   findings: AccountFinding[];
 };
@@ -58,6 +61,8 @@ export class GetAccountContextTool {
         isGrandfathered: true,
         posMode: true,
         enabledModules: true,
+        paystackSubaccountCode: true,
+        onlineOrderingSettings: { select: { enabled: true } },
       },
     });
     if (!org) throw new Error('Organization not found');
@@ -125,6 +130,11 @@ export class GetAccountContextTool {
       restrictedPages: org.isGrandfathered ? [] : [...PLAN_LIMITS[effective].restrictedPages],
       maxUsers: Number.isFinite(maxUsers) ? maxUsers : null,
       mode: org.posMode,
+      // Only whether Paystack is set up leaves this tool, never the code itself.
+      onlineOrdering:
+        org.posMode === 'RESTAURANT'
+          ? { enabled: !!org.onlineOrderingSettings?.enabled, paystackSetUp: !!org.paystackSubaccountCode }
+          : null,
       enabledModules: org.enabledModules,
       findings,
     };
@@ -139,6 +149,7 @@ export function summarizeAccountContext(result: AccountContextResult) {
       status: result.plan.status,
       readOnly: result.plan.readOnly,
       mode: result.mode,
+      onlineOrdering: result.onlineOrdering,
       restrictedPages: result.restrictedPages.length,
       findings: result.findings.map((f) => f.code),
     },
