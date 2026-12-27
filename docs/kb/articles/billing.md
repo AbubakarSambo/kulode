@@ -30,7 +30,7 @@ settings.").
 ## The trial
 
 A new business gets a **30-day Pro trial**, with no card needed ("No credit card required for trial").
-During the trial there's no limit on users. When it ends without payment, the business becomes **read-only**
+There's no limit on users, during the trial or on Pro after it. When the trial ends without payment, the business becomes **read-only**
 until it subscribes.
 
 ## Subscribing
