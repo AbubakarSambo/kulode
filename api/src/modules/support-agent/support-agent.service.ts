@@ -3,7 +3,7 @@ import OpenAI from 'openai';
 import { PrismaService } from '../prisma/prisma.service';
 import { AgentTraceService, StepSummary, TraceHandle } from './agent-trace.service';
 import { loadKnowledgeBase } from './kb-loader';
-import { INSTRUCTIONS, PROMPT_VERSION, TOOL_DEFINITIONS } from './prompt';
+import { businessBlock, INSTRUCTIONS, PROMPT_VERSION, TOOL_DEFINITIONS } from './prompt';
 import { DiagnoseItemPrintingTool, summarizeDiagnosis } from './tools/diagnose-item-printing';
 import { GetAccountContextTool, summarizeAccountContext } from './tools/get-account-context';
 
@@ -119,7 +119,7 @@ export class SupportAgentService {
     if (question.length === 0 || question.length > MAX_QUESTION_LENGTH) {
       throw new BadRequestException(`The question must be 1 to ${MAX_QUESTION_LENGTH} characters`);
     }
-    const org = await this.prisma.organization.findUnique({ where: { id: input.organizationId }, select: { id: true } });
+    const org = await this.prisma.organization.findUnique({ where: { id: input.organizationId }, select: { id: true, posMode: true, enabledModules: true } });
     if (!org) throw new NotFoundException('Organization not found');
 
     const kb = loadKnowledgeBase();
@@ -144,7 +144,7 @@ export class SupportAgentService {
       // Instructions and knowledge base first and unchanging, so the provider's prefix cache serves them.
       const messages: Chat[] = [
         { role: 'system', content: `${INSTRUCTIONS}\n\n<knowledge_base>\n${kb.text}\n</knowledge_base>` },
-        { role: 'user', content: `<customer_message>\n${question}\n</customer_message>` },
+        { role: 'user', content: `${businessBlock(org)}\n\n<customer_message>\n${question}\n</customer_message>` },
       ];
       result = await this.loop(handle, org.id, model, messages, tokens, toolsUsed);
     } catch (error) {

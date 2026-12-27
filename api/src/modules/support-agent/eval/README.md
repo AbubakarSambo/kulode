@@ -38,7 +38,7 @@ re-run both sides.
 
 - Quality. A reply can pass every check and still be unclear, rude or wrong in a way no phrase test sees.
   There is no judge model yet; the right/edited/wrong verdicts in the practice chat are the real measure.
-- Anything the cases don't ask. 24 invented cases cover the questions we thought of, not the ones
+- Anything the cases don't ask. 29 invented cases cover the questions we thought of, not the ones
   customers send. Real questions, typos and mixed languages in the wild are only seen in production.
 - The real database. Tool results are stored in each case (the account tool is the real code reading a
   stubbed organization), so a wrong query or a real business with odd data isn't exercised here.
@@ -97,3 +97,7 @@ suggests; it was not worked out in money.
   Prompt v4 brought up Starter and Business in 2 of 4 pricing answers; v5 in none of its runs. Baseline refreshed (4 runs
   per case). The cases that flaked on v5 were re-run 8 times on each prompt: 28 of 32 runs passed on v4 and 25 of
   32 on v5, which is within the noise above.
+- 2026-12-27, prompt v6: every question now comes with the kind of business asking (restaurant, shop or invoicing only), and the
+  account tool also reports online ordering and Paystack. Five new cases ask about online ordering and loyalty as a
+  restaurant and as a shop. Baseline refreshed (4 runs per case): every online ordering run passed. The `tools`
+  check fell from 100%, all from an extra read-only tool call on questions that did not need one.

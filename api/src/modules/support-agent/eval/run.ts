@@ -40,7 +40,7 @@ async function runCase(c: EvalCase): Promise<RunOutcome> {
   let tokensIn = 0;
   let tokensOut = 0;
   const prisma: any = {
-    organization: { findUnique: async (arg: any) => (arg?.select?.planTier ? { ...org(c.org) } : { id: EVAL_ORG }) },
+    organization: { findUnique: async () => ({ id: EVAL_ORG, ...org(c.org) }) },
     agentTurn: {
       create: async () => ({ id: 'eval-turn' }),
       updateMany: async (arg: any) => { tokensIn += arg?.data?.tokensIn ?? 0; tokensOut += arg?.data?.tokensOut ?? 0; return {}; },
