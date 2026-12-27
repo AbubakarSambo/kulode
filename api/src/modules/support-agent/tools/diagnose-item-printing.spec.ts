@@ -39,9 +39,9 @@ const prisma = {
   menuItem: {
     findMany: jest.fn(async ({ where, take }: any) => {
       calls.push({ model: 'menuItem', where });
-      const q = where.name.contains.toLowerCase();
+      const q = where.name?.contains.toLowerCase() ?? '';
       return db.items
-        .filter((i) => i.organizationId === where.organizationId && i.name.toLowerCase().includes(q))
+        .filter((i) => i.organizationId === where.organizationId && (where.isAvailable === undefined || i.isAvailable === where.isAvailable) && i.name.toLowerCase().includes(q))
         .sort((x, y) => x.name.localeCompare(y.name))
         .slice(0, take);
     }),
@@ -62,7 +62,7 @@ const prisma = {
     findMany: jest.fn(async ({ where }: any) => {
       calls.push({ model: 'printJob', where });
       return db.jobs
-        .filter((j) => where.printerId.in.includes(j.printerId) && j.organizationId === where.printer.organizationId && j.createdAt >= where.createdAt.gte)
+        .filter((j) => where.printerId.in.includes(j.printerId) && j.organizationId === where.printer.organizationId && j.createdAt >= where.createdAt.gte && (!where.status || j.status === where.status))
         .map((j) => ({ status: j.status, error: j.error, createdAt: j.createdAt, payload: j.payload, printer: { name: j.printerName } }));
     }),
   },
@@ -184,6 +184,67 @@ describe('DiagnoseItemPrintingTool', () => {
       const scoped = c.where.organizationId ?? c.where.printer?.organizationId;
       expect(scoped).toBe('org-a');
     }
+  });
+
+  describe('with no item named', () => {
+    it('checks the whole menu: what prints nowhere, the categories to add, and what prints twice', async () => {
+      const r = await tool.run(A, {});
+      expect(r.item).toBeNull();
+      expect(codes(r)).toEqual(['ITEMS_PRINT_NOWHERE', 'ITEMS_PRINT_AT_MULTIPLE']);
+      // Water is unavailable, so it is not counted, the same as the red box in the app.
+      expect(r.overview).toEqual({
+        itemsChecked: 6,
+        printNowhere: { total: 3, examples: ['Egusi Soup', 'Fried Rice', 'Jollof Rice'], categories: [{ name: 'Rice', items: 2 }], withoutCategory: 1 },
+        printAtSeveral: { total: 1, examples: [{ name: 'Pepper Soup', printers: ['Kitchen', 'Bar'] }] },
+        failedDockets: 0,
+      });
+    });
+
+    it('treats an empty or blank name as none', async () => {
+      expect((await tool.run(A, { item: '' })).overview?.itemsChecked).toBe(6);
+      expect((await tool.run(A, { item: '  ' })).overview?.itemsChecked).toBe(6);
+      await expect(tool.run(A, { item: 42 })).rejects.toThrow();
+    });
+
+    it('finds nothing wrong when a printer prints every order', async () => {
+      const r = await tool.run({ organizationId: 'org-c' }, {});
+      expect(codes(r)).toEqual([]);
+      expect(r.overview?.printNowhere.total).toBe(0);
+    });
+
+    it('says only that there is no docket printer, not that every item prints nowhere', async () => {
+      const r = await tool.run({ organizationId: 'org-b' }, {});
+      expect(codes(r)).toEqual(['NO_DOCKET_PRINTER']);
+      expect(r.overview?.printNowhere.total).toBe(0);
+    });
+
+    it('counts failed dockets, but not failed bills or test prints, and reports an offline agent', async () => {
+      const job = { printerId: 'p-kitchen', organizationId: 'org-a', status: 'FAILED', error: 'Printer connection timed out', createdAt: minutesAgo(30), printerName: 'Kitchen' };
+      db.jobs.push({ ...job, payload: { items: [{ itemName: 'Suya' }] } }, { ...job, payload: { type: 'BILL' } }, { ...job, payload: { type: 'TEST' } });
+      db.orgs['org-a'].printAgentLastSeenAt = minutesAgo(5);
+      const r = await tool.run(A, {});
+      expect(codes(r)).toEqual(['AGENT_OFFLINE', 'ITEMS_PRINT_NOWHERE', 'RECENT_JOB_FAILED', 'ITEMS_PRINT_AT_MULTIPLE']);
+      expect(r.findings[2].evidence).toEqual({ failed: 1, printers: ['Kitchen'], errors: ['Printer connection timed out'] });
+    });
+
+    it('puts a failed docket ahead of items that only lack a category, such as a fee', async () => {
+      const all = db.items;
+      db.items = all.filter((i) => i.name !== 'Jollof Rice' && i.name !== 'Fried Rice');
+      db.jobs.push({ printerId: 'p-kitchen', organizationId: 'org-a', status: 'FAILED', error: 'x', createdAt: minutesAgo(30), printerName: 'Kitchen', payload: { items: [{ itemName: 'Suya' }] } });
+      const r = await tool.run(A, {});
+      db.items = all;
+      expect(codes(r)).toEqual(['RECENT_JOB_FAILED', 'ITEMS_PRINT_NOWHERE', 'ITEMS_PRINT_AT_MULTIPLE']);
+      expect(r.findings[1].severity).toBe('note');
+    });
+
+    it('scopes every query to the organization and keeps names out of the trace', async () => {
+      const r = await tool.run(A, {});
+      expect(calls.map((c) => c.model).sort()).toEqual(['menuItem', 'organization', 'printJob', 'printer']);
+      for (const c of calls) expect(c.where.organizationId ?? c.where.printer?.organizationId).toBe('org-a');
+      const s = summarizeDiagnosis(r);
+      expect(s.summary).toMatchObject({ itemFound: false, itemsChecked: 6, printNowhere: 3, printAtSeveral: 1, failedDockets: 0 });
+      expect(JSON.stringify(s)).not.toMatch(/Jollof|Rice|Kitchen/);
+    });
   });
 
   it('rejects a missing, empty or oversized item name', () => {
