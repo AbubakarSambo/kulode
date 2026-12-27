@@ -5,6 +5,7 @@ import { AgentTraceService, StepSummary, TraceHandle } from './agent-trace.servi
 import { loadKnowledgeBase } from './kb-loader';
 import { businessBlock, INSTRUCTIONS, PROMPT_VERSION, TOOL_DEFINITIONS } from './prompt';
 import { DiagnoseItemPrintingTool, summarizeDiagnosis } from './tools/diagnose-item-printing';
+import { DiagnoseStockDeductionTool, summarizeStockDiagnosis } from './tools/diagnose-stock-deduction';
 import { GetAccountContextTool, summarizeAccountContext } from './tools/get-account-context';
 
 const DEFAULT_MODEL = 'deepseek-v4-pro';
@@ -97,6 +98,7 @@ export class SupportAgentService {
     private trace: AgentTraceService,
     private diagnoseItemPrinting: DiagnoseItemPrintingTool,
     private accountContext: GetAccountContextTool,
+    private diagnoseStockDeduction: DiagnoseStockDeductionTool,
   ) {}
 
   // Created on first use, so a missing key can't stop the API from booting (see AiService).
@@ -256,6 +258,7 @@ export class SupportAgentService {
     // Each tool gets only the business from the request. get_account_context takes no input at all.
     const tools: Record<string, { run: () => Promise<unknown>; summarize: (result: any) => StepSummary }> = {
       diagnose_item_printing: { run: () => this.diagnoseItemPrinting.run({ organizationId }, args), summarize: summarizeDiagnosis },
+      diagnose_stock_deduction: { run: () => this.diagnoseStockDeduction.run({ organizationId }, args), summarize: summarizeStockDiagnosis },
       get_account_context: { run: () => this.accountContext.run({ organizationId }), summarize: summarizeAccountContext },
     };
     const tool = Object.prototype.hasOwnProperty.call(tools, name) ? tools[name] : undefined;
