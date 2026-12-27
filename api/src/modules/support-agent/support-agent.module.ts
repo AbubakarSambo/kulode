@@ -6,6 +6,7 @@ import { SupportAgentService } from './support-agent.service';
 import { SupportChatController } from './support-chat.controller';
 import { SupportChatService } from './support-chat.service';
 import { SupportHandoverService } from './support-handover.service';
+import { SupportInboxService } from './support-inbox.service';
 import { DiagnoseItemPrintingTool } from './tools/diagnose-item-printing';
 import { DiagnoseOrderClosingTool } from './tools/diagnose-order-closing';
 import { DiagnoseStockDeductionTool } from './tools/diagnose-stock-deduction';
@@ -17,7 +18,7 @@ import { GetAccountContextTool } from './tools/get-account-context';
 @Module({
   imports: [WhatsappModule],
   controllers: [SupportAgentController, SupportChatController],
-  providers: [AgentTraceService, DiagnoseItemPrintingTool, DiagnoseOrderClosingTool, DiagnoseStockDeductionTool, GetAccountContextTool, SupportAgentService, SupportHandoverService, SupportChatService],
+  providers: [AgentTraceService, DiagnoseItemPrintingTool, DiagnoseOrderClosingTool, DiagnoseStockDeductionTool, GetAccountContextTool, SupportAgentService, SupportHandoverService, SupportChatService, SupportInboxService],
   exports: [AgentTraceService, DiagnoseItemPrintingTool, DiagnoseOrderClosingTool, DiagnoseStockDeductionTool, GetAccountContextTool, SupportAgentService, SupportHandoverService, SupportChatService],
 })
 export class SupportAgentModule {}

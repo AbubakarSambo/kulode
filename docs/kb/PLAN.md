@@ -88,8 +88,10 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
   in the platform dashboard; turning either off closes it at once. Super Admins and Admins only, never during
   "View as" or setup access, and it works while a business is read-only. 30 questions per business per 24 hours.
   Every hand-off, unsure answer, held-back reply and "No, ask the team" sends the handover alert, and the
-  customer sees "Passed to the Tarione team" only when it went out. Before a pilot: a page where the owner can
-  read these chats.
+  customer sees "Passed to the Tarione team" only when it went out. The owner reads every chat under **Support chats** in the
+  platform dashboard (`support-inbox.service.ts`): search by business or alert reference, filter to those that
+  need a person, did not help or are not reviewed, and mark each answer right or wrong. `withheld` marks a reply
+  the customer never saw.
 - Follow-ups (prompt v10): a reply comes with a `conversationId`; sent back with the next message, the agent
   reads the last 6 turns of that chat from `agent_turns` (24 hours at most; same business, person and channel,
   or it starts a new chat). The browser never sends earlier messages, so they can't be faked. They are the
