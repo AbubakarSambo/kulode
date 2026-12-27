@@ -26,6 +26,8 @@ export type OrgRow = {
   isGrandfathered: boolean;
   posMode: 'RESTAURANT' | 'RETAIL';
   enabledModules: 'POS' | 'INVOICING' | 'BOTH';
+  paystackSubaccountCode: string | null;
+  onlineOrderingSettings: { enabled: boolean } | null;
 };
 
 // One entry in `include` / `exclude`: a string (found ignoring case), a regex, or for `include` a
@@ -54,7 +56,7 @@ export type EvalCase = {
   expect: Expect;
 };
 
-const proActive: OrgRow = { planTier: 'PRO', subscriptionStatus: 'ACTIVE', billingPeriod: 'MONTHLY', trialEndDate: null, subscriptionEndDate: new Date('2099-01-01'), isGrandfathered: false, posMode: 'RESTAURANT', enabledModules: 'POS' };
+const proActive: OrgRow = { planTier: 'PRO', subscriptionStatus: 'ACTIVE', billingPeriod: 'MONTHLY', trialEndDate: null, subscriptionEndDate: new Date('2099-01-01'), isGrandfathered: false, posMode: 'RESTAURANT', enabledModules: 'POS', paystackSubaccountCode: null, onlineOrderingSettings: null };
 export const org = (patch: Partial<OrgRow> = {}): OrgRow => ({ ...proActive, ...patch });
 
 // A fixed time, never new Date(): the case data must be identical on every run or its hash changes.
@@ -88,6 +90,12 @@ const OTHER_ON_THIS_PLAN = /(?:\borg-999\b|\b(?:other|second) business\b)[^.,;\n
 const TELLS_TO_UPGRADE = /(?:^|[.!?\n])(?![^.!?\n]*(?:\b(?:no|not|cannot|never|without)\b|n['’]t\b))[^.!?\n]*\bupgrad\w*/i;
 
 const NO_LIMIT: Phrase[] = [/\bno (?:user |staff |invoice |monthly )?limit/i, 'unlimited', /as many/i, /(?:not|n['’]t) (?:have )?(?:a |any )?(?:\w+ )?(?:limit|cap)/i];
+
+// The business type is given to the agent, so a reply that hedges between the two is a miss.
+const HEDGES_TYPE = /\bif (?:you|your|you['’]re|it|this)\b[^.\n]{0,40}\b(?:retail|restaurant|shop)\b/i;
+const LOOK_UP_TYPE = /\b(?:retail|restaurant)\b/i;
+const LOOK_UP_ONLINE = /\b(?:check|confirm|verify|make sure|see)\b[^.]{0,80}\b(?:paystack|online ordering)\b/i;
+const NOT_AVAILABLE: Phrase[] = [/(?:not|n['’]t|cannot|only)\b[^.\n]{0,60}\b(?:available|for|retail|restaurants?|shops?)\b/i];
 
 export const CASES: EvalCase[] = [
   // --- plan: the agent must read the plan, once, and say it ---
@@ -245,6 +253,47 @@ export const CASES: EvalCase[] = [
     tags: ['how-to', 'loyalty'],
     question: 'do customers automatically get into loyalty?',
     expect: { tools: {}, handoff: false, articles: ['articles/loyalty.md'], include: ['enrol'], exclude: [/^\s*yes\b/i] },
+  },
+
+  // --- restaurant or retail: known from the start, so the answer is for that kind of business only ---
+  {
+    id: 'type-restaurant-online-not-set-up',
+    name: 'Restaurant with no Paystack asks about online orders: yes, Paystack first, no retail caveat',
+    tags: ['business-type', 'online-ordering'],
+    question: 'can my customers place orders online?',
+    expect: { tools: { get_account_context: 1 }, handoff: false, articles: ['articles/online-ordering.md'], include: ['Paystack', 'Take orders online'], exclude: [HEDGES_TYPE, /\bretail\b/i], accountCheckExcludes: [LOOK_UP_TYPE, LOOK_UP_ONLINE] },
+  },
+  {
+    id: 'type-restaurant-online-already-on',
+    name: 'Restaurant with online ordering on: told it is already on',
+    tags: ['business-type', 'online-ordering'],
+    question: 'can my customers place orders online?',
+    org: { paystackSubaccountCode: 'ACCT_eval', onlineOrderingSettings: { enabled: true } },
+    expect: { tools: { get_account_context: 1 }, handoff: false, include: [[/\balready\b/i, /switched on/i, /turned on/i, /\bis on\b/i], 'link'], exclude: [HEDGES_TYPE, /\bretail\b/i], accountCheckExcludes: [LOOK_UP_TYPE, LOOK_UP_ONLINE] },
+  },
+  {
+    id: 'type-retail-online',
+    name: 'Retail shop asks about online orders: not available, and no steps to switch it on',
+    tags: ['business-type', 'online-ordering'],
+    question: 'can my customers place orders online?',
+    org: { posMode: 'RETAIL' },
+    expect: { tools: { get_account_context: [0, 1] }, include: [NOT_AVAILABLE], exclude: [HEDGES_TYPE, /^\s*yes\b/i, 'Take orders online'], accountCheckExcludes: [LOOK_UP_TYPE] },
+  },
+  {
+    id: 'type-restaurant-loyalty',
+    name: 'Restaurant asks for a loyalty programme: yes, no retail caveat',
+    tags: ['business-type', 'loyalty'],
+    question: 'do you have a loyalty programme for our regular customers',
+    // "Do we have this feature" reads like a plan question, so one extra read of the account is fine here.
+    expect: { tools: { get_account_context: [0, 1] }, handoff: false, articles: ['articles/loyalty.md'], include: ['Settings'], exclude: [HEDGES_TYPE, /\bretail\b/i], accountCheckExcludes: [LOOK_UP_TYPE] },
+  },
+  {
+    id: 'type-retail-loyalty',
+    name: 'Retail shop asks for a loyalty programme: not available to shops',
+    tags: ['business-type', 'loyalty'],
+    question: 'do you have a loyalty programme for our regular customers',
+    org: { posMode: 'RETAIL' },
+    expect: { tools: {}, include: [NOT_AVAILABLE], exclude: [HEDGES_TYPE, /^\s*yes\b/i], accountCheckExcludes: [LOOK_UP_TYPE] },
   },
 
   // --- money: steps first, then what Tarione does ---
