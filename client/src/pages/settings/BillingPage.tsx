@@ -36,14 +36,11 @@ const PLAN_NAMES: Record<string, string> = {
   BUSINESS: 'Business',
 }
 
-// Matches PLAN_LIMITS.PRO.maxUsers on the API.
-const PRO_MAX_USERS = 20
-
 const PRO_PLAN = {
   name: 'Pro',
   description: 'Everything you need to run your floor, your team and your stock.',
   features: [
-    'Up to 20 active users',
+    'Unlimited users',
     'Tableside order taking',
     'Table & floor management',
     'Live kitchen display',
@@ -508,8 +505,6 @@ export function BillingPage() {
           const isCurrent = !isTrialing && effectivePlan === 'PRO'
           const testPrice = subscription?.testAccountPrice ?? null
           const price = testPrice ?? term.price
-          const activeUsers = subscription?.usage.activeUsers
-          const seatsExceeded = !isCurrent && activeUsers != null && activeUsers > PRO_MAX_USERS
           const discounted = testPrice == null && term.price < listPrice(term)
           const pending = subscribeMutation.isPending
 
@@ -643,15 +638,6 @@ export function BillingPage() {
                       <div className="w-full rounded-xl bg-slate-50 dark:bg-slate-800/50 py-3.5 text-xs font-semibold text-slate-400 dark:text-slate-500 cursor-not-allowed text-center min-h-[44px] flex items-center justify-center">
                         Current Subscription
                       </div>
-                    ) : seatsExceeded ? (
-                      <>
-                        <div className="w-full rounded-xl bg-slate-50 dark:bg-slate-800/50 py-3.5 text-xs font-semibold text-slate-400 dark:text-slate-500 cursor-not-allowed text-center min-h-[44px] flex items-center justify-center">
-                          Not enough seats
-                        </div>
-                        <p className="text-[11px] text-slate-500 font-medium text-center leading-relaxed">
-                          You have {activeUsers} active users, above this plan's limit of {PRO_MAX_USERS}. Deactivate users to subscribe.
-                        </p>
-                      </>
                     ) : payWith === 'BANK' && isAdmin && subscription?.paymentMethods?.directDebitChargeEnabled ? (
                       <DirectDebitChargeForm planTier="PRO" billingPeriod={billingPeriod} priceLabel={formatAmount(price)} />
                     ) : (

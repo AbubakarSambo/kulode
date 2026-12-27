@@ -35,7 +35,7 @@ describe('GetAccountContextTool', () => {
     const r = await run({});
     expect(r.plan).toMatchObject({ stored: 'PRO', effective: 'PRO', status: 'ACTIVE', readOnly: false });
     expect(r.restrictedPages).toEqual([]);
-    expect(r.maxUsers).toBe(20);
+    expect(r.maxUsers).toBeNull(); // no limit
     expect(r.mode).toBe('RESTAURANT');
     expect(r.findings).toEqual([]);
   });

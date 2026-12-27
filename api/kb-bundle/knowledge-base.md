@@ -56,16 +56,16 @@ Pro is the only plan sold now. Starter and Business still exist for businesses t
 
 | | Free | Starter | Pro | Business |
 |---|---|---|---|---|
-| Users | 1 | 1 | 20 | No limit |
-| Invoices a month | 5 | 30 | 100 | No limit |
+| Users | 1 | 1 | No limit | No limit |
+| Invoices a month | 5 | 30 | No limit | No limit |
 | Overview, Expenses, Vendors, Tax, Reports, Insights, Inventory, AI Chat | No | No | Yes | Yes |
 
 Retail businesses manage their products under Inventory, so a retail business below Pro can't reach its
 product list from the menu.
 
-- During an active **trial** there's no user limit.
+- Pro has no user limit, and neither does an active **trial**.
 - Opening a Pro page on a lower plan shows "Upgrade to PRO … View Plans & Upgrade".
-- Adding a user past the limit says "Your (plan) plan allows up to (n) user(s). Please upgrade to add more."
+- On Free or Starter, adding a user past the limit says "Your (plan) plan allows up to (n) user(s). Please upgrade to add more."
 - Pro prices: ₦49,000 a month, ₦139,500 for 3 months, ₦264,500 for 6 months, ₦490,000 a year.
 
 ## 5. Role
@@ -219,7 +219,7 @@ settings.").
 ## The trial
 
 A new business gets a **30-day Pro trial**, with no card needed ("No credit card required for trial").
-During the trial there's no limit on users. When it ends without payment, the business becomes **read-only**
+There's no limit on users, during the trial or on Pro after it. When the trial ends without payment, the business becomes **read-only**
 until it subscribes.
 
 ## Subscribing
@@ -1015,10 +1015,10 @@ won't be paid.
 |---|---|
 | Free | 5 |
 | Starter | 30 |
-| Pro | 100 |
+| Pro | no limit |
 | Business | no limit |
 
-Over the limit: "Your (plan) plan allows up to (n) invoices per month. Please upgrade to create more."
+Over the limit on Free or Starter: "Your (plan) plan allows up to (n) invoices per month. Please upgrade to create more."
 
 ## Creating an invoice (New Invoice)
 
@@ -3261,7 +3261,7 @@ Picking a role that doesn't fit gives "Role "(role)" isn't valid for a POS / non
 3. **Floor staff can be added without an email.** The account shows **PIN login only**. Set their PIN
    straight away (they can't sign in otherwise).
 
-The plan's user limit applies (Pro: 20 active users; no limit during an active trial). Past it:
+Pro has no limit on users, and neither does an active trial. Free and Starter allow 1; past that:
 "Your (plan) plan allows up to (n) user(s). Please upgrade to add more."
 
 ## PINs
@@ -3440,7 +3440,7 @@ Every error message the API sends back, grouped by area. Most are shown to the u
 
 Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 conflict.
 
-481 messages; 10 have a meaning and fix.
+480 messages; 10 have a meaning and fix.
 
 ## ai
 
@@ -4032,7 +4032,6 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | Subscribe to a plan first, then you can use a bank account for renewals. | 400 |  |  | `modules/subscription/subscription.service.ts` |
 | This is not a subscription payment | 400 |  |  | `modules/subscription/subscription.service.ts` |
 | We could not confirm the request with Paystack. Check Billing again shortly before retrying (reference {reference}). | 400 |  |  | `modules/subscription/subscription.service.ts` |
-| Your organization has {activeUsers} active users, which exceeds the {planTier} plan's limit of {maxUsers}. Deactivate users or choose a higher plan. | 400 |  |  | `modules/subscription/subscription.service.ts` |
 
 ## support-agent
 
@@ -4186,7 +4185,7 @@ Timings, limits, prices and defaults the articles quote, read from the code each
 | Business day: default shift end | 23:59 | `api/prisma/schema.prisma` `Organization.shiftEndTime` | `reports-dashboard-business-day.md`, `organization-settings.md` |
 | Loyalty: default days before a reward expires | 90 | `api/prisma/schema.prisma` `Organization.loyaltyExpiryDays` | `loyalty.md` |
 | Leaderboard: default settings | `{"metrics":["REVENUE","AVG_CHECK"],"roles":["WAITER","CASHIER"],"topN":5,"minOrders":5,"showAmountsToAll":false}` | `api/src/modules/leaderboard/leaderboard.settings.ts` `DEFAULT_LEADERBOARD_SETTINGS` | `leaderboard-and-phone-collection.md` |
-| Plans: users and invoices per month | `{"FREE":{"maxUsers":1,"maxInvoicesPerMonth":5,"restrictedPages":["dashboard","vendors","expenses","reports","expense-categories","tax","inventory","clients","invoices","payments"]},"STARTER":{"maxUsers":1,"maxInvoicesPerMonth":30,"restrictedPages":["vendors","expenses","reports","inventory","expense-categories","tax"]},"PRO":{"maxUsers":20,"maxInvoicesPerMonth":100,"restrictedPages":[]},"BUSINESS":{"maxUsers":"Infinity","maxInvoicesPerMonth":"Infinity","restrictedPages":[]}}` | `api/src/common/plan-limits.ts` `PLAN_LIMITS` | `access-plans-and-roles.md`, `invoicing.md` |
+| Plans: users and invoices per month | `{"FREE":{"maxUsers":1,"maxInvoicesPerMonth":5,"restrictedPages":["dashboard","vendors","expenses","reports","expense-categories","tax","inventory","clients","invoices","payments"]},"STARTER":{"maxUsers":1,"maxInvoicesPerMonth":30,"restrictedPages":["vendors","expenses","reports","inventory","expense-categories","tax"]},"PRO":{"maxUsers":"Infinity","maxInvoicesPerMonth":"Infinity","restrictedPages":[]},"BUSINESS":{"maxUsers":"Infinity","maxInvoicesPerMonth":"Infinity","restrictedPages":[]}}` | `api/src/common/plan-limits.ts` `PLAN_LIMITS` | `access-plans-and-roles.md`, `invoicing.md` |
 | Plans: prices in naira | `{"STARTER":{"monthly":29000,"annual":290000},"PRO":{"monthly":49000,"quarterly":139500,"biannual":264500,"annual":490000},"BUSINESS":{"monthly":59000,"annual":590000}}` | `api/src/common/plan-limits.ts` `PLAN_PRICES` | `access-plans-and-roles.md`, `billing.md` |
 | Trial length in days (platform set-up path; sign-up sets the same in auth.service.ts) | 30 | `api/src/modules/platform/org-setup.service.ts` `TRIAL_DAYS` | `billing.md` |
 | Invoice reminders: default schedule (days from the due date) | `[{"offsetDays":-2,"template":"pre_due"},{"offsetDays":0,"template":"due"},{"offsetDays":3,"template":"payment_reminder"},{"offsetDays":7,"template":"overdue_2"}]` | `api/src/modules/invoice-collections/invoice-collections.schedule.ts` `DEFAULT_SCHEDULE` | `invoicing.md` |

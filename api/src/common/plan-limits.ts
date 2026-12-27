@@ -10,8 +10,8 @@ export const PLAN_LIMITS = {
     restrictedPages: ['vendors', 'expenses', 'reports', 'inventory', 'expense-categories', 'tax'],
   },
   PRO: {
-    maxUsers: 20,
-    maxInvoicesPerMonth: 100,
+    maxUsers: Infinity,
+    maxInvoicesPerMonth: Infinity,
     restrictedPages: [],
   },
   BUSINESS: {

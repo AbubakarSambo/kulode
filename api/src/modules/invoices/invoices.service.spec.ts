@@ -212,27 +212,13 @@ describe('InvoicesService — invoice limit enforcement', () => {
     await expect(service.create(ORG_ID, USER_ID, baseCreateDto as any)).rejects.toThrow(ForbiddenException);
   });
 
-  // ─── PRO plan limits ─────────────────────────────────────────────────────
+  // ─── PRO plan ─────────────────────────────────────────────────────────────
 
-  it('allows invoice creation when ACTIVE PRO plan is under the 100-invoice limit', async () => {
+  it('has no invoice limit on an ACTIVE PRO plan', async () => {
     const org = orgWith({ planTier: 'PRO', subscriptionStatus: 'ACTIVE' });
     setupHappyPathMocks(prisma, org);
-    prisma.invoice.count.mockResolvedValue(99);
+    prisma.invoice.count.mockResolvedValue(999);
     await expect(service.create(ORG_ID, USER_ID, baseCreateDto as any)).resolves.toBeDefined();
-  });
-
-  it('throws INVOICE_LIMIT_REACHED when ACTIVE PRO plan reaches 100 invoices', async () => {
-    prisma.client.findFirst.mockResolvedValue(mockClient);
-    prisma.organization.findUnique.mockResolvedValue(orgWith({ planTier: 'PRO', subscriptionStatus: 'ACTIVE' }));
-    prisma.invoice.count.mockResolvedValue(100);
-
-    await expect(service.create(ORG_ID, USER_ID, baseCreateDto as any)).rejects.toMatchObject({
-      response: expect.objectContaining({
-        code: 'INVOICE_LIMIT_REACHED',
-        currentPlan: 'PRO',
-        limit: 100,
-      }),
-    });
   });
 
   // ─── BUSINESS plan limits ─────────────────────────────────────────────────
@@ -246,11 +232,11 @@ describe('InvoicesService — invoice limit enforcement', () => {
 
   // ─── Trial scenarios ──────────────────────────────────────────────────────
 
-  it('applies PRO limits during an active trial (PRO plan, trial not yet expired)', async () => {
+  it('has no invoice limit during an active PRO trial', async () => {
     const futureDate = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000);
     const org = orgWith({ planTier: 'PRO', subscriptionStatus: 'TRIALING', trialEndDate: futureDate });
     setupHappyPathMocks(prisma, org);
-    prisma.invoice.count.mockResolvedValue(99);
+    prisma.invoice.count.mockResolvedValue(999);
     await expect(service.create(ORG_ID, USER_ID, baseCreateDto as any)).resolves.toBeDefined();
   });
 
@@ -260,7 +246,7 @@ describe('InvoicesService — invoice limit enforcement', () => {
     prisma.organization.findUnique.mockResolvedValue(
       orgWith({ planTier: 'PRO', subscriptionStatus: 'TRIALING', trialEndDate: pastDate }),
     );
-    prisma.invoice.count.mockResolvedValue(6); // above FREE limit, below PRO limit
+    prisma.invoice.count.mockResolvedValue(6); // above FREE limit
 
     await expect(service.create(ORG_ID, USER_ID, baseCreateDto as any)).rejects.toMatchObject({
       response: expect.objectContaining({

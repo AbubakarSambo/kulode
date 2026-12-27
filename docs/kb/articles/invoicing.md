@@ -42,10 +42,10 @@ won't be paid.
 |---|---|
 | Free | 5 |
 | Starter | 30 |
-| Pro | 100 |
+| Pro | no limit |
 | Business | no limit |
 
-Over the limit: "Your (plan) plan allows up to (n) invoices per month. Please upgrade to create more."
+Over the limit on Free or Starter: "Your (plan) plan allows up to (n) invoices per month. Please upgrade to create more."
 
 ## Creating an invoice (New Invoice)
 
