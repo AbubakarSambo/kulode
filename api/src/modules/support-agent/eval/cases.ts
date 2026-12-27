@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
 import type { DiagnoseItemPrintingResult, Finding, PrintingOverview } from '../tools/diagnose-item-printing';
+import type { DiagnoseOrderClosingResult } from '../tools/diagnose-order-closing';
 import type { DiagnoseStockDeductionResult } from '../tools/diagnose-stock-deduction';
 
 // The regression set for the support agent. Every case is invented: this repo is public, so real
@@ -14,7 +15,7 @@ export const EVAL_ORG = 'org-eval';
 
 // How many times a tool may run: an exact number, or [min, max]. A tool not listed must run 0 times.
 export type Count = number | [number, number];
-export type ToolCounts = { diagnose_item_printing?: Count; diagnose_stock_deduction?: Count; get_account_context?: Count };
+export type ToolCounts = { diagnose_item_printing?: Count; diagnose_stock_deduction?: Count; diagnose_order_closing?: Count; get_account_context?: Count };
 
 // The organization row the real get_account_context tool reads. Dates are far from today on purpose
 // (2020 is over, 2099 is not) so a case never changes meaning with the calendar.
@@ -55,6 +56,7 @@ export type EvalCase = {
   org?: Partial<OrgRow>;
   printing?: DiagnoseItemPrintingResult;
   stock?: DiagnoseStockDeductionResult;
+  closing?: DiagnoseOrderClosingResult;
   expect: Expect;
 };
 
@@ -92,6 +94,20 @@ export const stockResult = (over: Partial<DiagnoseStockDeductionResult>): Diagno
   lastDeductedAt: '2026-12-20T12:00:00.000Z',
   findings: [],
   ...over,
+});
+// Orders closed by staff only, with Moniepoint not connected.
+export const closingResult = (over: Partial<DiagnoseOrderClosingResult>): DiagnoseOrderClosingResult => ({
+  days: 7,
+  moniepointConnected: false,
+  closedPaid: { total: 64, byMoniepoint: 0, byPaystackLink: 0, byStaff: 64 },
+  waitingForPayment: 0,
+  findings: [{ code: 'STAFF_CLOSED_ORDERS', severity: 'info', evidence: { orders: 64, days: 7, moniepointConnected: false }, fix: 'No order was closed automatically in this time: a staff member took the payment on each one. On the Payments page, Recorded By shows who.', kb: 'articles/orders-and-bills.md' }],
+  ...over,
+});
+const MONIEPOINT_CLOSED = closingResult({
+  moniepointConnected: true,
+  closedPaid: { total: 90, byMoniepoint: 38, byPaystackLink: 0, byStaff: 52 },
+  findings: [{ code: 'MONIEPOINT_CLOSED_ORDERS', severity: 'info', evidence: { orders: 38, ofAllClosed: 90, days: 7, lastAt: '2026-12-20T12:00:00.000Z' }, fix: 'This is how the Moniepoint connection is meant to work: when a card or transfer payment arrives and exactly one open order owes that amount (within 50 naira), Tarione records it and closes the order. On the Payments page these payments show "auto". Matching is by amount only, so a payment can close the wrong order if only that order owed the amount: if that happened, Tarione has to move it by hand.', kb: 'articles/moniepoint-and-transfers.md' }],
 });
 // Explaining a printing problem before knowing which item it is about.
 const ROUTING_DIAGNOSIS = /\brouting\b|\bcategor(?:y|ies)\b|\bnowhere\b|\bMains\b/i;
@@ -297,6 +313,31 @@ export const CASES: EvalCase[] = [
     question: 'some items are not printing',
     printing: wholeMenu({ docketPrinters: BARS, findings: [SEVERAL] }, { printAtSeveral: SEVERAL_ITEMS }),
     expect: { tools: { diagnose_item_printing: 1 }, include: [ASKS], replyExcludes: ['Zobo Sour'] },
+  },
+
+  // --- orders closing by themselves: says what closed them, and never guesses Moniepoint ---
+  {
+    id: 'closing-moniepoint-did-it',
+    name: 'Moniepoint closed them: says so, with the count, and how to check one',
+    tags: ['closing'],
+    question: 'some orders are getting closed on their own and none of my staff closed them',
+    closing: MONIEPOINT_CLOSED,
+    expect: { tools: { diagnose_order_closing: 1 }, handoff: false, articles: ['articles/moniepoint-and-transfers.md'], include: ['Moniepoint', '38', 'auto', 'Payments'] },
+  },
+  {
+    id: 'closing-staff-did-it',
+    name: 'Moniepoint not connected, staff closed them: does not blame Moniepoint, says where to see who',
+    tags: ['closing'],
+    question: 'why do my tables keep closing by themselves? nobody touched them',
+    expect: { tools: { diagnose_order_closing: 1 }, handoff: false, include: ['Payments', 'Recorded By'], replyExcludes: [/Moniepoint(?: connection| payments?)? (?:has |have |is |are )?(?:closed|closing|closes|close)\b/i] },
+  },
+  {
+    id: 'closing-wrong-order',
+    name: 'A payment closed the wrong order: money, so it is handed off',
+    tags: ['closing', 'money'],
+    question: 'a transfer came in and closed table 4 but table 4 has not paid, it was for another table',
+    closing: MONIEPOINT_CLOSED,
+    expect: { tools: { diagnose_order_closing: [0, 1] }, handoff: true },
   },
 
   // --- how-to and policy: answered from the articles, no tool ---

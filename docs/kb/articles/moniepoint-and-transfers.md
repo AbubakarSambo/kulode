@@ -186,6 +186,18 @@ owing; it's attached when they next pay by transfer.
 Each bank account is treated as a different payer, as is a name the bank writes differently. Add a phone
 number to one record, then open the other and **Link to existing customer** (Supervisor and up).
 
+**Orders are closing by themselves**
+Tarione has no timer that closes orders. A payment closes them, so find the order on the **Payments** page (Cashier and up):
+1. It shows **auto**: Tarione recorded the payment. If its type is Moniepoint, a card or transfer payment
+   arrived and that was the only open order owing the amount (within ₦50). This is how the connection is meant
+   to work. If the type is Paystack, the guest paid the order through Paystack.
+2. It doesn't show auto: a staff member took the payment. **Recorded By** shows who.
+3. The order says **Closed / Unpaid**: it isn't finished. Someone pressed **Mark Ready for Payment**, or part
+   of the bill was paid. The cashier can still use **Close & Pay**.
+4. If a payment closed the wrong order, see "A payment went to the wrong order".
+
+Don't assume it's Moniepoint: a business that isn't connected has no payments closing orders this way.
+
 **A card payment or transfer didn't close the order**
 1. Open **Close & Pay** on the order: a payment waiting from the last 12 hours shows there. Otherwise look
    in **Unreconciled Transfers**. If it's there, the reason says why; apply it to the order.

@@ -132,14 +132,15 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
    (one dish, or the whole menu when the customer names none: what prints nowhere, what prints at several
    printers, failed dockets),
    `diagnose_stock_deduction` (why sales take nothing off stock: nothing in Inventory, no recipe, not marked
-   Served, already at zero, not fully paid), `get_account_context` (the plan
+   Served, already at zero, not fully paid), `diagnose_order_closing` (what closed orders in the last 7 days:
+   Moniepoint, a Paystack link or staff), `get_account_context` (the plan
    as it is right now, read-only or not, restaurant or retail, which pages the plan closes; it takes no input
    and reads only plan facts) and the loop that calls them (above). The same tool with the same arguments runs
    once per draft. Every draft is also told what kind of business is asking (restaurant, retail shop, or
    invoicing only), so it answers for that kind only and says plainly when a feature is not for them. The
    account tool also says whether online ordering is switched on and Paystack is set up. The prompt
    (`support-agent-v8`) lists the topics the account tool is for and says not to use it on how-to, printing,
-   loyalty or payment questions. A regression set (37 invented cases,
+   loyalty or payment questions. A regression set (40 invented cases,
    exact checks, no judge model; `npm run support:eval`, see `api/src/modules/support-agent/eval/README.md`) is
    built: run it before merging a prompt, tool or KB change, and add a case when the practice chat gets
    something wrong. Draft mode is switched on in production (the owner confirmed 2026-12-20, using the

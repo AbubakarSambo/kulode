@@ -5,6 +5,7 @@ import { AgentTraceService, StepSummary, TraceHandle } from './agent-trace.servi
 import { loadKnowledgeBase } from './kb-loader';
 import { businessBlock, INSTRUCTIONS, PROMPT_VERSION, TOOL_DEFINITIONS } from './prompt';
 import { DiagnoseItemPrintingTool, summarizeDiagnosis } from './tools/diagnose-item-printing';
+import { DiagnoseOrderClosingTool, summarizeOrderClosing } from './tools/diagnose-order-closing';
 import { DiagnoseStockDeductionTool, summarizeStockDiagnosis } from './tools/diagnose-stock-deduction';
 import { GetAccountContextTool, summarizeAccountContext } from './tools/get-account-context';
 
@@ -99,6 +100,7 @@ export class SupportAgentService {
     private diagnoseItemPrinting: DiagnoseItemPrintingTool,
     private accountContext: GetAccountContextTool,
     private diagnoseStockDeduction: DiagnoseStockDeductionTool,
+    private diagnoseOrderClosing: DiagnoseOrderClosingTool,
   ) {}
 
   // Created on first use, so a missing key can't stop the API from booting (see AiService).
@@ -255,10 +257,12 @@ export class SupportAgentService {
     } catch {
       return JSON.stringify({ error: 'The arguments were not valid JSON' });
     }
-    // Each tool gets only the business from the request. get_account_context takes no input at all.
+    // Each tool gets only the business from the request. get_account_context and
+    // diagnose_order_closing take no input at all.
     const tools: Record<string, { run: () => Promise<unknown>; summarize: (result: any) => StepSummary }> = {
       diagnose_item_printing: { run: () => this.diagnoseItemPrinting.run({ organizationId }, args), summarize: summarizeDiagnosis },
       diagnose_stock_deduction: { run: () => this.diagnoseStockDeduction.run({ organizationId }, args), summarize: summarizeStockDiagnosis },
+      diagnose_order_closing: { run: () => this.diagnoseOrderClosing.run({ organizationId }), summarize: summarizeOrderClosing },
       get_account_context: { run: () => this.accountContext.run({ organizationId }), summarize: summarizeAccountContext },
     };
     const tool = Object.prototype.hasOwnProperty.call(tools, name) ? tools[name] : undefined;
