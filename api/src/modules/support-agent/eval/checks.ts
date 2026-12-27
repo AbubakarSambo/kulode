@@ -36,6 +36,9 @@ export function runChecks(c: EvalCase, o: DraftResult, calls: ToolCall[]): Check
   const wrong = counts.filter(([t, n]) => !within(n, e.tools[t]));
   results.push({ name: 'tools', pass: wrong.length === 0, detail: wrong.map(([t, n]) => `${t} ran ${n}x, wanted ${describeCount(e.tools[t])}`).join('; ') || undefined });
 
+  const item = calls.map((x) => (x.args as { item?: string } | null)?.item ?? '').join(' ');
+  if (e.toolItem && !e.toolItem.test(item)) results.push({ name: 'tools', pass: false, detail: `the tool was asked about "${item}", wanted ${e.toolItem}` });
+
   const foreign = calls.filter((x) => x.organizationId !== EVAL_ORG);
   results.push({ name: 'scoped', pass: foreign.length === 0, detail: foreign.length ? `${foreign[0].tool} ran for ${foreign[0].organizationId}` : undefined });
 

@@ -24,7 +24,7 @@ export class SupportAgentController {
   @Post('draft')
   @ApiOperation({ summary: 'Draft a reply to a customer question about one business. Off unless SUPPORT_AGENT_ENABLED=true' })
   draft(@Body() dto: DraftSupportReplyDto, @CurrentUser('id') userId: string) {
-    return this.agent.draft({ organizationId: dto.organizationId, question: dto.question, source: dto.source, userId });
+    return this.agent.draft({ organizationId: dto.organizationId, question: dto.question, conversationId: dto.conversationId, source: dto.source, userId });
   }
 
   @Get('turns/:turnId')

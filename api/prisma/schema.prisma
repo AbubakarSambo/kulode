@@ -1999,6 +1999,8 @@ model MenuCategoryPrinter {
 model AgentTurn {
   id                  String   @id @default(uuid())
   organizationId      String?  @map("organization_id")
+  // Turns of one chat share this, so a follow-up ("the jollof") can be read with what came before it.
+  conversationId      String?  @map("conversation_id")
   channel             String // draft | in_app | whatsapp
   source              String   @default("real") // real | synthetic
   userId              String?  @map("user_id")
@@ -2025,6 +2027,7 @@ model AgentTurn {
   steps        AgentStep[]
 
   @@index([organizationId, createdAt])
+  @@index([conversationId, createdAt])
   @@map("agent_turns")
 }
 

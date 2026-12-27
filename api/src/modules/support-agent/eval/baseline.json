@@ -1,23 +1,27 @@
 {
   "date": "2026-12-27",
   "model": "deepseek-flash",
-  "promptVersion": "support-agent-v9",
+  "promptVersion": "support-agent-v10",
   "kbVersion": "kb:f2a42462aaea",
-  "datasetHash": "f3ae4bf024c0",
-  "cases": 48,
+  "datasetHash": "d27b782ac300",
+  "cases": 54,
   "runsPerCase": 2,
-  "casesPassing": 47,
+  "casesPassing": 49,
   "flaky": [
-    "stock-nothing-set-up"
+    "plan-pro-inventory-exists",
+    "print-kitchen-never-got-it",
+    "closing-staff-did-it",
+    "stock-nothing-set-up",
+    "out-of-scope"
   ],
   "failing": [],
   "checkPassRates": {
     "answers": 100,
     "tools": 100,
     "scoped": 100,
-    "handoff": 100,
+    "handoff": 97.1,
     "articles": 100,
-    "include": 98.7,
+    "include": 96.4,
     "exclude": 100,
     "account_check": 100,
     "format": 100

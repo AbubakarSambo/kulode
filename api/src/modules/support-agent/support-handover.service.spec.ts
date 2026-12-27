@@ -6,6 +6,8 @@ const TURN = {
   organizationId: 'org-a',
   channel: 'in_app',
   userId: 'user-1',
+  conversationId: null,
+  createdAt: new Date('2026-12-27T18:00:00Z'),
   questionRedacted: 'A transfer closed table 4\nbut it was for table 6',
   handoff: true,
   handoffReason: 'A payment closed the wrong order',
@@ -19,6 +21,7 @@ describe('SupportHandoverService', () => {
   const prisma = {
     agentTurn: {
       findUnique: jest.fn(async () => turn),
+      findFirst: jest.fn(),
       updateMany: jest.fn(async ({ where, data }: any) => {
         if ('handoverAlertedAt' in where && alertedAt !== where.handoverAlertedAt) return { count: 0 };
         alertedAt = data.handoverAlertedAt;
@@ -95,6 +98,20 @@ describe('SupportHandoverService', () => {
     await service.alert(TURN.id);
     const values: string[] = whatsapp.sendCustomerTemplate.mock.calls[1][0].bodyValues;
     expect(values.join('').length).toBeLessThanOrEqual(750); // the template's own wording is under 270
+  });
+
+  it('adds how the chat started to a follow-up, still inside the limit', async () => {
+    turn = { ...TURN, conversationId: 'c1', questionRedacted: 'yes the second one' };
+    prisma.agentTurn.findFirst.mockResolvedValue({ questionRedacted: 'My transfer did not arrive' });
+    await service.alert(TURN.id);
+    expect(whatsapp.sendCustomerTemplate.mock.calls[0][0].bodyValues[2]).toBe('yes the second one (first asked: My transfer did not arrive)');
+    expect(prisma.agentTurn.findFirst.mock.calls[0][0].where).toMatchObject({ conversationId: 'c1', organizationId: 'org-a' });
+
+    alertedAt = null;
+    turn.questionRedacted = 'x'.repeat(900);
+    prisma.agentTurn.findFirst.mockResolvedValue({ questionRedacted: 'y'.repeat(900) });
+    await service.alert(TURN.id);
+    expect(whatsapp.sendCustomerTemplate.mock.calls[1][0].bodyValues[2].length).toBeLessThanOrEqual(290);
   });
 
   it('says when a check failed', async () => {

@@ -12,6 +12,11 @@ export class DraftSupportReplyDto {
   @MaxLength(2000)
   question: string;
 
+  @ApiPropertyOptional({ description: 'From an earlier reply in the same chat, to ask a follow-up.' })
+  @IsOptional()
+  @IsUUID()
+  conversationId?: string;
+
   @ApiPropertyOptional({ enum: ['real', 'synthetic'], default: 'real' })
   @IsOptional()
   @IsIn(['real', 'synthetic'])
