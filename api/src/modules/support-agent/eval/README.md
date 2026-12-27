@@ -38,7 +38,7 @@ re-run both sides.
 
 - Quality. A reply can pass every check and still be unclear, rude or wrong in a way no phrase test sees.
   There is no judge model yet; the right/edited/wrong verdicts in the practice chat are the real measure.
-- Anything the cases don't ask. 40 invented cases cover the questions we thought of, not the ones
+- Anything the cases don't ask. 48 invented cases cover the questions we thought of, not the ones
   customers send. Real questions, typos and mixed languages in the wild are only seen in production.
 - The real database. Tool results are stored in each case (the account tool is the real code reading a
   stubbed organization), so a wrong query or a real business with odd data isn't exercised here.

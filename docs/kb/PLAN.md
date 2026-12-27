@@ -83,6 +83,14 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
 - Trace tables `agent_turns` and `agent_steps` and `AgentTraceService`: one row per customer message plus its
   tool calls, with questions and answers stored redacted (phones, emails, amounts) and tool results kept as
   finding codes and counts. The draft-mode endpoint writes to them.
+- Safety before customers (prompt v9): the agent's bundle leaves out internal notes, sources, server switches,
+  code names and the API endpoint list, and `generate-kb.mjs` fails if a code reference gets back in. Phone
+  numbers, emails and account or card numbers are masked before a question goes to the model (amounts are
+  kept). Our own prompt tags typed by a customer are removed. `reply-guard.ts` checks every reply in code for
+  internal names, links to other sites and requests for a PIN or password: a reply that fails has
+  `safeToSend: false` and becomes a hand-off. **The customer chat must never send a reply with
+  `safeToSend: false`.** Known gap: about 1 hand-off reply in 24 says "I've flagged it" although drafting sends
+  nothing; the customer chat makes that true by sending the handover alert.
 - Handover alert (`api/src/modules/support-agent/support-handover.service.ts`): a WhatsApp message to the
   TariOne team when a question needs a person, with the business, who asked, the question (stored redacted, so
   amounts and phone numbers are hidden), what was checked and why. Off unless `SUPPORT_HANDOVER_ENABLED=true`;
@@ -159,7 +167,7 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
    invoicing only), so it answers for that kind only and says plainly when a feature is not for them. The
    account tool also says whether online ordering is switched on and Paystack is set up. The prompt
    (`support-agent-v8`) lists the topics the account tool is for and says not to use it on how-to, printing,
-   loyalty or payment questions. A regression set (40 invented cases,
+   loyalty or payment questions. A regression set (48 invented cases,
    exact checks, no judge model; `npm run support:eval`, see `api/src/modules/support-agent/eval/README.md`) is
    built: run it before merging a prompt, tool or KB change, and add a case when the practice chat gets
    something wrong. Draft mode is switched on in production (the owner confirmed 2026-12-20, using the

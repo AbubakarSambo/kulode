@@ -1,15 +1,4 @@
 <article path="articles/access-plans-and-roles.md">
----
-sources:
-  - api/src/common/permissions.ts
-  - api/src/common/plan-limits.ts
-  - api/src/common/guards/**
-  - api/src/common/decorators/**
-  - client/src/lib/permissions.ts
-  - client/src/App.tsx
-  - client/src/components/layout/**
----
-
 # Why can't I see or do X? Modules, mode, plan, subscription and roles
 
 Status: live. Verified against code; not yet clicked through in the app.
@@ -105,28 +94,9 @@ Sign-in:
 - **Today's takings strip** shows to floor staff only if the business turned it on.
 - **Waiters keep to their own tables** locks other waiters' tables for waiter-only accounts.
 - **Online orders** page appears only for Cashier and up.
-
-## Internal notes (not for customers)
-
-- Read-only guard: `api/src/common/guards/subscription-read-only.guard.ts` (blocks every non-GET request
-  except auth, subscription, paystack and billing routes; 30 s cache).
-- Plans: `api/src/common/plan-limits.ts`; effective plan in `subscription.service.ts`.
-- `restrictedPages` in `PLAN_LIMITS` lists clients, invoices and payments for Free, but nothing in the
-  client reads it (`canAccessPage` is never called). Pro gating is done by `PlanGatedRoute` in the client
-  and by the plan guard on the API only for vendors, expenses, tax, reports and AI. Inventory is Pro in the
-  client only.
-- Roles: `client/src/lib/permissions.ts` mirrors `api/src/common/permissions.ts`.
-- Menus: `client/src/components/layout/Sidebar.tsx` and `AppLayout.tsx`; routes in `client/src/App.tsx`.
 </article>
 
 <article path="articles/ai-chat.md">
----
-sources:
-  - api/src/modules/ai/**
-  - client/src/pages/ai-chat/**
-  - client/src/pages/pos/PosAiChatPage.tsx
----
-
 # AI Chat (ask questions about your business)
 
 Status: live, **Pro plan**. Verified against code; not yet clicked through in the app.
@@ -172,29 +142,9 @@ Ask again. Not every question gets a chart.
 
 **The answer doesn't match Reports**
 Trust Reports. Note the question and **escalate** so it can be checked.
-
-## Internal notes (not for customers)
-
-- `api/src/modules/ai/ai.service.ts`: DeepSeek (`deepseek-chat`) via the OpenAI SDK; two stages (a tool
-  calling "data analyst" loop, then a layout/synthesis step). Needs `DEEPSEEK_API_KEY`, otherwise "AI
-  features are not configured on this environment".
-- The layout step is tried up to three times when the model returns an empty or broken reply
-  (`presenter-reply.ts`). If all fail, the summary is shown without charts when it can be recovered, and
-  Sentry gets "AI chat: no usable reply from the model".
-- POS tools: `pos-ai-data.service.ts` wraps existing org-scoped services.
-- Customer data (names, phone numbers, order details) is sent to an outside AI provider when the chat runs.
-  Worth knowing before the support bot design copies this pattern.
 </article>
 
 <article path="articles/billing.md">
----
-sources:
-  - api/src/modules/subscription/**
-  - api/src/common/plan-limits.ts
-  - client/src/pages/settings/BillingPage.tsx
-  - client/src/pages/settings/DirectDebitChargeForm.tsx
----
-
 # Paying for Tarione: trial, subscription and renewals
 
 Status: live. Plans, prices and what read-only means are in `access-plans-and-roles.md`. This page covers
@@ -277,32 +227,9 @@ the renewal method.
 
 **Charged twice, or a charge they don't recognise**
 **Escalate** (money).
-
-## Internal notes (not for customers)
-
-- `api/src/modules/subscription/subscription.service.ts`: `subscribe`, `renewSubscription` (bank first, card
-  fallback, failure email), daily job at midnight UTC (renew ACTIVE ending within 24 h, then expire
-  ACTIVE/CANCELLED past end date), `cancelSubscription` sets CANCELLED.
-- Trial: 30 days on Pro (`auth.service.ts`, `org-setup.service.ts`).
-- Bank checkout is gated by `BANK_CHECKOUT_ENABLED` (unset = on in prod); direct debit at checkout is a pilot
-  for orgs in `DIRECT_DEBIT_CHECKOUT_ORG_IDS`.
-- Test accounts pay ₦100 for any plan (`TEST_ACCOUNT_PRICE`).
-- Manual payments (bank transfer outside Paystack) are recorded by the platform owner.
-- `@OwnerOnly` blocks a platform manager's temporary setup access (`viaSetupAccess`), not other roles.
 </article>
 
 <article path="articles/customers-wallet-credit.md">
----
-sources:
-  - api/src/modules/customers/**
-  - api/src/modules/wallet/**
-  - api/src/common/phone.ts
-  - client/src/pages/pos/CustomersListPage.tsx
-  - client/src/pages/pos/CustomerDetailPage.tsx
-  - client/src/components/pos/CreditHistory.tsx
-  - client/src/components/pos/MoveItemsToCustomerModal.tsx
----
-
 # Customers, wallet and credit
 
 Status: live, every POS business. Verified against code; screens checked on the demo businesses
@@ -453,36 +380,9 @@ Check the customer's wallet history. **Escalate** if the customer disputes it.
 **A wallet top-up isn't in the shift's cash**
 It's counted under the method chosen when topping up. A top-up recorded as transfer won't be expected in
 the drawer.
-
-## Internal notes (not for customers)
-
-- `api/src/modules/wallet/wallet.service.ts`: top-up (`TOPUP`, methods CASH/BANK_TRANSFER/CARD/OTHER),
-  adjust (signed, reason required), charge with credit-limit check and optional approval.
-- Credit approval decision: `OrdersService` (around `creditSaleApproval`).
-- Reassign (`OrdersService.reassignPayment`): REFUND to the old customer and ORDER_DEBIT to the new one both
-  point at the order's original WALLET `Payment`, which gets the reason appended to its notes. Until Dec
-  2026 it created a second Payment row, so payment sums doubled the order; migration
-  `20261216090000_merge_reassigned_wallet_payments` merged the 26 existing ones (3 businesses, ₦3.89M).
-  Stored `ShiftPaymentBreakdown` rows of shifts closed before the fix were not rewritten.
-- Move items (`OrdersService.moveItemsToCustomer`, `POST /orders/:id/move-to-customer`, permission
-  `ORDER_MOVE_TO_CUSTOMER` = Manager and up; window `MOVE_TO_CUSTOMER_WINDOW_DAYS`). Charges split by
-  `splitPaidOrderCharges` in `order-charges.ts`. The new order and its payment copy the original's
-  `createdAt`/`closedAt`/payment date; the original Payment's amount shrinks. REFUND to the old customer
-  points at the original payment; the new ORDER_DEBIT at the new one. Idempotent on `clientRequestId`.
-  Loyalty: `creditOrderSpend` (force) on the new order; the old order's SPEND entry is left as it was
-  (ledger allows one per order and customer). Managers approve their own credit sales, so no PIN prompt.
-- Credit limit changes are logged in `CustomerCreditChange`. The schema comment on `Customer.creditLimit`
-  says Admin only; the permission (`CUSTOMER_CREDIT`) is Manager and up.
-- Phone rules: `api/src/common/phone.ts`; duplicates `PHONE_EXISTS` in `phone-capture.service.ts`.
 </article>
 
 <article path="articles/daily-reconciliation.md">
----
-sources:
-  - api/src/modules/reconciliation/**
-  - client/src/pages/pos/ReconciliationPage.tsx
----
-
 # Daily Reconciliation (Moniepoint statement upload)
 
 Status: new. Written from the code (Dec 2026). Money topic: the agent explains and checks, and escalates
@@ -568,28 +468,9 @@ A sale recorded just after the day closed counts in the next day's Recorded tota
 - Moniepoint only, and CSV only. No bank statement (for example FCMB) upload yet.
 - No cash count, sign-off or locking of a day here. Cash is checked at shift close.
 - It is checked after the fact, not during service.
-
-## Internal notes (not for customers)
-
-- `api/src/modules/reconciliation`: `statement-parser.ts` (columns found by header name, only COMPLETED
-  lines), `matching.ts` (computed on every read, never stored; only a person's choice and notes are saved),
-  `reconciliation.service.ts`. Permissions `RECONCILIATION_VIEW` / `RECONCILIATION_MANAGE`.
-- The day list shows 14 days. A match window of 60 minutes is `MATCH_WINDOW_MS`.
-- Charges are recognised from the Charge column and from narrations such as stamp duty and VAT.
-- Send to Unreconciled Transfers takes the same reference claim as a webhook, so a late webhook for the same
-  transaction is ignored as already processed.
 </article>
 
 <article path="articles/delivery-areas.md">
----
-sources:
-  - api/src/modules/delivery-areas/**
-  - client/src/pages/settings/DeliveryAreasPage.tsx
-  - client/src/components/pos/DeliveryTiles.tsx
-  - client/src/components/pos/DeliveryRow.tsx
-  - client/src/lib/deliveryAreaName.ts
----
-
 # Delivery areas and delivery fees
 
 Status: live. Verified against code (14 Dec 2026). Restaurant screens.
@@ -665,27 +546,10 @@ Once areas exist, an empty category whose name starts with "Deliver" is hidden s
 
 **A cashier can't remove delivery**
 It needs a supervisor's or manager's PIN.
-
-## Internal notes (not for customers)
-
-- `api/src/modules/delivery-areas/`: CRUD and `importFromMenu`. The API allows Manager and up
-  (`MENU_MANAGE`), but the settings page is Admin only.
-- Fee on orders: `OrdersService.setDelivery` and order creation; `deliveryFee` and `deliveryAreaName` are
-  copied onto the order.
 </article>
 
 <article path="articles/feature-inventory.md">
----
-sources:
-  - api/src/config/configuration.ts
-  - client/src/App.tsx
-  - client/src/components/layout/**
----
-
-# Tarione feature inventory (draft for review)
-
-Source: the code at `main` (9e24ba1), read on 2026-12-12. Taken from routes, menus, permissions, the
-database schema and API endpoints. Nothing here has been clicked through in the app yet.
+# Tarione feature inventory
 
 How to read each line: **Feature**: what it does. Where it is in the app. Who can use it. What has to be
 true for it to show up.
@@ -751,7 +615,7 @@ These explain most "I can't find X" questions, so the bot needs them before anyt
 - **Print agent**: a small Windows program at the restaurant that sends jobs to the printers. Paired with a
   code from the Printers page; shows online/offline; scans the network for printers and follows a printer
   when its IP changes. Failed jobs can be retried (Kitchen track and Cashier up).
-- **How a docket picks its printer** (checked in `printing.service.ts`): routing is set **per printer**.
+- **How a docket picks its printer**: routing is set **per printer**.
   - A docket printer with **no categories** prints **every** item.
   - A printer with categories prints only items in those categories.
   - An item in two categories prints at every printer that has either one.
@@ -847,32 +711,9 @@ These explain most "I can't find X" questions, so the bot needs them before anyt
 
 War room, admin activity, organization setups and invites, go-live wipe, trials, impersonation, printer
 diagnostics, demo orgs, accounting feed. Useful for the bot's internal layer only.
-
-## Features behind server switches
-
-Production values as of 2026-12-12 (from the Railway variables), with what an unset variable means in code:
-
-| Switch | Production | Effect |
-|---|---|---|
-| `INVOICE_COLLECTIONS_ENABLED` | true | Automatic invoice reminders run |
-| `WHATSAPP_LOYALTY_ENABLED` | true | Loyalty WhatsApp messages send |
-| `WHATSAPP_WRAPPED_ENABLED` | true | Year-in-review WhatsApp messages send |
-| `BANK_CHECKOUT_ENABLED` | unset | **On** (only `false` turns it off) |
-| `PAYSTACK_RECONCILE_ENABLED` | unset | **On** (only `false` turns it off) |
-| `SHEET_SYNC_ENABLED` | unset | **Off**: Google Sheets sync is paused and rows queue up unsent |
-
-## Not on main, so left out
-
-Tipping (on its own branch).
 </article>
 
 <article path="articles/inventory.md">
----
-sources:
-  - api/src/modules/inventory/**
-  - client/src/pages/inventory/**
----
-
 # Inventory (Catalog for shops)
 
 Status: live. Called **Inventory** for restaurants and **Catalog** for retail businesses. The menu link shows
@@ -966,34 +807,9 @@ It needs the Pro plan. A retail shop sees it as **Catalog**.
 
 **Can't delete an item**
 It has stock reserved by an invoice; cancel or pay the invoice first.
-
-## Internal notes (not for customers)
-
-- `api/src/modules/inventory/inventory.service.ts`: `deductRecipeForOrderItem` (on SERVED, clamps at 0),
-  `deductForOrder` (on final payment, no clamp), invoice `reserveForInvoice` / `deductOnPayment` /
-  `releaseReservation`.
-- The Pro requirement is enforced in the client only (route gate), not on the API; see `PLAN.md` parked
-  findings.
-- `MenuItem.inventoryItemId` (the direct link) is still accepted by the API but no screen sets it.
-- The support agent checks the list above with `diagnose_stock_deduction`.
-- Low stock is a client-side filter (`availableQuantity <= reorderLevel`); there are no low-stock alerts.
 </article>
 
 <article path="articles/invoicing.md">
----
-sources:
-  - api/src/modules/invoices/**
-  - api/src/modules/invoice-collections/**
-  - api/src/modules/clients/**
-  - api/src/modules/payments/**
-  - client/src/pages/invoices/**
-  - client/src/pages/invoice/**
-  - client/src/pages/clients/**
-  - client/src/pages/payments/**
-  - client/src/pages/settings/CollectionsPage.tsx
-  - client/src/pages/settings/ServiceItemsPage.tsx
----
-
 # Invoicing: clients, invoices, payments and reminders
 
 Status: live, for businesses with the **Invoicing** module. Automatic WhatsApp reminders are switched on in
@@ -1110,26 +926,9 @@ Paystack reference.
 
 **Can't create more invoices**
 The plan's monthly limit was reached.
-
-## Internal notes (not for customers)
-
-- **Any signed-in role** can create, edit, send and duplicate invoices and create, edit and delete clients on
-  the API. This is a parked permission finding (`PLAN.md`); don't tell customers it's restricted.
-- Plan limits: `api/src/common/plan-limits.ts`. Its `restrictedPages` isn't enforced anywhere.
-- Reminders: `api/src/modules/invoice-collections/` (schedule defaults, quiet hours, reply classifier
-  `classifyReply`, `ENROLL_LOOKBACK_DAYS` 14, `MAX_PROMISE_DAYS` 30). Policy defaults: mode APPROVE, send hour
-  9, max 4 messages.
-- Write-offs: `api/src/modules/invoices/invoice-write-off.service.ts`.
 </article>
 
 <article path="articles/kitchen-boards.md">
----
-sources:
-  - client/src/pages/kitchen/**
-  - api/src/modules/orders/orders.service.ts
-  - api/src/modules/orders/orders.controller.ts
----
-
 # Kitchen and Drinks boards
 
 Status: live, restaurant mode only. Verified against code; not yet clicked through in the app.
@@ -1216,32 +1015,9 @@ Items aren't being marked Served.
 - Only two boards: Kitchen and Drinks. Board placement can't be set per item, and there are no extra
   stations (grill, pastry) on screen. Printers can still split dockets by category.
 - The board shows up to 100 active orders.
-
-## Internal notes (not for customers)
-
-- `client/src/pages/kitchen/StationTicketsPage.tsx`: `itemStation` (DRINK kind), active statuses
-  `OPEN, IN_KITCHEN, READY`, 5 s polling, 100-order limit, assignment modal (`ASSIGNABLE_ROLES`, Kitchen
-  only), urgent threshold 3 min.
-- Route gate in `client/src/App.tsx` (Pass, Runner, Kitchen, Supervisor and up). The item-status API has no
-  role check.
-- Recipe deduction on Served: `OrdersService.updateItemStatus`.
 </article>
 
 <article path="articles/leaderboard-and-phone-collection.md">
----
-sources:
-  - api/src/modules/leaderboard/**
-  - api/src/modules/collection/**
-  - api/src/modules/customers/phone-capture.service.ts
-  - client/src/pages/pos/LeaderboardPage.tsx
-  - client/src/components/pos/PhoneNumbersTab.tsx
-  - client/src/components/pos/CollectionSettingsModal.tsx
-  - client/src/components/pos/PeriodOutcomeModal.tsx
-  - client/src/components/pos/PhoneCreditsModal.tsx
-  - client/src/components/pos/QuickAddCustomerModal.tsx
-  - client/src/components/pos/CustomerPhoneCapture.tsx
----
-
 # Leaderboard and phone-number collection
 
 Status: live, POS businesses. Verified against code; screens checked on the demo businesses
@@ -1344,26 +1120,9 @@ Intended: the period's counts are final.
 
 **"These dates overlap the existing period (name)"**
 Choose dates that don't overlap.
-
-## Internal notes (not for customers)
-
-- `api/src/modules/leaderboard/` (settings defaults, ranking builder), `api/src/modules/collection/` (zones:
-  pace = target × days elapsed ÷ days total, rounded up; hourly lock; payroll CSV).
-- One credit per customer: unique `customerId` on `PhoneCredit` (`phone-capture.service.ts`).
-- Coverage is an approximate SQL pattern over all active customers.
 </article>
 
 <article path="articles/loyalty.md">
----
-sources:
-  - api/src/modules/loyalty/**
-  - client/src/pages/settings/LoyaltyPage.tsx
-  - client/src/pages/settings/BulkConsentCard.tsx
-  - client/src/pages/pos/LoyaltyReportPage.tsx
-  - client/src/components/pos/MemberPanel.tsx
-  - client/src/components/pos/MessageConsentRow.tsx
----
-
 # Loyalty programme
 
 Status: live, **restaurant mode only** ("Loyalty is only available for restaurant organizations").
@@ -1486,27 +1245,9 @@ Check the Welcome queue for the reason.
 
 **Loyalty isn't in the menu**
 It shows only after loyalty is switched on, and only for Manager and up. Retail shops don't have loyalty.
-
-## Internal notes (not for customers)
-
-- Earning: `api/src/modules/loyalty/loyalty.earn.ts` (`creditOrder`: CLOSED_PAID, member, after
-  `loyaltyStartAt` and `enrolledAt` unless forced; spend = subtotal − discount). Hourly catch-up in
-  `loyalty.cron.ts`.
-- Messages: `loyalty.sender.ts` (skip reasons), templates `loyalty_welcome_v1`,
-  `loyalty_reward_earned_v1`; gated by `WHATSAPP_LOYALTY_ENABLED` (on in prod); test orgs never send.
-- Discount maths: `loyalty.discount.ts`. Redemption: `OrdersService.redeemReward`.
 </article>
 
 <article path="articles/menu-and-categories.md">
----
-sources:
-  - api/src/modules/menu/**
-  - client/src/pages/pos/MenuManagementPage.tsx
-  - client/src/pages/pos/MenuCategoriesPage.tsx
-  - client/src/pages/pos/MenuItemDetailPage.tsx
-  - client/src/pages/settings/CategoriesPage.tsx
----
-
 # Menu and categories
 
 Status: live, restaurant mode only (retail shops sell products from Inventory; see `inventory.md`).
@@ -1620,34 +1361,9 @@ Editing needs Manager and up. Cashiers can only add new items.
 
 **Import failed on some rows**
 Missing name or price, a price that isn't a number, or a name that's already on the menu.
-
-## Internal notes (not for customers)
-
-- `api/src/modules/menu/menu.service.ts`: category delete sets `isActive: false`
-  (`removeCategory`); item delete is a hard delete (`removeItem`); `findAllCategories` filters
-  `isActive: true`; `createCategory` checks the unique name including inactive rows.
-- Board split: `client/src/pages/kitchen/StationTicketsPage.tsx` `itemStation` (any category with kind
-  `DRINK`).
-- Stock: recipe items deduct in `OrdersService.updateItemStatus` on the first move to `SERVED`
-  (`InventoryService.deductRecipeForOrderItem`); directly linked items and retail sales deduct at final
-  payment (`deductForOrder`).
-- CSV import runs in the browser, one API call per row: `client/src/pages/pos/MenuManagementPage.tsx`.
-- Inactive categories keep their `MenuCategoryPrinter` rows, and routing in `printing.service.ts` doesn't
-  look at `isActive`.
 </article>
 
 <article path="articles/moniepoint-and-transfers.md">
----
-sources:
-  - api/src/modules/moniepoint/**
-  - client/src/pages/settings/MissedNotificationsCard.tsx
-  - client/src/pages/settings/MoniepointPage.tsx
-  - client/src/pages/pos/UnreconciledTransfersPage.tsx
-  - client/src/pages/pos/PosPaymentsPage.tsx
-  - client/src/pages/pos/OrderDetailPage.tsx
-  - api/src/common/payment-tolerance.ts
----
-
 # Moniepoint POS and unreconciled payments
 
 Status: live. Verified against code and `docs/moniepoint-onboarding.md`; screens checked on the demo businesses
@@ -1867,83 +1583,9 @@ Each Moniepoint business can be connected to only one Tarione business. **Escala
 - Matching uses only the amount, not the sender's name or narration.
 - Some bank transfers (ones Moniepoint labels plain TRANSFER) have not been picked up; the cause is unknown.
 - No undo for an automatic match.
-
-## Internal notes (not for customers)
-
-- `moniepoint/missed-notifications.service.ts`: GETs only (`/v1/webhook-subscriptions` with the
-  `MP-POS-BUSINESS-ID` header, `/v1/webhook-subscription-events`) with the stored key. Their spec doesn't
-  describe an event, so reference and status are searched for; "no notification" is only claimed when the log
-  was readable and read in full. Limit `MAX_DAYS` = 8. Not yet run against a real log.
-
-- `moniepoint/moniepoint-senders.ts`: every successful delivery with a transaction reference is saved in
-  `moniepoint_senders` (name, masked account, bank), whether or not the setting is on. The customer is made
-  only when the setting is on (`Organization.createCustomersFromTransfers`), from payments tied to an order
-  (one is enough), after a webhook or Apply to Order. A payment linked to a hand close by
-  `linkHandPaymentToWaitingTransfer` doesn't trigger it until that sender's next payment.
-  `Customer.autoAddedAt` marks them; `GET /customers` hides those without a phone unless
-  `includeUnconfirmed=true`. Nothing links to an existing customer automatically; `POST /customers/:id/link` (`CUSTOMER_LINK`,
-  Supervisor and up, `CustomersService.linkToCustomer`) does it by hand.
-
-- `api/src/modules/moniepoint/moniepoint.service.ts`: `AMOUNT_MATCH_TOLERANCE_KOBO` = ₦50, candidates are
-  orders in `PAYABLE_STATUSES` (open, in kitchen, ready, closed unpaid) by outstanding balance;
-  `closeOrderForAutoMatch` accumulates `amountPaid` and uses `resolvePayment` with
-  `MONIEPOINT_WRITEOFF_TOLERANCE` (₦50; cash/card at the till keep `PAYMENT_WRITEOFF_TOLERANCE`, ₦1). Same
-  path for auto-matches and Apply to Order / Use this payment.
-- Close & Pay suggestions: `GET /moniepoint-unreconciled-transfers/suggestions?orderId=&amount=`
-  (`UNRECONCILED_TRANSFERS`), `suggestUnreconciledTransfersForOrder`: PENDING_REVIEW rows from the last
-  `SUGGESTION_WINDOW_MS` (12 h) within ₦50 of the amount, capped at the outstanding balance + ₦50, closest
-  first, at most 5. Applying claims the row first (`updateMany` on status) so the same payment can't be
-  applied twice; the claim is handed back if recording the payment fails.
-- Late webhook after a hand close: `linkToHandRecordedPayment`, only when no open order matched. Candidates:
-  non-auto payments on an order, `moniepointReference` null, method not MONIEPOINT_*/PAYSTACK/WALLET/
-  NO_CHARGE, amount within ₦1, created in the last `LATE_WEBHOOK_LINK_WINDOW_MS` (15 min). Exactly one →
-  claims it by setting its `moniepointReference` (atomic) and writes a RESOLVED/ORDER queue row with
-  `resolvedById` null and a note. Any type counts, including Cash: a cash payment for the exact amount in
-  the same 15 minutes could be linked by mistake, and since Dec 2026 that also changes its method (below).
-- Method override (`moniepointMethodToCorrectTo` in `hand-payment-link.ts`, used by both link directions): a
-  hand payment whose type classifies (`classifyPaymentMethod`) as cash, or as card/transfer but not the kind
-  Moniepoint reported, becomes `MONIEPOINT_POS` (CARD source) or `MONIEPOINT_TRANSFER`, with the cashier's
-  type saved in `Payment.originalPaymentMethod`. No change for an agreeing type, an `other` (unreadable)
-  name, or a `PaymentType.isComplimentary` type. No undo screen yet: the original is in the column, so a
-  wrong link can be put back by a developer. Decided with the owner 19 Dec 2026: Moniepoint is the record of
-  how the money arrived; the risk accepted is a coincidental same-amount cash sale being relabelled.
-  Why 15 min: one restaurant, 22 Nov – 13 Dec 2026, 373 hand-recorded Moniepoint payments: 20 webhooks came
-  within 10 min of the hand close (14 within 5), none at 10–30 min, later same-amount payments at chance
-  rate (same search three days earlier).
-- Hand close after the webhook (the other order of events): `linkHandPaymentToWaitingTransfer` in
-  `moniepoint/hand-payment-link.ts`, called inside the `closeWithPayment` transaction for any method except
-  WALLET and the MONIEPOINT_*/PAYSTACK/NO_CHARGE ones. It looks for queue rows with status PENDING_REVIEW,
-  `matchReason` exactly "No matching order", amount within ₦1, created in the last 15 minutes (same
-  `LATE_WEBHOOK_LINK_WINDOW_MS`). Exactly one → claims it (`updateMany` on status), marks it RESOLVED/ORDER
-  against the order, and stamps its reference on the new payment. Same caveat: any type counts, including
-  Cash. Found 14–15 Dec 2026: 4 of the first 14 days' unmatched transfers had the hand payment recorded
-  30 seconds to 28 minutes after the webhook, which the first fix could not see.
-- Why this exists (Dec 2026 look at one busy restaurant's data): about 1 in 9 Moniepoint payments were
-  being recorded by hand under a custom "Moniepoint transfer" type. Reasons: ambiguous matches staff closed
-  by hand instead of applying, the webhook arriving a minute after staff closed the order, and small
-  shortfalls (₦2.50, ₦30) topped up by hand. Most of the rest had no webhook at all (see the POS TRANSFER
-  note below).
-- Success is APPROVED, SUCCESSFUL, responseCode 00, or COMPLETED + 20000 + APPROVED (the shape of
-  Moniepoint's sample transfer; the last was being discarded until 16 Dec 2026). One transactionReference is
-  processed once per business (`reconcileOnce`); a delivery with no reference isn't de-duplicated.
-- Webhook signature is checked and logged but **not enforced** (`TODO(security)` in the controller).
-- Full onboarding and webhook troubleshooting with curl: `docs/moniepoint-onboarding.md` (parts of its
-  route-gating notes are older than the permission ladder: the pages are Cashier and up now).
-- Attach window: `AUTO_CLOSE_ATTACH_WINDOW_MS` (5 min) in `orders.service.ts`.
-- The POS TRANSFER / TRANSFER pattern is an observation, not code: seen on one account on 2026-10-30, all 12
-  event types subscribed (`docs/moniepoint-onboarding.md`, Troubleshooting). Cause unknown; question open
-  with Moniepoint support. Don't present it to customers as a fixed rule.
 </article>
 
 <article path="articles/offline-mode.md">
----
-sources:
-  - client/src/lib/offlineOrderQueue.ts
-  - client/src/hooks/useOfflineQueue.ts
-  - client/src/components/pos/OfflineQueueBanner.tsx
-  - client/src/api/orders.ts
----
-
 # Offline mode (selling when the internet drops)
 
 Status: live, POS businesses. Verified against code; not yet tested with the internet off.
@@ -2010,25 +1652,9 @@ That's expected: it must be open before the connection drops.
 
 **Wallet or Paystack payment won't work offline**
 These need a connection. Take another payment method or wait.
-
-## Internal notes (not for customers)
-
-- `client/src/lib/offlineOrderQueue.ts` (IndexedDB queue: CREATE_ORDER, ADD_ITEMS, CLOSE_ORDER; flush on
-  `online` and every 30 s; local ids `local:…` mapped to server ids), server idempotency `runIdempotent` in
-  `orders.service.ts`.
-- No service worker or persisted query cache; React Query keeps data in memory only (staleTime 5 min).
-- Phone capture isn't queued offline (owner decided against it for now).
 </article>
 
 <article path="articles/online-ordering.md">
----
-sources:
-  - api/src/modules/online-ordering/**
-  - client/src/pages/settings/OnlineOrderingPage.tsx
-  - client/src/pages/pos/OnlineOrdersPage.tsx
-  - client/src/components/pos/OnlineOrdersStrip.tsx
----
-
 # Online ordering
 
 Status: built and on production, **off for every restaurant until switched on**. Restaurant mode only.
@@ -2148,35 +1774,9 @@ Check the phone number on the order. A failed message doesn't undo the action; s
 
 **The link says the restaurant isn't taking orders**
 "This restaurant is not taking online orders": the main switch is off.
-
-## Internal notes (not for customers)
-
-- `api/src/modules/online-ordering/`: rules (`PAYMENT_WINDOW_MINUTES` 45, `MAX_CONFIRMATION_DELAY_MINUTES`
-  60, `paymentProblem`), desk (`accept` prints dockets, `decline`, `sendPendingRefunds`, `alertUnaccepted`
-  after 5 min, within 3 h), WhatsApp templates `online_order_*_v1`; the new-order one
-  (`online_order_new_v1`) has to be approved in Meta before it sends.
-- Owner's notes from 2026-12-07 said the Meta templates were pending approval and the refund webhook field
-  names were unconfirmed; check both before promising WhatsApp updates or automatic refunds.
-- Whether any restaurant has it switched on is a data question for the account lookup.
 </article>
 
 <article path="articles/orders-and-bills.md">
----
-sources:
-  - api/src/modules/orders/orders.service.ts
-  - api/src/modules/orders/orders.controller.ts
-  - api/src/modules/orders/order-charges.ts
-  - api/src/modules/orders/sale-returns.service.ts
-  - api/src/modules/orders/sale-return-math.ts
-  - api/src/modules/orders/duplicate-orders.service.ts
-  - client/src/components/pos/VoidDuplicateModal.tsx
-  - client/src/components/pos/OrderReturns.tsx
-  - client/src/pages/pos/OrderTakingPage.tsx
-  - client/src/pages/pos/OrderDetailPage.tsx
-  - client/src/pages/pos/OrdersListPage.tsx
-  - api/src/common/payment-tolerance.ts
----
-
 # Orders and bills: split, merge, move, void, discount, pay
 
 Status: live. Restaurant mode (retail sales are in `retail-checkout.md`). Verified against code; screens checked on the demo businesses
@@ -2410,37 +2010,9 @@ they print. **Email Receipt** sends the receipt to the customer's email.
 
 The order was paid by transfer, and Tarione added the payer as a customer itself. It only happens when the
 business has switched that on; see `moniepoint-and-transfers.md`.
-
-## Internal notes (not for customers)
-
-- `api/src/modules/orders/orders.service.ts`: `moveItems`, `mergeOrder`, `cancelOrder`, `undoOrder`,
-  `updateItem`, `applyDiscount`, `closeOrder`; statuses `OPEN_STATUSES`, `VOIDABLE_STATUSES`,
-  `PAYABLE_STATUSES` at the top.
-- Approval: `resolveApprover`. PIN lockout is in memory and resets on deploy.
-- Client: `client/src/pages/pos/OrderDetailPage.tsx`. Same-table split shipped in #402, merge-back in #410,
-  hiding the order − / + while ticked in #437 (1.11.5). The bill list needs a `tableId`.
-- Not checked yet: what happens to a part payment when a part-paid order is voided.
-- Returns: `SaleReturnsService.returnItems` (`api/src/modules/orders/sale-returns.service.ts`). A cash, transfer
-  or card refund is a **negative Payment** dated now, which is how the shift cash-up picks it up. Store credit
-  is a wallet `REFUND` and no Payment. The order's own `total` and `amountPaid` stay as sold: reports net returns
-  by date through `SaleReturn` (sales report builder, `pos-dashboard.service.ts`, shift summary in
-  `shifts.service.ts`). In the shift summary a wallet refund of a sale that was paid from the wallet comes off
-  "paid from wallet"; a wallet refund of any other sale shows as "Store credit issued" in the email. Returns need
-  a connection (not queued offline).
-- Void as duplicate (`DuplicateOrdersService`): payment rows are deleted and copied to `orders.voided_payments`;
-  `orders.duplicate_of_id` points at the order that stands.
 </article>
 
 <article path="articles/organization-settings.md">
----
-sources:
-  - api/src/modules/organizations/**
-  - api/src/modules/paystack/**
-  - client/src/pages/settings/OrganizationPage.tsx
-  - client/src/pages/settings/PaystackPage.tsx
-  - client/src/pages/settings/DirectorsPage.tsx
----
-
 # Organization settings
 
 Status: live. Settings → **Organization** (and the Paystack and Directors pages). Verified against code; screens checked on the demo businesses
@@ -2531,28 +2103,9 @@ Check **Boss's WhatsApp Number(s)** and **Boss's Email Address(es)**.
 
 **"Please verify your identity before changing your settlement bank account."**
 Enter the account password when asked.
-
-## Internal notes (not for customers)
-
-- `client/src/pages/settings/OrganizationPage.tsx`. Save: `PATCH /organizations/current` (SA, Adm).
-- The help text under Boss's WhatsApp Number(s) still says it's where the Dashboard's "Send via WhatsApp"
-  button sends; the code also sends the shift summary there automatically (`shifts.md`).
-- `POST /paystack/simulate-success` is public but refuses unless `NODE_ENV` is development or test. Check that
-  production sets `NODE_ENV=production`.
 </article>
 
 <article path="articles/printing.md">
----
-sources:
-  - api/src/modules/printers/**
-  - client/src/pages/settings/PrintersPage.tsx
-  - client/src/components/pos/UnprintedItemsNotice.tsx
-  - client/src/lib/printRouting.ts
-  - client/src/lib/localBillPrinting.ts
-  - client/src/lib/sendBill.ts
-  - print-agent/agent.js
----
-
 # Printing: kitchen dockets, bills and the print agent
 
 Status: live. Restaurant mode. Verified against code; screens checked on the demo businesses
@@ -2739,44 +2292,9 @@ if it should use the bill printer.
 - Tarione doesn't know whether a printer has paper or is jammed. It only knows whether the agent sent the
   job.
 - Routing is by category only. There is no routing by order type, table or individual item.
-
-## Internal notes (not for customers)
-
-- Routing: `api/src/modules/printers/printing.service.ts` `dispatchDockets`. The schema comment on
-  `MenuCategoryPrinter` says a category with no printers goes to every printer; that is **wrong**. Routing
-  is per printer, as above.
-- Docket triggers: `orders.service.ts` (`dispatchPrintDockets`, `dispatchCancellationDocket`) and
-  `online-order-desk.service.ts` (on accept).
-- Stale cutoff 10 min (`STALE_JOB_MS`); agent online window 90 s (`AGENT_ONLINE_WINDOW_MS`).
-- Automatic retry (`reportJobResult`): a failed NEW/CANCELLED docket (not a test print or bill) goes back to
-  PENDING while `attempts < MAX_DOCKET_ATTEMPTS` (3) and the job is under 10 minutes old.
-  `claimPendingJobs` holds a retried job back until `updatedAt` is `DOCKET_RETRY_DELAY_MS` (15 s) old. The
-  last error text stays on the row while it waits. The manual retry endpoint resets `attempts` to 0. A job
-  stuck in DISPATCHED (agent claimed it but never reported) is still never retried or failed out.
-- `POST /printers/print-jobs/:jobId/retry` exists but no screen calls it.
-- When no printer matches, the API only logs a warning; the customer sees nothing.
-- Claiming jobs (`claimPendingJobs`): each job is marked DISPATCHED with a conditional update on
-  `status = 'PENDING'`, and only the jobs this poll claimed are returned. Before Dec 2026 it was read-then-
-  mark, and two agents on one org printed about 1 docket in 18 twice (seen at one bar, 8–13 Dec 2026, about
-  195 jobs; the duplicates show as `attempts = 2`). Two agents still both poll; `printAgentHostname` only
-  keeps the last one, so it can't show both.
-- Platform admins can see agent version, PC name, recent jobs and the agent's log in the admin dashboard
-  (organization → Printers).
 </article>
 
 <article path="articles/reports-dashboard-business-day.md">
----
-sources:
-  - api/src/common/shift-hours.ts
-  - api/src/modules/orders/pos-dashboard.service.ts
-  - api/src/modules/pos-reports/**
-  - client/src/pages/pos/PosDashboardPage.tsx
-  - client/src/pages/pos/PosReportsPage.tsx
-  - client/src/pages/pos/SalesReportView.tsx
-  - client/src/pages/pos/ItemSalesReportView.tsx
-  - client/src/components/pos/TodayTakingsStrip.tsx
----
-
 # Reports, dashboard and the business day
 
 Status: live, POS businesses. (Invoicing reports are in `invoicing.md`.) Verified against code; screens checked on the demo businesses
@@ -2868,28 +2386,9 @@ That's intended.
 **The numbers look wrong**
 Check the period, the shift hours, and whether credit or comps are involved. **Escalate** with the period
 and the figure that looks wrong if it still doesn't add up.
-
-## Internal notes (not for customers)
-
-- Business-day helpers: `api/src/common/shift-hours.ts` (`businessDateFor`, `applyShiftHours`,
-  `periodDates`). They work in the organization's timezone (`Organization.timezone`, default
-  Africa/Lagos), not the server's (production runs on UTC). Until 1.11.3 (12 Dec 2026, PR #423) they used
-  the server clock, so the business day ran one hour behind Lagos. A customer comparing figures from before
-  that date may see first-hour sales on the previous day. The AI chat still builds its month ranges on the
-  server clock (off only in the first hour of a month).
-- Dashboard: `api/src/modules/orders/pos-dashboard.service.ts` (sales by order `closedAt`, comps excluded,
-  wallet credit split out).
-- Sales report: `api/src/modules/pos-reports/sales-report.service.ts` and `sales-report.builder.ts`
-  (definitions of gross, net, voids). Item sales: `pos-reports.service.ts`.
 </article>
 
 <article path="articles/retail-checkout.md">
----
-sources:
-  - api/src/modules/held-sales/**
-  - client/src/pages/pos/RetailCheckoutPage.tsx
----
-
 # Retail checkout and held sales (shops)
 
 Status: live, for businesses in **retail mode** (supermarkets, pharmacies). Restaurants use the order screen
@@ -2966,23 +2465,9 @@ It may have expired (older than 16 hours), been recalled at another till, or dis
 
 **The total is higher than the shelf prices**
 VAT or service charge is switched on for the business; they apply to every sale.
-
-## Internal notes (not for customers)
-
-- `client/src/pages/pos/RetailCheckoutPage.tsx` (route `/pos/order/new` picks it when `isRetail`); creates an
-  order with source "Retail Sale" then closes it with one payment method.
-- `api/src/modules/held-sales/held-sales.service.ts`: `HELD_SALE_TTL_HOURS` 16 (swept when the list is
-  opened), `MAX_HELD_PER_ORG` 50, HELD → RECALLED conditional update.
-- VAT is org-wide: there's no per-product VAT exemption.
 </article>
 
 <article path="articles/shifts.md">
----
-sources:
-  - api/src/modules/shifts/**
-  - client/src/pages/pos/ShiftPage.tsx
----
-
 # Shifts: opening and closing the till
 
 Status: live, restaurant and retail. Verified against code; screens checked on the demo businesses
@@ -3100,30 +2585,9 @@ That's intended: Cashier and up only.
 - One shift for the whole business; no per-till or per-cashier shifts.
 - A closed shift can't be reopened or edited.
 - Only Managers and up can open a shift after the fact; there's no way to close one at an earlier time.
-
-## Internal notes (not for customers)
-
-- `api/src/modules/shifts/shifts.service.ts`: `open`, `openBackdated`, `close`,
-  `paymentBreakdownDuringShift` (payments by `createdAt` plus `TOPUP` wallet transactions),
-  `sendShiftSummary` (WhatsApp template, then email; failures are logged and don't fail the close).
-- Month-to-date block only when `WHATSAPP_SHIFT_REPORT_TEMPLATE_NAME` is v3 or later (default
-  `shift_report_v3`).
-- Client: `client/src/pages/pos/ShiftPage.tsx`. The open/close forms aren't hidden from waiters; the API
-  refuses with the generic role error.
-- Wallet/credit split in the report: `shift-report-figures.ts`.
 </article>
 
 <article path="articles/tables-order-types-payment-types.md">
----
-sources:
-  - api/src/modules/tables/**
-  - api/src/modules/order-types/**
-  - api/src/modules/payment-types/**
-  - client/src/pages/pos/TablesFloorPage.tsx
-  - client/src/pages/pos/OrderTypesPage.tsx
-  - client/src/pages/pos/PaymentTypesPage.tsx
----
-
 # Tables, order types and payment types
 
 Status: live. Tables and order types are restaurant mode only; payment types are for every POS business.
@@ -3215,30 +2679,9 @@ The payment type isn't marked complimentary.
 
 **"A table / order type / payment type with this name already exists", but it isn't in the list**
 One with that name was deleted earlier; deleted ones keep their name. Use a slightly different name.
-
-## Internal notes (not for customers)
-
-- Table status changes: `api/src/modules/orders/orders.service.ts` (create, move, cancel, close; final
-  payment sets `NEEDS_CLEANING`). Tapping a Needs Cleaning table calls the status endpoint, which has no role
-  check.
-- Defaults are created the first time the business's list is read: `order-types.service.ts`
-  `seedDefaults`, `payment-types.service.ts` `seedDefaults`. Reserved payment names: `PAYSTACK`, `WALLET`.
-- Deletes are soft (`isActive: false`) for tables, order types and payment types, and the name checks
-  include deleted rows, so a deleted name can't be reused.
 </article>
 
 <article path="articles/users-and-pins.md">
----
-sources:
-  - api/src/modules/users/**
-  - api/src/modules/auth/auth.service.ts
-  - api/src/common/pin.ts
-  - client/src/pages/settings/UsersPage.tsx
-  - client/src/pages/auth/PinLogin.tsx
-  - client/src/lib/deviceOrgContext.ts
-  - client/src/components/pos/ApproverPinField.tsx
----
-
 # Users, roles and PINs
 
 Status: live. Verified against code; screens checked on the demo businesses
@@ -3350,29 +2793,9 @@ works for 1 hour.
 
 **Can't add any more users**
 The plan's user limit. Upgrade, or remove someone who's left.
-
-## Internal notes (not for customers)
-
-- `api/src/modules/users/users.service.ts`: `assertCanManageAccount`, `assertRoleMatchesModule`, user
-  limit, PIN uniqueness, soft delete (`isActive: false`).
-- PIN login: `api/src/modules/auth/auth.service.ts` `pinLogin`; 5 attempts, 5-minute lockout, kept in
-  memory per organization (resets on deploy).
-- The device's business is stored in the browser (`client/src/lib/deviceOrgContext.ts`), set on every
-  email/password sign-in.
-- Staff can belong to more than one business ("Managed from their own organization" on the Users page);
-  their PIN at each business follows the roles they hold there.
 </article>
 
 <article path="articles/year-in-review.md">
----
-sources:
-  - api/src/modules/wrapped/**
-  - api/src/modules/year-review/**
-  - client/src/pages/wrapped/**
-  - client/src/pages/year-review/**
-  - client/src/pages/settings/WrappedSettingsPage.tsx
----
-
 # Year in review (for the owner and for regulars)
 
 Status: live, **restaurants only** ("Year in review is for restaurants"). WhatsApp sending for regulars is
@@ -3444,790 +2867,749 @@ WhatsApp sending is off for the platform. Share links instead, and **escalate** 
 
 **The link says "Not found"**
 Year in review was switched off, or that diner's link was revoked.
-
-## Internal notes (not for customers)
-
-- Diner reviews: `api/src/modules/wrapped/` (`MIN_VISITS` 3, `MIN_ITEM_PRICE_NGN` 1500, trading day from
-  05:00, sender batches 20 per org and 100 per run, 48 h stale). Owner review: `api/src/modules/year-review/`.
-- Gated by `LOYALTY_CONFIGURE` (Admin) for the settings, `YEAR_IN_REVIEW_VIEW` (Admin) for the owner page.
 </article>
 
 <article path="generated/error-glossary.md">
 # Error glossary
 
-<!-- Generated by scripts/kb/generate-kb.mjs. Do not edit by hand: change the code or docs/kb/explanations/*.json, then run `node scripts/kb/generate-kb.mjs`. -->
-
-Every error message the API sends back, grouped by area. Most are shown to the user as a message on screen. `{…}` marks a part filled in at run time. "Meaning and fix" comes from `docs/kb/explanations/errors.json`, keyed by the code when there is one (`code:APPROVAL_REQUIRED`), otherwise by the message text exactly as shown here.
-
 Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 conflict.
-
-480 messages; 10 have a meaning and fix.
 
 ## ai
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| AI features are not configured on this environment (DEEPSEEK_API_KEY missing) | 503 |  |  | `modules/ai/ai.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
 
 ## auth
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| Account is deactivated | 401 |  |  | `modules/auth/auth.service.ts` |
-| Invalid PIN | 401 |  |  | `modules/auth/auth.service.ts` |
-| Invalid email or password | 401 |  |  | `modules/auth/auth.service.ts` |
-| Invalid or expired reset link | 400 |  |  | `modules/auth/auth.service.ts` |
-| Invalid token | 400 |  |  | `modules/auth/auth.service.ts` |
-| Invalid token type | 400 |  |  | `modules/auth/auth.service.ts` |
-| Invalid verification token | 400 |  |  | `modules/auth/auth.service.ts` |
-| Not in a "View as" session | 400 |  |  | `modules/auth/impersonation.controller.ts` |
-| Organization name already taken | 409 |  |  | `modules/auth/auth.service.ts` |
-| Organization not found | 404 |  |  | `modules/auth/auth.service.ts` |
-| Platform admin access required | 401 |  |  | `modules/auth/auth.service.ts` |
-| Please check your email for an activation link to set your password | 401 |  |  | `modules/auth/auth.service.ts` |
-| Please verify your email before logging in | 401 |  |  | `modules/auth/auth.service.ts` |
-| This "View as" session has ended or expired | 401 |  |  | `modules/auth/strategies/jwt.strategy.ts` |
-| This invitation link has expired. Please ask your admin to resend the invite. | 400 |  |  | `modules/auth/auth.service.ts` |
-| This reset link has already been used | 400 |  |  | `modules/auth/auth.service.ts` |
-| This reset link has expired. Please request a new one. | 400 |  |  | `modules/auth/auth.service.ts` |
-| This token has already been used | 400 |  |  | `modules/auth/auth.service.ts` |
-| This verification link has expired. Please request a new one. | 400 |  |  | `modules/auth/auth.service.ts` |
-| Too many attempts — try again in a few minutes | 401 |  |  | `modules/auth/auth.service.ts` |
-| User not found | 400 |  |  | `modules/auth/auth.service.ts` |
-| User not found or inactive | 401 |  |  | `modules/auth/auth.service.ts` |
-| User not found, inactive, or no longer a member of this organization | 401 |  |  | `modules/auth/strategies/jwt.strategy.ts` |
-| Verify your email address before creating another organization | 403 |  |  | `modules/auth/auth.service.ts` |
-| You already have an account with this email. Sign in, then use "New organization" in the menu under your name to add another business. | 409 |  |  | `modules/auth/auth.service.ts` |
-| You can't create an organization while viewing as another org | 403 |  |  | `modules/auth/auth.service.ts` |
-| You do not have access to this organization | 401 |  |  | `modules/auth/auth.service.ts` |
-| Your account uses Google Sign-In. We've emailed you a link to set a password. | 401 |  |  | `modules/auth/auth.service.ts` |
-| Your setup access to this business has ended | 403 |  |  | `modules/auth/auth.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| Account is deactivated | 401 |  |  |
+| Invalid PIN | 401 |  |  |
+| Invalid email or password | 401 |  |  |
+| Invalid or expired reset link | 400 |  |  |
+| Invalid token | 400 |  |  |
+| Invalid token type | 400 |  |  |
+| Invalid verification token | 400 |  |  |
+| Not in a "View as" session | 400 |  |  |
+| Organization name already taken | 409 |  |  |
+| Organization not found | 404 |  |  |
+| Platform admin access required | 401 |  |  |
+| Please check your email for an activation link to set your password | 401 |  |  |
+| Please verify your email before logging in | 401 |  |  |
+| This "View as" session has ended or expired | 401 |  |  |
+| This invitation link has expired. Please ask your admin to resend the invite. | 400 |  |  |
+| This reset link has already been used | 400 |  |  |
+| This reset link has expired. Please request a new one. | 400 |  |  |
+| This token has already been used | 400 |  |  |
+| This verification link has expired. Please request a new one. | 400 |  |  |
+| Too many attempts — try again in a few minutes | 401 |  |  |
+| User not found | 400 |  |  |
+| User not found or inactive | 401 |  |  |
+| User not found, inactive, or no longer a member of this organization | 401 |  |  |
+| Verify your email address before creating another organization | 403 |  |  |
+| You already have an account with this email. Sign in, then use "New organization" in the menu under your name to add another business. | 409 |  |  |
+| You can't create an organization while viewing as another org | 403 |  |  |
+| You do not have access to this organization | 401 |  |  |
+| Your account uses Google Sign-In. We've emailed you a link to set a password. | 401 |  |  |
+| Your setup access to this business has ended | 403 |  |  |
 
 ## clients
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| Client not found | 404 |  |  | `modules/clients/clients.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| Client not found | 404 |  |  |
 
 ## collection
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| "{locked.name}" is locked, so its credits can no longer be revoked | 409 |  |  | `modules/collection/collection.service.ts` |
-| A locked period cannot be changed | 409 |  |  | `modules/collection/collection.service.ts` |
-| Collection period not found | 404 |  |  | `modules/collection/collection.service.ts` |
-| Credit not found | 404 |  |  | `modules/collection/collection.service.ts` |
-| End date must not be before the start date | 400 |  |  | `modules/collection/collection.service.ts` |
-| Invalid date | 400 |  |  | `modules/collection/collection.service.ts` |
-| Organization not found | 404 |  |  | `modules/collection/collection.service.ts` |
-| Reward threshold must be at least the minimum | 400 |  |  | `modules/collection/collection.service.ts` |
-| Staff member not found | 404 |  |  | `modules/collection/collection.service.ts` |
-| These dates overlap the existing period "{clash.name}" | 409 |  |  | `modules/collection/collection.service.ts` |
-| This credit is already revoked | 409 |  |  | `modules/collection/collection.service.ts` |
-| This period has not ended yet — it can be locked from the day after its end date | 409 |  |  | `modules/collection/collection.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| "{locked.name}" is locked, so its credits can no longer be revoked | 409 |  |  |
+| A locked period cannot be changed | 409 |  |  |
+| Collection period not found | 404 |  |  |
+| Credit not found | 404 |  |  |
+| End date must not be before the start date | 400 |  |  |
+| Invalid date | 400 |  |  |
+| Organization not found | 404 |  |  |
+| Reward threshold must be at least the minimum | 400 |  |  |
+| Staff member not found | 404 |  |  |
+| These dates overlap the existing period "{clash.name}" | 409 |  |  |
+| This credit is already revoked | 409 |  |  |
+| This period has not ended yet — it can be locked from the day after its end date | 409 |  |  |
 
 ## common
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| A request with this clientRequestId is already being processed — retry shortly | 409 |  |  | `common/idempotent.ts` |
-| Invoicing-only is no longer offered — use POS + Invoicing (BOTH) instead | 400 |  |  | `common/org-modules.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| A request with this clientRequestId is already being processed — retry shortly | 409 |  |  |
+| Invoicing-only is no longer offered — use POS + Invoicing (BOTH) instead | 400 |  |  |
 
 ## common/guards
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| (text set at run time) | 403 | `OWNER_ONLY` |  | `common/guards/setup-access.guard.ts` |
-| Invalid or expired token | 401 |  |  | `common/guards/jwt-auth.guard.ts` |
-| Organization not found | 403 |  |  | `common/guards/module.guard.ts`, `common/guards/plan.guard.ts`, `common/guards/subscription-read-only.guard.ts` |
-| Platform admin access required | 403 |  |  | `common/guards/platform-admin.guard.ts` |
-| Platform manager access required | 403 |  |  | `common/guards/platform-manager.guard.ts` |
-| This action requires one of the following roles: {requiredRoles.join(', ')} | 403 |  |  | `common/guards/roles.guard.ts` |
-| This feature requires a {requiredPlans[0]} plan or higher | 403 | `PLAN_UPGRADE_REQUIRED` |  | `common/guards/plan.guard.ts` |
-| This feature requires the {requiredModules[0]} module | 403 | `MODULE_NOT_ENABLED` |  | `common/guards/module.guard.ts` |
-| User not found | 403 |  |  | `common/guards/module.guard.ts`, `common/guards/plan.guard.ts`, `common/guards/roles.guard.ts` |
-| You're viewing this organization in read-only mode. Changes aren't allowed. | 403 | `IMPERSONATION_READ_ONLY` |  | `common/guards/impersonation-read-only.guard.ts` |
-| Your subscription has expired. The system is in read-only mode. Please renew your subscription to perform this action. | 403 | `SUBSCRIPTION_EXPIRED_READ_ONLY` | The subscription or trial has ended, so nothing can be saved, including orders and payments. An admin renews under Billing & Plans; saving works again within about 30 seconds. | `common/guards/subscription-read-only.guard.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| (text set at run time) | 403 | `OWNER_ONLY` |  |
+| Invalid or expired token | 401 |  |  |
+| Organization not found | 403 |  |  |
+| Platform admin access required | 403 |  |  |
+| Platform manager access required | 403 |  |  |
+| This action requires one of the following roles: {requiredRoles.join(', ')} | 403 |  |  |
+| This feature requires a {requiredPlans[0]} plan or higher | 403 | `PLAN_UPGRADE_REQUIRED` |  |
+| This feature requires the {requiredModules[0]} module | 403 | `MODULE_NOT_ENABLED` |  |
+| User not found | 403 |  |  |
+| You're viewing this organization in read-only mode. Changes aren't allowed. | 403 | `IMPERSONATION_READ_ONLY` |  |
+| Your subscription has expired. The system is in read-only mode. Please renew your subscription to perform this action. | 403 | `SUBSCRIPTION_EXPIRED_READ_ONLY` | The subscription or trial has ended, so nothing can be saved, including orders and payments. An admin renews under Billing & Plans; saving works again within about 30 seconds. |
 
 ## customers
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| (text set at run time) | 400 | `PHONE_INVALID` |  | `modules/customers/phone-capture.service.ts` |
-| A customer with this phone number already exists | 409 |  |  | `modules/customers/phone-capture.service.ts` |
-| Add a phone number first | 400 |  |  | `modules/customers/customers.service.ts` |
-| Collected by must be an active staff member of this organization | 400 |  |  | `modules/customers/phone-capture.service.ts` |
-| Customer already exists | 409 | `PHONE_EXISTS` |  | `modules/customers/phone-capture.service.ts` |
-| Customer not found | 404 |  |  | `modules/customers/customers.service.ts`, `modules/customers/phone-capture.service.ts` |
-| Link to a customer you added, not another one from a transfer | 400 |  |  | `modules/customers/customers.service.ts` |
-| Only a customer added from a transfer, with no phone number or wallet history, can be linked | 400 |  |  | `modules/customers/customers.service.ts` |
-| Pick a different customer | 400 |  |  | `modules/customers/customers.service.ts` |
-| This customer has just been linked or removed | 400 |  |  | `modules/customers/customers.service.ts` |
-| capturedAt is outside the allowed window | 400 |  |  | `modules/customers/phone-capture.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| (text set at run time) | 400 | `PHONE_INVALID` |  |
+| A customer with this phone number already exists | 409 |  |  |
+| Add a phone number first | 400 |  |  |
+| Collected by must be an active staff member of this organization | 400 |  |  |
+| Customer already exists | 409 | `PHONE_EXISTS` |  |
+| Customer not found | 404 |  |  |
+| Link to a customer you added, not another one from a transfer | 400 |  |  |
+| Only a customer added from a transfer, with no phone number or wallet history, can be linked | 400 |  |  |
+| Pick a different customer | 400 |  |  |
+| This customer has just been linked or removed | 400 |  |  |
+| capturedAt is outside the allowed window | 400 |  |  |
 
 ## delivery-areas
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| Choose one price for {name} | 400 |  |  | `modules/delivery-areas/delivery-areas.service.ts` |
-| Delivery area not found | 404 |  |  | `modules/delivery-areas/delivery-areas.service.ts` |
-| Enter the name of the area | 400 |  |  | `modules/delivery-areas/delivery-areas.service.ts` |
-| You already have an area with that name | 409 |  |  | `modules/delivery-areas/delivery-areas.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| Choose one price for {name} | 400 |  |  |
+| Delivery area not found | 404 |  |  |
+| Enter the name of the area | 400 |  |  |
+| You already have an area with that name | 409 |  |  |
 
 ## demo
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| A demo reset is already running | 400 |  |  | `modules/demo/demo-seed.service.ts` |
-| A pharmacy demo reset is already running | 400 |  |  | `modules/demo/pharmacy-seed.service.ts` |
-| A supermarket demo reset is already running | 400 |  |  | `modules/demo/supermarket-seed.service.ts` |
-| Demo admin login is missing — run a demo reset | 400 |  |  | `modules/demo/demo-seed.service.ts` |
-| Demo organization not created yet — call POST /platform/demo/reset | 404 |  |  | `modules/demo/demo.controller.ts` |
-| Demo pharmacy admin login is missing — run a pharmacy demo reset | 400 |  |  | `modules/demo/pharmacy-seed.service.ts` |
-| Demo pharmacy not created yet — call POST /platform/demo/pharmacy/reset | 404 |  |  | `modules/demo/pharmacy.controller.ts` |
-| Demo supermarket admin login is missing — run a supermarket demo reset | 400 |  |  | `modules/demo/supermarket-seed.service.ts` |
-| Demo supermarket not created yet — call POST /platform/demo/supermarket/reset | 404 |  |  | `modules/demo/supermarket.controller.ts` |
-| Organization {existing.id} has the demo slug but is not a test account — refusing to reset it | 400 |  |  | `modules/demo/demo-seed.service.ts`, `modules/demo/pharmacy-seed.service.ts`, `modules/demo/supermarket-seed.service.ts` |
-| {DEMO_ADMIN_EMAIL} already belongs to another organization | 400 |  |  | `modules/demo/demo-seed.service.ts` |
-| {PHARMACY_ADMIN_EMAIL} already belongs to another organization | 400 |  |  | `modules/demo/pharmacy-seed.service.ts` |
-| {SUPERMARKET_ADMIN_EMAIL} already belongs to another organization | 400 |  |  | `modules/demo/supermarket-seed.service.ts` |
-| {email} already belongs to another organization | 400 |  |  | `modules/demo/pharmacy-seed.service.ts`, `modules/demo/supermarket-seed.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| A demo reset is already running | 400 |  |  |
+| A pharmacy demo reset is already running | 400 |  |  |
+| A supermarket demo reset is already running | 400 |  |  |
+| Demo admin login is missing — run a demo reset | 400 |  |  |
+| Demo organization not created yet — call POST /platform/demo/reset | 404 |  |  |
+| Demo pharmacy admin login is missing — run a pharmacy demo reset | 400 |  |  |
+| Demo pharmacy not created yet — call POST /platform/demo/pharmacy/reset | 404 |  |  |
+| Demo supermarket admin login is missing — run a supermarket demo reset | 400 |  |  |
+| Demo supermarket not created yet — call POST /platform/demo/supermarket/reset | 404 |  |  |
+| Organization {existing.id} has the demo slug but is not a test account — refusing to reset it | 400 |  |  |
+| {DEMO_ADMIN_EMAIL} already belongs to another organization | 400 |  |  |
+| {PHARMACY_ADMIN_EMAIL} already belongs to another organization | 400 |  |  |
+| {SUPERMARKET_ADMIN_EMAIL} already belongs to another organization | 400 |  |  |
+| {email} already belongs to another organization | 400 |  |  |
 
 ## expenses
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| Category not found | 404 |  |  | `modules/expenses/expenses.service.ts` |
-| Category with this name already exists | 409 |  |  | `modules/expenses/expenses.service.ts` |
-| Expense not found | 404 |  |  | `modules/expenses/expenses.service.ts` |
-| Vendor not found | 404 |  |  | `modules/expenses/expenses.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| Category not found | 404 |  |  |
+| Category with this name already exists | 409 |  |  |
+| Expense not found | 404 |  |  |
+| Vendor not found | 404 |  |  |
 
 ## feed
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| Accounting feed is not configured | 503 |  |  | `modules/feed/accounting-feed.guard.ts` |
-| Invalid or missing accounting feed token | 401 |  |  | `modules/feed/accounting-feed.guard.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| Accounting feed is not configured | 503 |  |  |
+| Invalid or missing accounting feed token | 401 |  |  |
 
 ## google-sheets
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| Google Sheets credentials are not configured | 500 |  |  | `modules/google-sheets/google-sheets.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| Google Sheets credentials are not configured | 500 |  |  |
 
 ## group-dashboard
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| All businesses is not available while viewing as another business | 403 |  |  | `modules/group-dashboard/group-dashboard.controller.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| All businesses is not available while viewing as another business | 403 |  |  |
 
 ## held-sales
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| Customer not found | 400 |  |  | `modules/held-sales/held-sales.service.ts` |
-| Held sale not found | 404 |  |  | `modules/held-sales/held-sales.service.ts` |
-| One or more items in this cart no longer exist | 400 |  |  | `modules/held-sales/held-sales.service.ts` |
-| There are already {MAX_HELD_PER_ORG} held sales — recall or discard some before holding another | 400 |  |  | `modules/held-sales/held-sales.service.ts` |
-| This sale has already been picked up at another till | 409 |  |  | `modules/held-sales/held-sales.service.ts` |
-| This sale has already been picked up or discarded | 409 |  |  | `modules/held-sales/held-sales.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| Customer not found | 400 |  |  |
+| Held sale not found | 404 |  |  |
+| One or more items in this cart no longer exist | 400 |  |  |
+| There are already {MAX_HELD_PER_ORG} held sales — recall or discard some before holding another | 400 |  |  |
+| This sale has already been picked up at another till | 409 |  |  |
+| This sale has already been picked up or discarded | 409 |  |  |
 
 ## inventory
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| An inventory item with this barcode already exists | 409 |  |  | `modules/inventory/inventory.service.ts` |
-| An inventory item with this name already exists | 409 |  |  | `modules/inventory/inventory.service.ts` |
-| CSV header must include a "name" column | 400 |  |  | `modules/inventory/inventory.service.ts` |
-| CSV must have a header row and at least one data row | 400 |  |  | `modules/inventory/inventory.service.ts` |
-| Cannot delete an inventory item with active reservations. Cancel the related invoices first. | 400 |  |  | `modules/inventory/inventory.service.ts` |
-| Cannot reduce stock below 0. Current stock: {currentOnHand} | 400 |  |  | `modules/inventory/inventory.service.ts` |
-| Inventory item not found | 404 |  |  | `modules/inventory/inventory.service.ts` |
-| No file uploaded | 400 |  |  | `modules/inventory/inventory.controller.ts` |
-| No item found for this barcode | 404 |  |  | `modules/inventory/inventory.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| An inventory item with this barcode already exists | 409 |  |  |
+| An inventory item with this name already exists | 409 |  |  |
+| CSV header must include a "name" column | 400 |  |  |
+| CSV must have a header row and at least one data row | 400 |  |  |
+| Cannot delete an inventory item with active reservations. Cancel the related invoices first. | 400 |  |  |
+| Cannot reduce stock below 0. Current stock: {currentOnHand} | 400 |  |  |
+| Inventory item not found | 404 |  |  |
+| No file uploaded | 400 |  |  |
+| No item found for this barcode | 404 |  |  |
 
 ## invoice-collections
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| No pending reminder with that id | 404 |  |  | `modules/invoice-collections/invoice-collections.service.ts` |
-| Reminder not found | 404 |  |  | `modules/invoice-collections/invoice-collections.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| No pending reminder with that id | 404 |  |  |
+| Reminder not found | 404 |  |  |
 
 ## invoices
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| A service item with this name already exists | 409 |  |  | `modules/invoices/invoices.service.ts` |
-| Cannot cancel an invoice that has received payment | 400 |  |  | `modules/invoices/invoices.service.ts` |
-| Cannot delete an invoice that has received payment | 400 |  |  | `modules/invoices/invoices.service.ts` |
-| Client does not have an email address | 400 |  |  | `modules/invoices/invoices.service.ts` |
-| Client has not opted in to WhatsApp messages | 400 |  |  | `modules/invoices/invoices.service.ts` |
-| Client not found | 404 |  |  | `modules/invoices/invoices.service.ts` |
-| Installment percentages must add up to 100% (got {totalPercentage}%) | 400 |  |  | `modules/invoices/invoices.service.ts` |
-| Invoice is not in draft status | 400 |  |  | `modules/invoices/invoices.service.ts` |
-| Invoice not found | 404 |  |  | `modules/invoices/invoice-write-off.service.ts`, `modules/invoices/invoices.service.ts` |
-| Menu item not found | 400 |  |  | `modules/invoices/invoices.service.ts` |
-| Nothing has been paid on this invoice. Cancel it instead. | 400 |  |  | `modules/invoices/invoice-write-off.service.ts` |
-| Only an invoice that has been sent and still has a balance can be written off | 400 |  |  | `modules/invoices/invoice-write-off.service.ts` |
-| Only draft invoices can be deleted | 403 |  |  | `modules/invoices/invoices.service.ts` |
-| Only draft invoices can be edited | 403 |  |  | `modules/invoices/invoices.service.ts` |
-| Reminders can only be sent for SENT or OVERDUE invoices | 400 |  |  | `modules/invoices/invoices.service.ts` |
-| Service item not found | 404 |  |  | `modules/invoices/invoices.service.ts` |
-| Short link has expired | 404 |  |  | `modules/invoices/invoices.service.ts` |
-| Short link not found | 404 |  |  | `modules/invoices/invoices.service.ts` |
-| The amount must be between 0.01 and the balance of {balance} | 400 |  |  | `modules/invoices/invoice-write-off.service.ts` |
-| The invoice changed while you were writing it off. Please try again. | 409 |  |  | `modules/invoices/invoice-write-off.service.ts` |
-| This invoice has no balance to write off | 400 |  |  | `modules/invoices/invoice-write-off.service.ts` |
-| This invoice is cancelled | 400 |  |  | `modules/invoices/invoice-write-off.service.ts` |
-| This write-off has already been reversed | 400 |  |  | `modules/invoices/invoice-write-off.service.ts` |
-| Write-off not found | 404 |  |  | `modules/invoices/invoice-write-off.service.ts` |
-| Your {effectivePlan} plan allows up to {limits.maxInvoicesPerMonth} invoices per month. Please upgrade to create more. | 403 | `INVOICE_LIMIT_REACHED` |  | `modules/invoices/invoices.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| A service item with this name already exists | 409 |  |  |
+| Cannot cancel an invoice that has received payment | 400 |  |  |
+| Cannot delete an invoice that has received payment | 400 |  |  |
+| Client does not have an email address | 400 |  |  |
+| Client has not opted in to WhatsApp messages | 400 |  |  |
+| Client not found | 404 |  |  |
+| Installment percentages must add up to 100% (got {totalPercentage}%) | 400 |  |  |
+| Invoice is not in draft status | 400 |  |  |
+| Invoice not found | 404 |  |  |
+| Menu item not found | 400 |  |  |
+| Nothing has been paid on this invoice. Cancel it instead. | 400 |  |  |
+| Only an invoice that has been sent and still has a balance can be written off | 400 |  |  |
+| Only draft invoices can be deleted | 403 |  |  |
+| Only draft invoices can be edited | 403 |  |  |
+| Reminders can only be sent for SENT or OVERDUE invoices | 400 |  |  |
+| Service item not found | 404 |  |  |
+| Short link has expired | 404 |  |  |
+| Short link not found | 404 |  |  |
+| The amount must be between 0.01 and the balance of {balance} | 400 |  |  |
+| The invoice changed while you were writing it off. Please try again. | 409 |  |  |
+| This invoice has no balance to write off | 400 |  |  |
+| This invoice is cancelled | 400 |  |  |
+| This write-off has already been reversed | 400 |  |  |
+| Write-off not found | 404 |  |  |
+| Your {effectivePlan} plan allows up to {limits.maxInvoicesPerMonth} invoices per month. Please upgrade to create more. | 403 | `INVOICE_LIMIT_REACHED` |  |
 
 ## leaderboard
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| Organization not found | 404 |  |  | `modules/leaderboard/leaderboard.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| Organization not found | 404 |  |  |
 
 ## loyalty
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| "{d.name}" needs at least one item or category | 400 |  |  | `modules/loyalty/loyalty.service.ts` |
-| (text set at run time) | 400 | `PHONE_INVALID` |  | `modules/loyalty/loyalty.service.ts` |
-| A discount category is not one of this organization's categories | 400 |  |  | `modules/loyalty/loyalty.service.ts` |
-| A discount item is not on this organization's menu | 400 |  |  | `modules/loyalty/loyalty.service.ts` |
-| A reward item is not on this organization's menu | 400 |  |  | `modules/loyalty/loyalty.service.ts` |
-| Add at least one reward before switching loyalty on | 400 |  |  | `modules/loyalty/loyalty.service.ts` |
-| Confirm the customer agrees to receive loyalty offers and rewards | 400 | `LOYALTY_CONSENT_REQUIRED` |  | `modules/loyalty/loyalty.service.ts` |
-| Customer not found | 404 |  |  | `modules/loyalty/loyalty.service.ts` |
-| Dates must be YYYY-MM-DD | 400 |  |  | `modules/loyalty/loyalty.reports.service.ts` |
-| Enter the customer's name | 400 | `LOYALTY_NAME_REQUIRED` |  | `modules/loyalty/loyalty.service.ts` |
-| Enter the customer's phone number | 400 |  |  | `modules/loyalty/loyalty.service.ts` |
-| Loyalty is not switched on | 400 | `LOYALTY_OFF` |  | `modules/loyalty/loyalty.service.ts` |
-| Loyalty is only available for restaurant organizations | 400 |  |  | `modules/loyalty/loyalty.service.ts` |
-| Member discount not found | 404 |  |  | `modules/loyalty/loyalty.service.ts` |
-| Message not found | 404 |  |  | `modules/loyalty/loyalty.service.ts` |
-| Reward rule not found | 404 |  |  | `modules/loyalty/loyalty.service.ts` |
-| The start date is after the end date | 400 |  |  | `modules/loyalty/loyalty.reports.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| "{d.name}" needs at least one item or category | 400 |  |  |
+| (text set at run time) | 400 | `PHONE_INVALID` |  |
+| A discount category is not one of this organization's categories | 400 |  |  |
+| A discount item is not on this organization's menu | 400 |  |  |
+| A reward item is not on this organization's menu | 400 |  |  |
+| Add at least one reward before switching loyalty on | 400 |  |  |
+| Confirm the customer agrees to receive loyalty offers and rewards | 400 | `LOYALTY_CONSENT_REQUIRED` |  |
+| Customer not found | 404 |  |  |
+| Dates must be YYYY-MM-DD | 400 |  |  |
+| Enter the customer's name | 400 | `LOYALTY_NAME_REQUIRED` |  |
+| Enter the customer's phone number | 400 |  |  |
+| Loyalty is not switched on | 400 | `LOYALTY_OFF` |  |
+| Loyalty is only available for restaurant organizations | 400 |  |  |
+| Member discount not found | 404 |  |  |
+| Message not found | 404 |  |  |
+| Reward rule not found | 404 |  |  |
+| The start date is after the end date | 400 |  |  |
 
 ## menu
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| A menu category with this name already exists | 409 |  |  | `modules/menu/menu.service.ts` |
-| A menu item with this name already exists | 409 |  |  | `modules/menu/menu.service.ts` |
-| An item cannot be its own takeout pack | 400 |  |  | `modules/menu/menu.service.ts` |
-| Menu category not found | 404 |  |  | `modules/menu/menu.service.ts` |
-| Menu item not found | 404 |  |  | `modules/menu/menu.service.ts` |
-| One or more inventory items not found | 404 |  |  | `modules/menu/menu.service.ts` |
-| One or more menu categories not found | 404 |  |  | `modules/menu/menu.service.ts` |
-| That takeout pack is not on your menu | 400 |  |  | `modules/menu/menu.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| A menu category with this name already exists | 409 |  |  |
+| A menu item with this name already exists | 409 |  |  |
+| An item cannot be its own takeout pack | 400 |  |  |
+| Menu category not found | 404 |  |  |
+| Menu item not found | 404 |  |  |
+| One or more inventory items not found | 404 |  |  |
+| One or more menu categories not found | 404 |  |  |
+| That takeout pack is not on your menu | 400 |  |  |
 
 ## moniepoint
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| Connect Moniepoint first. | 400 |  |  | `modules/moniepoint/missed-notifications.service.ts` |
-| Failed to communicate with Moniepoint | 500 |  |  | `modules/moniepoint/moniepoint.service.ts` |
-| Invalid JSON payload | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
-| MONIEPOINT_WEBHOOK_BASE_URL is not configured for this environment | 500 |  |  | `modules/moniepoint/moniepoint.service.ts` |
-| Moniepoint POS is not set up for this organization | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
-| Moniepoint didn't answer. Try again shortly. | 400 |  |  | `modules/moniepoint/missed-notifications.service.ts` |
-| Moniepoint refused the request: {data?.message \|\| response.status} | 400 |  |  | `modules/moniepoint/missed-notifications.service.ts` |
-| Moniepoint rejected this API key ({reason}).{hint} | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
-| No Moniepoint business is selected for this organization. Click Change Credentials, re-enter your API key and pick your business. | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
-| Order not found | 404 |  |  | `modules/moniepoint/moniepoint.service.ts` |
-| Organization not found | 404 |  |  | `modules/moniepoint/moniepoint.service.ts` |
-| Pick up to {MAX_DAYS} days, with the first date before the last. | 400 |  |  | `modules/moniepoint/missed-notifications.service.ts` |
-| That business is not linked to this API key. Pick one of the businesses listed for it. | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
-| This API key is valid but has no Moniepoint businesses linked to it. | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
-| This payment has just been applied by someone else | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
-| This transfer is already {transfer.status.toLowerCase()} | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
-| Unreconciled transfer not found | 404 |  |  | `modules/moniepoint/moniepoint.service.ts` |
-| {business.businessName} is already connected to another Tarione organization. | 400 |  |  | `modules/moniepoint/moniepoint.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| Connect Moniepoint first. | 400 |  |  |
+| Failed to communicate with Moniepoint | 500 |  |  |
+| Invalid JSON payload | 400 |  |  |
+| Moniepoint POS is not set up for this organization | 400 |  |  |
+| Moniepoint didn't answer. Try again shortly. | 400 |  |  |
+| Moniepoint refused the request: {data?.message \|\| response.status} | 400 |  |  |
+| Moniepoint rejected this API key ({reason}).{hint} | 400 |  |  |
+| No Moniepoint business is selected for this organization. Click Change Credentials, re-enter your API key and pick your business. | 400 |  |  |
+| Order not found | 404 |  |  |
+| Organization not found | 404 |  |  |
+| Pick up to {MAX_DAYS} days, with the first date before the last. | 400 |  |  |
+| That business is not linked to this API key. Pick one of the businesses listed for it. | 400 |  |  |
+| This API key is valid but has no Moniepoint businesses linked to it. | 400 |  |  |
+| This payment has just been applied by someone else | 400 |  |  |
+| This transfer is already {transfer.status.toLowerCase()} | 400 |  |  |
+| Unreconciled transfer not found | 404 |  |  |
+| {business.businessName} is already connected to another Tarione organization. | 400 |  |  |
 
 ## online-ordering
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| "{dish.name}" is currently unavailable | 400 |  |  | `modules/online-ordering/online-ordering.service.ts` |
-| Accept the order first, or it has already been marked | 400 |  |  | `modules/online-ordering/online-order-desk.service.ts` |
-| An item is no longer on the menu | 400 |  |  | `modules/online-ordering/online-ordering.service.ts` |
-| Choose your delivery area | 400 |  |  | `modules/online-ordering/online-ordering.service.ts` |
-| Enter a delivery address | 400 |  |  | `modules/online-ordering/online-ordering.service.ts` |
-| Enter your name | 400 |  |  | `modules/online-ordering/online-ordering.service.ts` |
-| Nothing to refund on this order | 400 |  |  | `modules/online-ordering/online-order-desk.service.ts` |
-| Online order not found | 404 |  |  | `modules/online-ordering/online-order-desk.service.ts` |
-| Online ordering is for restaurants | 400 |  |  | `modules/online-ordering/online-ordering.service.ts` |
-| Online orders are taken from {settings.opensAt} to {settings.closesAt} | 400 |  |  | `modules/online-ordering/online-ordering.service.ts` |
-| Order not found | 404 |  |  | `modules/online-ordering/online-ordering.service.ts` |
-| Set up Paystack before switching on online ordering | 400 |  |  | `modules/online-ordering/online-ordering.service.ts` |
-| This checkout can no longer be used. Start the order again. | 409 |  |  | `modules/online-ordering/online-ordering.service.ts` |
-| This order has already been handled | 400 |  |  | `modules/online-ordering/online-order-desk.service.ts` |
-| This order is already being placed | 409 |  |  | `modules/online-ordering/online-ordering.service.ts` |
-| This restaurant is not taking online orders | 404 |  |  | `modules/online-ordering/online-ordering.service.ts` |
-| {delivery ? 'Delivery' : 'Pickup'} is not available | 400 |  |  | `modules/online-ordering/online-ordering.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| "{dish.name}" is currently unavailable | 400 |  |  |
+| Accept the order first, or it has already been marked | 400 |  |  |
+| An item is no longer on the menu | 400 |  |  |
+| Choose your delivery area | 400 |  |  |
+| Enter a delivery address | 400 |  |  |
+| Enter your name | 400 |  |  |
+| Nothing to refund on this order | 400 |  |  |
+| Online order not found | 404 |  |  |
+| Online ordering is for restaurants | 400 |  |  |
+| Online orders are taken from {settings.opensAt} to {settings.closesAt} | 400 |  |  |
+| Order not found | 404 |  |  |
+| Set up Paystack before switching on online ordering | 400 |  |  |
+| This checkout can no longer be used. Start the order again. | 409 |  |  |
+| This order has already been handled | 400 |  |  |
+| This order is already being placed | 409 |  |  |
+| This restaurant is not taking online orders | 404 |  |  |
+| {delivery ? 'Delivery' : 'Pickup'} is not available | 400 |  |  |
 
 ## order-types
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| "{name}" is not a valid order type for this organization | 400 |  |  | `modules/order-types/order-types.service.ts` |
-| An order type with this name already exists | 409 |  |  | `modules/order-types/order-types.service.ts` |
-| No active order type is configured to require a table | 400 |  |  | `modules/order-types/order-types.service.ts` |
-| Order type not found | 404 |  |  | `modules/order-types/order-types.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| "{name}" is not a valid order type for this organization | 400 |  |  |
+| An order type with this name already exists | 409 |  |  |
+| No active order type is configured to require a table | 400 |  |  |
+| Order type not found | 404 |  |  |
 
 ## orders
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| "{dto.paymentMethod}" is not a valid payment method for this organization | 400 |  |  | `modules/orders/orders.service.ts` |
-| "{inventoryItem.name}" is not set up for direct sale (no sell price) | 400 |  |  | `modules/orders/orders.service.ts` |
-| "{item.itemName}" is a free loyalty reward and can't be returned | 400 |  |  | `modules/orders/sale-returns.service.ts` |
-| "{item.itemName}" is a loyalty reward and cannot be moved | 400 |  |  | `modules/orders/orders.service.ts` |
-| "{menuItem.name}" is currently unavailable | 400 |  |  | `modules/orders/orders.service.ts` |
-| A customer must be attached to the order to pay from their wallet | 400 |  |  | `modules/orders/orders.service.ts` |
-| A loyalty reward item is always quantity 1 | 400 |  |  | `modules/orders/orders.service.ts` |
-| A paid order can only be changed on the same business day | 400 | `PAID_ORDER_LOCKED` |  | `modules/orders/orders.service.ts` |
-| A receipt can only be emailed once the order is paid | 400 |  |  | `modules/orders/orders.controller.ts` |
-| A supervisor or manager needs to approve this with their PIN | 403 | `APPROVAL_REQUIRED` | A cashier tried to void, discount or remove an item. A supervisor or manager types their PIN to approve it. | `modules/orders/orders.service.ts` |
-| Amount exceeds the remaining balance of {remaining} | 400 |  | The payment entered is more than what's left on the bill. Enter the remaining amount or less. | `modules/orders/orders.service.ts` |
-| An order can't be a duplicate of itself | 400 |  |  | `modules/orders/duplicate-orders.service.ts` |
-| An order with a discount applied cannot be merged — clear the discount first | 400 |  |  | `modules/orders/orders.service.ts` |
-| Approval required | 403 |  |  | `modules/orders/orders.service.ts` |
-| Attach a loyalty member to the order first | 400 | `NOT_A_MEMBER` |  | `modules/orders/orders.service.ts` |
-| Attach the loyalty member to the order first | 400 | `REWARD_NO_CUSTOMER` |  | `modules/orders/orders.service.ts` |
-| Cannot add items to a {order.status.toLowerCase()} order | 400 |  |  | `modules/orders/orders.service.ts` |
-| Cannot cancel a {order.status.toLowerCase()} order | 400 |  |  | `modules/orders/orders.service.ts` |
-| Cannot change customer on a cancelled or merged order | 400 |  |  | `modules/orders/orders.service.ts` |
-| Cannot change delivery on a {order.status.toLowerCase()} order | 400 |  |  | `modules/orders/orders.service.ts` |
-| Cannot change notes on a cancelled or merged order | 400 |  |  | `modules/orders/orders.service.ts` |
-| Cannot change the discount on a {order.status.toLowerCase()} order | 400 |  |  | `modules/orders/orders.service.ts` |
-| Cannot change the type of a cancelled or merged order | 400 |  |  | `modules/orders/orders.service.ts` |
-| Cannot change waiter on a cancelled or merged order | 400 |  |  | `modules/orders/orders.service.ts` |
-| Cannot close a {order.status.toLowerCase()} order | 400 |  |  | `modules/orders/orders.service.ts` |
-| Cannot discount a {order.status.toLowerCase()} order | 400 |  |  | `modules/orders/orders.service.ts` |
-| Cannot edit an item once the kitchen has started on it | 400 |  | The kitchen or bar marked the item as started. To take it off, void the order, or ask the kitchen whether it can be stopped. | `modules/orders/orders.service.ts` |
-| Cannot edit items on a {order.status.toLowerCase()} order | 400 |  |  | `modules/orders/orders.service.ts` |
-| Cannot mark a {order.status.toLowerCase()} order as awaiting payment | 400 |  |  | `modules/orders/orders.service.ts` |
-| Cannot merge a {source.status.toLowerCase()} order | 400 |  |  | `modules/orders/orders.service.ts` |
-| Cannot merge an order into itself | 400 |  |  | `modules/orders/orders.service.ts` |
-| Cannot merge into a {destination.status.toLowerCase()} order | 400 |  |  | `modules/orders/orders.service.ts` |
-| Cannot move items off a {source.status.toLowerCase()} order | 400 |  |  | `modules/orders/orders.service.ts` |
-| Cannot move items onto a {destination.status.toLowerCase()} order | 400 |  |  | `modules/orders/orders.service.ts` |
-| Cannot move items to the same order | 400 |  |  | `modules/orders/orders.service.ts` |
-| Cannot move {moveQty} of "{item.itemName}" — only {fullQty} available | 400 |  |  | `modules/orders/orders.service.ts` |
-| Cannot move {moveQty} of "{item.itemName}" — only {fullQty} on the order | 400 |  |  | `modules/orders/orders.service.ts` |
-| Cannot redeem a reward on a {order.status.toLowerCase()} order | 400 |  |  | `modules/orders/orders.service.ts` |
-| Catalog item {item.inventoryItemId} not found | 404 |  |  | `modules/orders/orders.service.ts` |
-| Customer not found | 404 |  |  | `modules/orders/orders.service.ts` |
-| Delivery area not found | 404 |  |  | `modules/orders/orders.service.ts` |
-| Destination order is no longer available | 400 |  |  | `modules/orders/orders.service.ts` |
-| Destination order not found | 404 |  |  | `modules/orders/orders.service.ts` |
-| Discount cannot exceed the order subtotal | 400 |  |  | `modules/orders/orders.service.ts` |
-| Duplicate item in move request | 400 |  |  | `modules/orders/orders.service.ts` |
-| Duplicate item in return | 400 |  |  | `modules/orders/sale-returns.service.ts` |
-| Each order item must set exactly one of menuItemId or inventoryItemId | 400 |  |  | `modules/orders/orders.service.ts` |
-| Give a reason for changing the customer on a paid order | 400 | `REASON_REQUIRED` |  | `modules/orders/orders.service.ts` |
-| Items can only be moved off an order paid entirely from one wallet | 400 |  |  | `modules/orders/orders.service.ts` |
-| Items can only be moved within {MOVE_TO_CUSTOMER_WINDOW_DAYS} days of the order being paid | 400 |  |  | `modules/orders/orders.service.ts` |
-| Loyalty is not switched on | 400 | `LOYALTY_OFF` |  | `modules/orders/orders.service.ts` |
-| Menu item not found | 404 |  |  | `modules/orders/orders.service.ts` |
-| Menu item {item.menuItemId} not found | 404 |  |  | `modules/orders/orders.service.ts` |
-| None of the items on this order qualify for a member discount | 400 | `NO_ELIGIBLE_ITEMS` |  | `modules/orders/orders.service.ts` |
-| Nothing with a price was selected | 400 |  |  | `modules/orders/orders.service.ts`, `modules/orders/sale-returns.service.ts` |
-| One or more items were not found on this order | 404 |  |  | `modules/orders/orders.service.ts` |
-| One or more items were not found on this sale | 404 |  |  | `modules/orders/sale-returns.service.ts` |
-| Only a paid order can have items moved to another customer | 400 |  |  | `modules/orders/orders.service.ts` |
-| Only a paid sale can have items returned | 400 |  |  | `modules/orders/sale-returns.service.ts` |
-| Only {reward.rule.maxPerOrder} {reward.rule.name} can be used on one order | 400 | `REWARD_LIMIT` |  | `modules/orders/orders.service.ts` |
-| Order has no customer to reassign the payment from | 400 |  |  | `modules/orders/orders.service.ts` |
-| Order is already attributed to this customer | 400 |  |  | `modules/orders/orders.service.ts` |
-| Order is already fully paid | 400 |  |  | `modules/orders/orders.service.ts` |
-| Order item not found | 404 |  |  | `modules/orders/orders.service.ts` |
-| Order not found | 404 |  |  | `modules/orders/duplicate-orders.service.ts`, `modules/orders/orders.service.ts`, `modules/orders/sale-returns.service.ts` |
-| Order to merge not found | 404 |  |  | `modules/orders/orders.service.ts` |
-| Order was already closed or cancelled | 400 |  |  | `modules/orders/orders.service.ts` |
-| Organization not found | 404 |  |  | `modules/orders/orders.service.ts` |
-| Percentage discount cannot exceed 100% | 400 |  |  | `modules/orders/orders.service.ts` |
-| Quantity to move for "{item.itemName}" must be greater than zero | 400 |  |  | `modules/orders/orders.service.ts` |
-| Refund by {refundMethod}: this sale wasn't paid that way. Pick one of: {[...usable].join(', ')} | 400 |  |  | `modules/orders/sale-returns.service.ts` |
-| Remove the loyalty reward items before changing the customer | 400 | `ORDER_HAS_REWARDS` |  | `modules/orders/orders.service.ts` |
-| Remove the member discount before changing the customer | 400 | `ORDER_HAS_MEMBER_DISCOUNT` |  | `modules/orders/orders.service.ts` |
-| Return not found | 404 |  |  | `modules/orders/sale-returns.service.ts` |
-| Returns are for retail sales | 400 |  |  | `modules/orders/sale-returns.service.ts` |
-| Reward not found | 404 |  |  | `modules/orders/orders.service.ts` |
-| Say why this order is a duplicate | 400 |  |  | `modules/orders/duplicate-orders.service.ts` |
-| Store credit needs a customer on the sale. Attach one first, or refund another way | 400 |  |  | `modules/orders/sale-returns.service.ts` |
-| Table not found | 404 |  |  | `modules/orders/orders.service.ts` |
-| That PIN doesn't belong to a supervisor or manager | 403 | `APPROVAL_PIN_INVALID` | The PIN is wrong, or belongs to someone below Supervisor. Approval PINs are set on the Users page. | `modules/orders/orders.service.ts` |
-| That is more than was paid for this sale | 400 |  |  | `modules/orders/sale-returns.service.ts` |
-| That item is not one this reward can be used for | 400 | `REWARD_ITEM_NOT_ELIGIBLE` |  | `modules/orders/orders.service.ts` |
-| That order already has a payment recorded — cannot merge it | 400 |  |  | `modules/orders/orders.service.ts` |
-| That order already has a payment recorded — cannot move items onto it | 400 |  |  | `modules/orders/orders.service.ts` |
-| That order has a delivery fee — remove it first, then add it to this order | 400 |  |  | `modules/orders/orders.service.ts` |
-| That order has a discount applied — clear it before moving items onto it | 400 |  |  | `modules/orders/orders.service.ts` |
-| That order is no longer available to merge | 400 |  |  | `modules/orders/orders.service.ts` |
-| That reward belongs to a different customer | 400 | `REWARD_WRONG_CUSTOMER` |  | `modules/orders/orders.service.ts` |
-| That reward is no longer available | 409 | `REWARD_UNAVAILABLE` |  | `modules/orders/orders.service.ts` |
-| That reward was just used | 409 | `REWARD_UNAVAILABLE` |  | `modules/orders/orders.service.ts` |
-| The final total cannot be lower than the delivery fee | 400 |  |  | `modules/orders/orders.service.ts` |
-| The final total must be lower than the bill before any discount | 400 |  |  | `modules/orders/orders.service.ts` |
-| The original order must be a paid order | 400 |  |  | `modules/orders/duplicate-orders.service.ts` |
-| The two orders have different totals, so one is not a duplicate of the other | 400 |  |  | `modules/orders/duplicate-orders.service.ts` |
-| The two orders must be within {DUPLICATE_MATCH_WINDOW_HOURS} hours of each other | 400 |  |  | `modules/orders/duplicate-orders.service.ts` |
-| These items are already on this customer | 400 |  |  | `modules/orders/orders.service.ts` |
-| This customer is not a loyalty member | 400 | `NOT_A_MEMBER` |  | `modules/orders/orders.service.ts` |
-| This is {owner}'s table. Ask {owner} or a supervisor to make changes. | 403 |  |  | `modules/orders/orders.service.ts` |
-| This item has already been served and can no longer change status | 400 |  |  | `modules/orders/orders.service.ts` |
-| This order already has a payment recorded — cannot change its delivery | 400 |  |  | `modules/orders/orders.service.ts` |
-| This order already has a payment recorded — cannot change its discount | 400 |  |  | `modules/orders/orders.service.ts` |
-| This order already has a payment recorded — cannot edit its items | 400 |  |  | `modules/orders/orders.service.ts` |
-| This order already has a payment recorded — cannot merge into it | 400 |  |  | `modules/orders/orders.service.ts` |
-| This order already has a payment recorded — cannot move items off it | 400 |  |  | `modules/orders/orders.service.ts` |
-| This order can no longer be undone here. Ask a supervisor to void it. | 403 | `UNDO_NOT_AVAILABLE` | The undo window has passed, the kitchen has started, something was paid, or someone else added items. A supervisor voids the order instead. | `modules/orders/orders.service.ts` |
-| This order has a delivery fee — remove it before moving everything off | 400 |  |  | `modules/orders/orders.service.ts` |
-| This order has a discount applied — clear it before adding items | 400 |  | Remove the discount, add the items, then apply the discount again. | `modules/orders/orders.service.ts` |
-| This order has a discount applied — clear it before editing items | 400 |  |  | `modules/orders/orders.service.ts` |
-| This order has a discount applied — clear it before moving items off it | 400 |  |  | `modules/orders/orders.service.ts` |
-| This order has a discount — items cannot be moved off it | 400 |  |  | `modules/orders/orders.service.ts` |
-| This order has been accepted. Ask a supervisor to cancel it. | 403 |  |  | `modules/orders/orders.service.ts` |
-| This order has more than one wallet charge against the current customer — reassign it manually | 400 |  |  | `modules/orders/orders.service.ts` |
-| This order has no customer to move items from | 400 |  |  | `modules/orders/orders.service.ts` |
-| This order has no member discount | 400 |  |  | `modules/orders/orders.service.ts` |
-| This order is no longer available | 400 |  |  | `modules/orders/orders.service.ts` |
-| This order is no longer available to merge into | 400 |  |  | `modules/orders/orders.service.ts` |
-| This order just changed — try again | 400 |  |  | `modules/orders/orders.service.ts` |
-| This order was just changed — reload it and try again | 400 |  |  | `modules/orders/orders.service.ts` |
-| This order was not paid from a wallet — nothing to reassign | 400 |  |  | `modules/orders/orders.service.ts` |
-| To move the whole order to another customer, use Reassign Payment | 400 |  |  | `modules/orders/orders.service.ts` |
-| Too many wrong PINs — try again in a few minutes | 403 | `APPROVAL_LOCKED` | Too many wrong approval PINs from this cashier. Wait a few minutes and try again. | `modules/orders/orders.service.ts` |
-| Use the Paystack checkout endpoint to close an order with PAYSTACK | 400 |  |  | `modules/orders/orders.service.ts` |
-| User not found | 404 |  |  | `modules/orders/orders.service.ts` |
-| Waiter not found | 404 |  |  | `modules/orders/orders.service.ts` |
-| We could not send the email. Please try again. | 503 |  |  | `modules/orders/orders.controller.ts` |
-| clientRequestId is required to close an order | 400 |  |  | `modules/orders/orders.service.ts` |
-| customerEmail is required to initialize a Paystack checkout | 400 |  |  | `modules/orders/orders.controller.ts` |
-| tableId is required for a new {newOrderSource} order | 400 |  |  | `modules/orders/orders.service.ts` |
-| tableId is required for {source} orders | 400 |  |  | `modules/orders/orders.service.ts` |
-| tableId is required when switching an order to {dto.source} | 400 |  |  | `modules/orders/orders.service.ts` |
-| {tableName} already has an open order. Pick a free table. | 400 |  | The order is being moved to a table that already has an open bill. Pick a free table, or merge the two bills instead. | `modules/orders/orders.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| "{dto.paymentMethod}" is not a valid payment method for this organization | 400 |  |  |
+| "{inventoryItem.name}" is not set up for direct sale (no sell price) | 400 |  |  |
+| "{item.itemName}" is a free loyalty reward and can't be returned | 400 |  |  |
+| "{item.itemName}" is a loyalty reward and cannot be moved | 400 |  |  |
+| "{menuItem.name}" is currently unavailable | 400 |  |  |
+| A customer must be attached to the order to pay from their wallet | 400 |  |  |
+| A loyalty reward item is always quantity 1 | 400 |  |  |
+| A paid order can only be changed on the same business day | 400 | `PAID_ORDER_LOCKED` |  |
+| A receipt can only be emailed once the order is paid | 400 |  |  |
+| A supervisor or manager needs to approve this with their PIN | 403 | `APPROVAL_REQUIRED` | A cashier tried to void, discount or remove an item. A supervisor or manager types their PIN to approve it. |
+| Amount exceeds the remaining balance of {remaining} | 400 |  | The payment entered is more than what's left on the bill. Enter the remaining amount or less. |
+| An order can't be a duplicate of itself | 400 |  |  |
+| An order with a discount applied cannot be merged — clear the discount first | 400 |  |  |
+| Approval required | 403 |  |  |
+| Attach a loyalty member to the order first | 400 | `NOT_A_MEMBER` |  |
+| Attach the loyalty member to the order first | 400 | `REWARD_NO_CUSTOMER` |  |
+| Cannot add items to a {order.status.toLowerCase()} order | 400 |  |  |
+| Cannot cancel a {order.status.toLowerCase()} order | 400 |  |  |
+| Cannot change customer on a cancelled or merged order | 400 |  |  |
+| Cannot change delivery on a {order.status.toLowerCase()} order | 400 |  |  |
+| Cannot change notes on a cancelled or merged order | 400 |  |  |
+| Cannot change the discount on a {order.status.toLowerCase()} order | 400 |  |  |
+| Cannot change the type of a cancelled or merged order | 400 |  |  |
+| Cannot change waiter on a cancelled or merged order | 400 |  |  |
+| Cannot close a {order.status.toLowerCase()} order | 400 |  |  |
+| Cannot discount a {order.status.toLowerCase()} order | 400 |  |  |
+| Cannot edit an item once the kitchen has started on it | 400 |  | The kitchen or bar marked the item as started. To take it off, void the order, or ask the kitchen whether it can be stopped. |
+| Cannot edit items on a {order.status.toLowerCase()} order | 400 |  |  |
+| Cannot mark a {order.status.toLowerCase()} order as awaiting payment | 400 |  |  |
+| Cannot merge a {source.status.toLowerCase()} order | 400 |  |  |
+| Cannot merge an order into itself | 400 |  |  |
+| Cannot merge into a {destination.status.toLowerCase()} order | 400 |  |  |
+| Cannot move items off a {source.status.toLowerCase()} order | 400 |  |  |
+| Cannot move items onto a {destination.status.toLowerCase()} order | 400 |  |  |
+| Cannot move items to the same order | 400 |  |  |
+| Cannot move {moveQty} of "{item.itemName}" — only {fullQty} available | 400 |  |  |
+| Cannot move {moveQty} of "{item.itemName}" — only {fullQty} on the order | 400 |  |  |
+| Cannot redeem a reward on a {order.status.toLowerCase()} order | 400 |  |  |
+| Catalog item {item.inventoryItemId} not found | 404 |  |  |
+| Customer not found | 404 |  |  |
+| Delivery area not found | 404 |  |  |
+| Destination order is no longer available | 400 |  |  |
+| Destination order not found | 404 |  |  |
+| Discount cannot exceed the order subtotal | 400 |  |  |
+| Duplicate item in move request | 400 |  |  |
+| Duplicate item in return | 400 |  |  |
+| Each order item must set exactly one of menuItemId or inventoryItemId | 400 |  |  |
+| Give a reason for changing the customer on a paid order | 400 | `REASON_REQUIRED` |  |
+| Items can only be moved off an order paid entirely from one wallet | 400 |  |  |
+| Items can only be moved within {MOVE_TO_CUSTOMER_WINDOW_DAYS} days of the order being paid | 400 |  |  |
+| Loyalty is not switched on | 400 | `LOYALTY_OFF` |  |
+| Menu item not found | 404 |  |  |
+| Menu item {item.menuItemId} not found | 404 |  |  |
+| None of the items on this order qualify for a member discount | 400 | `NO_ELIGIBLE_ITEMS` |  |
+| Nothing with a price was selected | 400 |  |  |
+| One or more items were not found on this order | 404 |  |  |
+| One or more items were not found on this sale | 404 |  |  |
+| Only a paid order can have items moved to another customer | 400 |  |  |
+| Only a paid sale can have items returned | 400 |  |  |
+| Only {reward.rule.maxPerOrder} {reward.rule.name} can be used on one order | 400 | `REWARD_LIMIT` |  |
+| Order has no customer to reassign the payment from | 400 |  |  |
+| Order is already attributed to this customer | 400 |  |  |
+| Order is already fully paid | 400 |  |  |
+| Order item not found | 404 |  |  |
+| Order not found | 404 |  |  |
+| Order to merge not found | 404 |  |  |
+| Order was already closed or cancelled | 400 |  |  |
+| Organization not found | 404 |  |  |
+| Percentage discount cannot exceed 100% | 400 |  |  |
+| Quantity to move for "{item.itemName}" must be greater than zero | 400 |  |  |
+| Refund by {refundMethod}: this sale wasn't paid that way. Pick one of: {[...usable].join(', ')} | 400 |  |  |
+| Remove the loyalty reward items before changing the customer | 400 | `ORDER_HAS_REWARDS` |  |
+| Remove the member discount before changing the customer | 400 | `ORDER_HAS_MEMBER_DISCOUNT` |  |
+| Return not found | 404 |  |  |
+| Returns are for retail sales | 400 |  |  |
+| Reward not found | 404 |  |  |
+| Say why this order is a duplicate | 400 |  |  |
+| Store credit needs a customer on the sale. Attach one first, or refund another way | 400 |  |  |
+| Table not found | 404 |  |  |
+| That PIN doesn't belong to a supervisor or manager | 403 | `APPROVAL_PIN_INVALID` | The PIN is wrong, or belongs to someone below Supervisor. Approval PINs are set on the Users page. |
+| That is more than was paid for this sale | 400 |  |  |
+| That item is not one this reward can be used for | 400 | `REWARD_ITEM_NOT_ELIGIBLE` |  |
+| That order already has a payment recorded — cannot merge it | 400 |  |  |
+| That order already has a payment recorded — cannot move items onto it | 400 |  |  |
+| That order has a delivery fee — remove it first, then add it to this order | 400 |  |  |
+| That order has a discount applied — clear it before moving items onto it | 400 |  |  |
+| That order is no longer available to merge | 400 |  |  |
+| That reward belongs to a different customer | 400 | `REWARD_WRONG_CUSTOMER` |  |
+| That reward is no longer available | 409 | `REWARD_UNAVAILABLE` |  |
+| That reward was just used | 409 | `REWARD_UNAVAILABLE` |  |
+| The final total cannot be lower than the delivery fee | 400 |  |  |
+| The final total must be lower than the bill before any discount | 400 |  |  |
+| The original order must be a paid order | 400 |  |  |
+| The two orders have different totals, so one is not a duplicate of the other | 400 |  |  |
+| The two orders must be within {DUPLICATE_MATCH_WINDOW_HOURS} hours of each other | 400 |  |  |
+| These items are already on this customer | 400 |  |  |
+| This customer is not a loyalty member | 400 | `NOT_A_MEMBER` |  |
+| This is {owner}'s table. Ask {owner} or a supervisor to make changes. | 403 |  |  |
+| This item has already been served and can no longer change status | 400 |  |  |
+| This order already has a payment recorded — cannot change its delivery | 400 |  |  |
+| This order already has a payment recorded — cannot change its discount | 400 |  |  |
+| This order already has a payment recorded — cannot edit its items | 400 |  |  |
+| This order already has a payment recorded — cannot merge into it | 400 |  |  |
+| This order already has a payment recorded — cannot move items off it | 400 |  |  |
+| This order can no longer be undone here. Ask a supervisor to void it. | 403 | `UNDO_NOT_AVAILABLE` | The undo window has passed, the kitchen has started, something was paid, or someone else added items. A supervisor voids the order instead. |
+| This order has a delivery fee — remove it before moving everything off | 400 |  |  |
+| This order has a discount applied — clear it before adding items | 400 |  | Remove the discount, add the items, then apply the discount again. |
+| This order has a discount applied — clear it before editing items | 400 |  |  |
+| This order has a discount applied — clear it before moving items off it | 400 |  |  |
+| This order has a discount — items cannot be moved off it | 400 |  |  |
+| This order has been accepted. Ask a supervisor to cancel it. | 403 |  |  |
+| This order has more than one wallet charge against the current customer — reassign it manually | 400 |  |  |
+| This order has no customer to move items from | 400 |  |  |
+| This order has no member discount | 400 |  |  |
+| This order is no longer available | 400 |  |  |
+| This order is no longer available to merge into | 400 |  |  |
+| This order just changed — try again | 400 |  |  |
+| This order was just changed — reload it and try again | 400 |  |  |
+| This order was not paid from a wallet — nothing to reassign | 400 |  |  |
+| To move the whole order to another customer, use Reassign Payment | 400 |  |  |
+| Too many wrong PINs — try again in a few minutes | 403 | `APPROVAL_LOCKED` | Too many wrong approval PINs from this cashier. Wait a few minutes and try again. |
+| Use the Paystack checkout endpoint to close an order with PAYSTACK | 400 |  |  |
+| User not found | 404 |  |  |
+| Waiter not found | 404 |  |  |
+| We could not send the email. Please try again. | 503 |  |  |
+| clientRequestId is required to close an order | 400 |  |  |
+| customerEmail is required to initialize a Paystack checkout | 400 |  |  |
+| tableId is required for a new {newOrderSource} order | 400 |  |  |
+| tableId is required for {source} orders | 400 |  |  |
+| tableId is required when switching an order to {dto.source} | 400 |  |  |
+| {tableName} already has an open order. Pick a free table. | 400 |  | The order is being moved to a table that already has an open bill. Pick a free table, or merge the two bills instead. |
 
 ## organizations
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| (text set at run time) | 403 | `OWNER_ONLY` |  | `modules/organizations/organizations.service.ts` |
-| Director not found | 404 |  |  | `modules/organizations/organizations.service.ts` |
-| No file uploaded | 400 |  |  | `modules/organizations/organizations.controller.ts` |
-| Only image files are allowed | 400 |  |  | `modules/organizations/organizations.controller.ts` |
-| Organization not found | 404 |  |  | `modules/organizations/organizations.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| (text set at run time) | 403 | `OWNER_ONLY` |  |
+| Director not found | 404 |  |  |
+| No file uploaded | 400 |  |  |
+| Only image files are allowed | 400 |  |  |
+| Organization not found | 404 |  |  |
 
 ## payment-types
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| "{name}" is reserved and can't be used for a custom payment type | 400 |  |  | `modules/payment-types/payment-types.service.ts` |
-| A payment type with this name already exists | 409 |  |  | `modules/payment-types/payment-types.service.ts` |
-| Payment type not found | 404 |  |  | `modules/payment-types/payment-types.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| "{name}" is reserved and can't be used for a custom payment type | 400 |  |  |
+| A payment type with this name already exists | 409 |  |  |
+| Payment type not found | 404 |  |  |
 
 ## payments
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| Cannot add payment to cancelled invoice | 400 |  |  | `modules/payments/payments.service.ts` |
-| Cannot add payment to draft invoice | 400 |  |  | `modules/payments/payments.service.ts` |
-| Invoice not found | 404 |  |  | `modules/payments/payments.service.ts` |
-| Payment amount exceeds remaining balance of {remainingBalance} | 400 |  |  | `modules/payments/payments.service.ts` |
-| Payment not found | 404 |  |  | `modules/payments/payments.service.ts` |
-| This invoice has a write-off. Reverse the write-off before changing its payments. | 400 |  |  | `modules/payments/payments.service.ts` |
-| This payment is not linked to an invoice | 400 |  |  | `modules/payments/payments.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| Cannot add payment to cancelled invoice | 400 |  |  |
+| Cannot add payment to draft invoice | 400 |  |  |
+| Invoice not found | 404 |  |  |
+| Payment amount exceeds remaining balance of {remainingBalance} | 400 |  |  |
+| Payment not found | 404 |  |  |
+| This invoice has a write-off. Reverse the write-off before changing its payments. | 400 |  |  |
+| This payment is not linked to an invoice | 400 |  |  |
 
 ## paystack
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| Amount must be greater than 0 | 400 |  |  | `modules/paystack/paystack.service.ts` |
-| Cannot generate a payment link for a {invoice.status.toLowerCase()} invoice | 400 |  |  | `modules/paystack/paystack.service.ts` |
-| Cannot generate a payment link for a {order.status.toLowerCase()} order | 400 |  |  | `modules/paystack/paystack.service.ts` |
-| Email is required | 400 |  |  | `modules/paystack/paystack.controller.ts` |
-| Failed to communicate with Paystack | 500 |  |  | `modules/paystack/paystack.service.ts` |
-| Installment not found | 400 |  |  | `modules/paystack/paystack.service.ts` |
-| Invalid signature | 400 |  |  | `modules/paystack/paystack.controller.ts` |
-| Invoice not found | 400 |  |  | `modules/paystack/paystack.service.ts` |
-| Invoice or installment not found for reference {reference} | 400 |  |  | `modules/paystack/paystack.controller.ts` |
-| Order not found | 400 |  |  | `modules/paystack/paystack.service.ts` |
-| Organization not found | 400 |  |  | `modules/paystack/paystack.service.ts` |
-| Paystack did not return a link to set up the bank account | 400 |  |  | `modules/paystack/paystack.service.ts` |
-| Paystack subaccount not set up | 400 |  |  | `modules/paystack/paystack.service.ts` |
-| Reference is required | 400 |  |  | `modules/paystack/paystack.controller.ts` |
-| Simulation only available in development environment | 400 |  |  | `modules/paystack/paystack.controller.ts` |
-| This invoice uses a payment schedule. Generate payment links for individual installments instead of the whole invoice. | 400 |  |  | `modules/paystack/paystack.service.ts` |
-| Vendor is missing bank details | 400 |  |  | `modules/paystack/paystack.service.ts` |
-| Vendor is not yet set up for payouts | 400 |  |  | `modules/paystack/paystack.service.ts` |
-| Vendor not found | 400 |  |  | `modules/paystack/paystack.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| Amount must be greater than 0 | 400 |  |  |
+| Cannot generate a payment link for a {invoice.status.toLowerCase()} invoice | 400 |  |  |
+| Cannot generate a payment link for a {order.status.toLowerCase()} order | 400 |  |  |
+| Email is required | 400 |  |  |
+| Failed to communicate with Paystack | 500 |  |  |
+| Installment not found | 400 |  |  |
+| Invalid signature | 400 |  |  |
+| Invoice not found | 400 |  |  |
+| Invoice or installment not found for reference {reference} | 400 |  |  |
+| Order not found | 400 |  |  |
+| Organization not found | 400 |  |  |
+| Paystack did not return a link to set up the bank account | 400 |  |  |
+| Paystack subaccount not set up | 400 |  |  |
+| Reference is required | 400 |  |  |
+| Simulation only available in development environment | 400 |  |  |
+| This invoice uses a payment schedule. Generate payment links for individual installments instead of the whole invoice. | 400 |  |  |
+| Vendor is missing bank details | 400 |  |  |
+| Vendor is not yet set up for payouts | 400 |  |  |
+| Vendor not found | 400 |  |  |
 
 ## platform
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| No account with that email. They need a Tarione login first. | 404 |  |  | `modules/platform/org-setup.service.ts` |
-| No setup access to remove | 404 |  |  | `modules/platform/org-setup.service.ts` |
-| Only the owner can do this | 403 |  |  | `modules/platform/org-setup.service.ts` |
-| Organization not found | 404 |  |  | `modules/platform/org-go-live.service.ts`, `modules/platform/platform.controller.ts`, `modules/platform/platform.service.ts` |
-| Platform manager not found | 404 |  |  | `modules/platform/org-setup.service.ts` |
-| Setup not found | 404 |  |  | `modules/platform/org-setup.service.ts` |
-| That account is deactivated or has no real email address | 400 |  |  | `modules/platform/org-setup.service.ts` |
-| That email belongs to a deactivated account | 400 |  |  | `modules/platform/org-setup.service.ts` |
-| The owner can't be the manager setting it up | 400 |  |  | `modules/platform/org-setup.service.ts` |
-| The owner has already been invited | 409 |  |  | `modules/platform/org-setup.service.ts` |
-| The owner has already been invited. Use resend instead. | 409 |  |  | `modules/platform/org-setup.service.ts` |
-| The owner has not been invited yet | 409 |  |  | `modules/platform/org-setup.service.ts` |
-| Type the organization name exactly to confirm | 400 |  |  | `modules/platform/org-go-live.service.ts` |
-| User not found | 404 |  |  | `modules/platform/platform.service.ts` |
-| Vendor has no Paystack subaccount to activate | 400 |  |  | `modules/platform/platform.service.ts` |
-| Vendor not found | 404 |  |  | `modules/platform/platform.service.ts` |
-| {org.name} already went live | 409 |  |  | `modules/platform/org-go-live.service.ts` |
-| {org.name} already went live on {org.wentLiveAt.toISOString()} | 409 |  |  | `modules/platform/org-go-live.service.ts` |
-| {organization.name} is {user.firstName}'s primary organization. Deactivate the account instead, or move it first. | 400 |  |  | `modules/platform/platform.service.ts` |
-| {user.firstName} isn't a member of {organization.name} | 404 |  |  | `modules/platform/platform.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| No account with that email. They need a Tarione login first. | 404 |  |  |
+| No setup access to remove | 404 |  |  |
+| Only the owner can do this | 403 |  |  |
+| Organization not found | 404 |  |  |
+| Platform manager not found | 404 |  |  |
+| Setup not found | 404 |  |  |
+| That account is deactivated or has no real email address | 400 |  |  |
+| That email belongs to a deactivated account | 400 |  |  |
+| The owner can't be the manager setting it up | 400 |  |  |
+| The owner has already been invited | 409 |  |  |
+| The owner has already been invited. Use resend instead. | 409 |  |  |
+| The owner has not been invited yet | 409 |  |  |
+| Type the organization name exactly to confirm | 400 |  |  |
+| User not found | 404 |  |  |
+| Vendor has no Paystack subaccount to activate | 400 |  |  |
+| Vendor not found | 404 |  |  |
+| {org.name} already went live | 409 |  |  |
+| {org.name} already went live on {org.wentLiveAt.toISOString()} | 409 |  |  |
+| {organization.name} is {user.firstName}'s primary organization. Deactivate the account instead, or move it first. | 400 |  |  |
+| {user.firstName} isn't a member of {organization.name} | 404 |  |  |
 
 ## printers
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| A printer with this name already exists | 409 |  |  | `modules/printers/printers.service.ts` |
-| Invalid print agent token | 401 |  |  | `modules/printers/print-agent.guard.ts` |
-| Missing print agent token | 401 |  |  | `modules/printers/print-agent.guard.ts` |
-| One or more categories were not found | 404 |  |  | `modules/printers/printers.service.ts` |
-| Organization not found | 404 |  |  | `modules/printers/print-diagnostics.service.ts` |
-| Print job not found | 404 |  |  | `modules/printers/printing.service.ts` |
-| Printer not found | 404 |  |  | `modules/printers/printers.service.ts`, `modules/printers/printing.service.ts` |
-| That pairing code is not valid or has expired. Get a new one from Settings > Printers. | 404 |  |  | `modules/printers/printers.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| A printer with this name already exists | 409 |  |  |
+| Invalid print agent token | 401 |  |  |
+| Missing print agent token | 401 |  |  |
+| One or more categories were not found | 404 |  |  |
+| Organization not found | 404 |  |  |
+| Print job not found | 404 |  |  |
+| Printer not found | 404 |  |  |
+| That pairing code is not valid or has expired. Get a new one from Settings > Printers. | 404 |  |  |
 
 ## reconciliation
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| No file uploaded | 400 |  |  | `modules/reconciliation/reconciliation.controller.ts` |
-| Payment not found | 404 |  |  | `modules/reconciliation/reconciliation.service.ts` |
-| Statement line not found | 404 |  |  | `modules/reconciliation/reconciliation.service.ts` |
-| Tarione already has this transaction. | 400 |  |  | `modules/reconciliation/reconciliation.service.ts` |
-| Tarione is already processing this transaction. Try again in a few minutes. | 400 |  |  | `modules/reconciliation/reconciliation.service.ts` |
-| That payment is already matched to another statement line. | 400 |  |  | `modules/reconciliation/reconciliation.service.ts` |
-| The first date is after the last one. | 400 |  |  | `modules/reconciliation/reconciliation.service.ts` |
-| The statement has a date we can't read: "{value}" | 400 |  |  | `modules/reconciliation/statement-parser.ts` |
-| The statement has an amount that isn't a number: "{value}" | 400 |  |  | `modules/reconciliation/statement-parser.ts` |
-| The statement has no completed transactions in it. | 400 |  |  | `modules/reconciliation/statement-parser.ts` |
-| This statement is for account {statement.accountNumber}, but earlier uploads are for {other.accountNumber}. Remove those first if the account has changed. | 400 |  |  | `modules/reconciliation/reconciliation.service.ts` |
-| Upload not found | 404 |  |  | `modules/reconciliation/reconciliation.service.ts` |
-| Use a date like 2026-01-31 | 400 |  |  | `modules/reconciliation/reconciliation.controller.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| No file uploaded | 400 |  |  |
+| Payment not found | 404 |  |  |
+| Statement line not found | 404 |  |  |
+| Tarione already has this transaction. | 400 |  |  |
+| Tarione is already processing this transaction. Try again in a few minutes. | 400 |  |  |
+| That payment is already matched to another statement line. | 400 |  |  |
+| The first date is after the last one. | 400 |  |  |
+| The statement has a date we can't read: "{value}" | 400 |  |  |
+| The statement has an amount that isn't a number: "{value}" | 400 |  |  |
+| The statement has no completed transactions in it. | 400 |  |  |
+| This statement is for account {statement.accountNumber}, but earlier uploads are for {other.accountNumber}. Remove those first if the account has changed. | 400 |  |  |
+| Upload not found | 404 |  |  |
+| Use a date like 2026-01-31 | 400 |  |  |
 
 ## shifts
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| A shift is already open for this organization | 400 |  |  | `modules/shifts/shifts.service.ts` |
-| Shift is already closed | 400 |  |  | `modules/shifts/shifts.service.ts` |
-| Shift not found | 404 |  |  | `modules/shifts/shifts.service.ts` |
-| Staff member not found | 404 |  |  | `modules/shifts/shifts.service.ts` |
-| openedAt cannot be in the future | 400 |  |  | `modules/shifts/shifts.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| A shift is already open for this organization | 400 |  |  |
+| Shift is already closed | 400 |  |  |
+| Shift not found | 404 |  |  |
+| Staff member not found | 404 |  |  |
+| openedAt cannot be in the future | 400 |  |  |
 
 ## subscription
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| A bank account is already linked. Remove it before linking another. | 400 |  |  | `modules/subscription/subscription.service.ts` |
-| A payment with this reference was already recorded | 409 |  |  | `modules/subscription/subscription.service.ts` |
-| Invalid plan tier | 400 |  |  | `modules/subscription/subscription.service.ts` |
-| No active subscription to cancel | 400 |  |  | `modules/subscription/subscription.service.ts` |
-| Organization not found | 400 |  |  | `modules/subscription/subscription.service.ts` |
-| Paying from a bank account is available for payments up to {this.directDebitMaxAmount.toLocaleString('en-NG')} naira (monthly plans). Please pay this one by card. | 400 |  |  | `modules/subscription/subscription.service.ts` |
-| Paying from a bank account is not available right now. Please pay by card. | 400 |  |  | `modules/subscription/subscription.service.ts` |
-| Paying from a bank account is not available yet. Please pay by card. | 400 |  |  | `modules/subscription/subscription.service.ts` |
-| Paying this way is not available for your account yet. | 400 |  |  | `modules/subscription/subscription.service.ts` |
-| Payment does not belong to this organization | 400 |  |  | `modules/subscription/subscription.service.ts` |
-| Payment verification failed | 400 |  |  | `modules/subscription/subscription.service.ts` |
-| Paystack did not return complete transfer details. Please do not send any money yet (reference {reference}). | 400 |  |  | `modules/subscription/subscription.service.ts` |
-| Subscribe to a plan first, then you can use a bank account for renewals. | 400 |  |  | `modules/subscription/subscription.service.ts` |
-| This is not a subscription payment | 400 |  |  | `modules/subscription/subscription.service.ts` |
-| We could not confirm the request with Paystack. Check Billing again shortly before retrying (reference {reference}). | 400 |  |  | `modules/subscription/subscription.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| A bank account is already linked. Remove it before linking another. | 400 |  |  |
+| A payment with this reference was already recorded | 409 |  |  |
+| Invalid plan tier | 400 |  |  |
+| No active subscription to cancel | 400 |  |  |
+| Organization not found | 400 |  |  |
+| Paying from a bank account is available for payments up to {this.directDebitMaxAmount.toLocaleString('en-NG')} naira (monthly plans). Please pay this one by card. | 400 |  |  |
+| Paying from a bank account is not available right now. Please pay by card. | 400 |  |  |
+| Paying from a bank account is not available yet. Please pay by card. | 400 |  |  |
+| Paying this way is not available for your account yet. | 400 |  |  |
+| Payment does not belong to this organization | 400 |  |  |
+| Payment verification failed | 400 |  |  |
+| Paystack did not return complete transfer details. Please do not send any money yet (reference {reference}). | 400 |  |  |
+| Subscribe to a plan first, then you can use a bank account for renewals. | 400 |  |  |
+| This is not a subscription payment | 400 |  |  |
+| We could not confirm the request with Paystack. Check Billing again shortly before retrying (reference {reference}). | 400 |  |  |
 
 ## support-agent
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| Organization not found | 404 |  |  | `modules/support-agent/support-agent.service.ts` |
-| The question must be 1 to {MAX_QUESTION_LENGTH} characters | 400 |  |  | `modules/support-agent/support-agent.service.ts` |
-| The support agent is not configured on this environment (DEEPSEEK_API_KEY missing) | 503 |  |  | `modules/support-agent/support-agent.service.ts` |
-| The support agent is switched off | 503 |  |  | `modules/support-agent/support-agent.service.ts` |
-| The support knowledge base is not part of this deploy | 503 |  |  | `modules/support-agent/kb-loader.ts` |
-| Turn not found | 404 |  |  | `modules/support-agent/agent-trace.service.ts`, `modules/support-agent/support-handover.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| Organization not found | 404 |  |  |
+| The question must be 1 to {MAX_QUESTION_LENGTH} characters | 400 |  |  |
+| The support agent is switched off | 503 |  |  |
+| The support knowledge base is not part of this deploy | 503 |  |  |
+| Turn not found | 404 |  |  |
 
 ## tables
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| A table with this name already exists | 409 |  |  | `modules/tables/tables.service.ts` |
-| Cannot delete a table with an open order | 400 |  |  | `modules/tables/tables.service.ts` |
-| No matching tables found | 404 |  |  | `modules/tables/tables.service.ts` |
-| Order type not found | 404 |  |  | `modules/tables/tables.service.ts` |
-| Table not found | 404 |  |  | `modules/tables/tables.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| A table with this name already exists | 409 |  |  |
+| Cannot delete a table with an open order | 400 |  |  |
+| No matching tables found | 404 |  |  |
+| Order type not found | 404 |  |  |
+| Table not found | 404 |  |  |
 
 ## tax
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| Invalid date range | 400 |  |  | `modules/tax/tax.controller.ts` |
-| Invalid year | 400 |  |  | `modules/tax/tax.controller.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| Invalid date range | 400 |  |  |
+| Invalid year | 400 |  |  |
 
 ## users
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| A PIN can't be set for role(s) "{roles.join(', ')}" | 403 |  |  | `modules/users/users.service.ts` |
-| A PIN can't be set for role(s) "{user.roles.join(', ')}" | 403 |  |  | `modules/users/users.service.ts` |
-| Ask a manager to set your PIN from the Users page | 403 |  |  | `modules/users/users.service.ts` |
-| Cannot delete your own account | 403 |  |  | `modules/users/users.service.ts` |
-| Cannot modify your own roles | 403 |  |  | `modules/users/users.service.ts` |
-| Could not generate a unique internal account — please try again | 409 |  |  | `modules/users/users.service.ts` |
-| Email already in use | 409 |  |  | `modules/users/users.service.ts` |
-| Email is required for role(s) "{resolvedRoles.join(", ")}" | 409 |  |  | `modules/users/users.service.ts` |
-| Incorrect password | 403 |  |  | `modules/users/users.service.ts` |
-| Managers can only manage waiters, cashiers, supervisors and kitchen staff | 403 |  |  | `modules/users/users.service.ts` |
-| Only a Super Admin can create or manage Admin accounts | 403 |  |  | `modules/users/users.service.ts` |
-| Role "{invalid}" isn't valid for a {usesPosRoles(enabledModules) ? 'POS' : 'non-POS'} organization | 403 |  |  | `modules/users/users.service.ts` |
-| That PIN is already in use by another staff member — pick a different one | 409 |  |  | `modules/users/users.service.ts` |
-| This account has no real email — set a PIN instead | 409 |  |  | `modules/users/users.service.ts` |
-| Unknown role(s): {invalid.join(', ') \|\| roleParam} | 400 |  |  | `modules/users/users.controller.ts` |
-| User has already been verified | 409 |  |  | `modules/users/users.service.ts` |
-| User not found | 404 |  |  | `modules/users/users.service.ts` |
-| Your {effectivePlan} plan allows up to {maxUsers} user(s). Please upgrade to add more. | 403 | `USER_LIMIT_REACHED` |  | `modules/users/users.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| A PIN can't be set for role(s) "{roles.join(', ')}" | 403 |  |  |
+| A PIN can't be set for role(s) "{user.roles.join(', ')}" | 403 |  |  |
+| Ask a manager to set your PIN from the Users page | 403 |  |  |
+| Cannot delete your own account | 403 |  |  |
+| Cannot modify your own roles | 403 |  |  |
+| Could not generate a unique internal account — please try again | 409 |  |  |
+| Email already in use | 409 |  |  |
+| Email is required for role(s) "{resolvedRoles.join(", ")}" | 409 |  |  |
+| Incorrect password | 403 |  |  |
+| Managers can only manage waiters, cashiers, supervisors and kitchen staff | 403 |  |  |
+| Only a Super Admin can create or manage Admin accounts | 403 |  |  |
+| Role "{invalid}" isn't valid for a {usesPosRoles(enabledModules) ? 'POS' : 'non-POS'} organization | 403 |  |  |
+| That PIN is already in use by another staff member — pick a different one | 409 |  |  |
+| This account has no real email — set a PIN instead | 409 |  |  |
+| Unknown role(s): {invalid.join(', ') \|\| roleParam} | 400 |  |  |
+| User has already been verified | 409 |  |  |
+| User not found | 404 |  |  |
+| Your {effectivePlan} plan allows up to {maxUsers} user(s). Please upgrade to add more. | 403 | `USER_LIMIT_REACHED` |  |
 
 ## vendors
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| Amount must be greater than 0 | 400 |  |  | `modules/vendors/vendors.controller.ts` |
-| Vendor not found | 404 |  |  | `modules/vendors/vendors.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| Amount must be greater than 0 | 400 |  |  |
+| Vendor not found | 404 |  |  |
 
 ## wallet
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| A supervisor or manager needs to approve this with their PIN | 403 | `APPROVAL_REQUIRED` | A cashier tried to void, discount or remove an item. A supervisor or manager types their PIN to approve it. | `modules/wallet/wallet.service.ts` |
-| Customer not found | 404 |  |  | `modules/wallet/wallet.service.ts` |
-| This customer does not have enough wallet balance or approved credit to cover this payment | 400 |  |  | `modules/wallet/wallet.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| A supervisor or manager needs to approve this with their PIN | 403 | `APPROVAL_REQUIRED` | A cashier tried to void, discount or remove an item. A supervisor or manager types their PIN to approve it. |
+| Customer not found | 404 |  |  |
+| This customer does not have enough wallet balance or approved credit to cover this payment | 400 |  |  |
 
 ## whatsapp
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| Failed to communicate with WhatsApp API | 500 |  |  | `modules/whatsapp/whatsapp.service.ts` |
-| Inbound message not processed | 500 |  |  | `modules/whatsapp/whatsapp.controller.ts` |
-| Invalid verify token | 403 |  |  | `modules/whatsapp/whatsapp.controller.ts` |
-| Invalid webhook signature | 401 |  |  | `modules/whatsapp/whatsapp.controller.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| Failed to communicate with WhatsApp API | 500 |  |  |
+| Inbound message not processed | 500 |  |  |
+| Invalid verify token | 403 |  |  |
+| Invalid webhook signature | 401 |  |  |
 
 ## wrapped
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| A test can only go to your own number: the one on your profile or the owner WhatsApp number in settings | 403 |  |  | `modules/wrapped/wrapped.send.service.ts` |
-| Demo and test businesses never message customers. Use "Send a test to me" instead. | 400 |  |  | `modules/wrapped/wrapped.send.service.ts` |
-| No review for that customer | 404 |  |  | `modules/wrapped/wrapped.send.service.ts`, `modules/wrapped/wrapped.service.ts` |
-| Not found | 404 |  |  | `modules/wrapped/wrapped.service.ts` |
-| Organization not found | 404 |  |  | `modules/wrapped/wrapped.send.service.ts`, `modules/wrapped/wrapped.service.ts` |
-| Pick a year between 2020 and this year | 400 |  |  | `modules/wrapped/wrapped.service.ts` |
-| Sending on WhatsApp isn't switched on yet | 400 |  |  | `modules/wrapped/wrapped.send.service.ts` |
-| Switch on Year in review first | 400 |  |  | `modules/wrapped/wrapped.send.service.ts`, `modules/wrapped/wrapped.service.ts` |
-| That does not look like a valid phone number | 400 |  |  | `modules/wrapped/wrapped.send.service.ts` |
-| WhatsApp did not accept it: {(err as Error).message} | 400 |  |  | `modules/wrapped/wrapped.send.service.ts` |
-| WhatsApp did not accept it: {message} | 400 |  |  | `modules/wrapped/wrapped.send.service.ts` |
-| Year in review is for restaurants | 400 |  |  | `modules/wrapped/wrapped.send.service.ts`, `modules/wrapped/wrapped.service.ts` |
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| A test can only go to your own number: the one on your profile or the owner WhatsApp number in settings | 403 |  |  |
+| Demo and test businesses never message customers. Use "Send a test to me" instead. | 400 |  |  |
+| No review for that customer | 404 |  |  |
+| Not found | 404 |  |  |
+| Organization not found | 404 |  |  |
+| Pick a year between 2020 and this year | 400 |  |  |
+| Sending on WhatsApp isn't switched on yet | 400 |  |  |
+| Switch on Year in review first | 400 |  |  |
+| That does not look like a valid phone number | 400 |  |  |
+| WhatsApp did not accept it: {(err as Error).message} | 400 |  |  |
+| WhatsApp did not accept it: {message} | 400 |  |  |
+| Year in review is for restaurants | 400 |  |  |
 
 ## year-review
 
-| Message | Status | Code | Meaning and fix | Source |
-|---|---|---|---|---|
-| Organization not found | 404 |  |  | `modules/year-review/year-review.service.ts` |
-| Year in review is for restaurants | 400 |  |  | `modules/year-review/year-review.service.ts` |
-
-## NEEDS REVIEW: messages built at run time
-
-The script could not read these messages from the code, so they are not in the tables above.
-
-- api/src/modules/moniepoint/moniepoint.service.ts: `data?.message \|\| `Moniepoint API error (${response.status})``
-- api/src/modules/online-ordering/online-ordering.service.ts: `PHONE_REJECTION_MESSAGES[parsed.reason]`
-- api/src/modules/online-ordering/online-ordering.service.ts: `PHONE_REJECTION_MESSAGES[phone.reason]`
-- api/src/modules/orders/duplicate-orders.service.ts: `blocked`
-- api/src/modules/orders/orders.controller.ts: `OrdersService.TRANSFER_REFUSED`
-- api/src/modules/orders/sale-returns.service.ts: `left <= 0 ? `"${item.itemName}" has already been returned in full` : `Only ${left} of "${item.itemName}" can still be re`
-- api/src/modules/paystack/paystack.controller.ts: `message`
-- api/src/modules/paystack/paystack.service.ts: `data.message \|\| 'Paystack API error'`
-- api/src/modules/reconciliation/statement-parser.ts: `NOT_THE_EXPORT`
-- api/src/modules/subscription/subscription.service.ts: `data.message \|\| 'Failed to initialize payment'`
-- api/src/modules/subscription/subscription.service.ts: `reason`
-- api/src/modules/whatsapp/whatsapp.service.ts: `data?.error?.message \|\| 'WhatsApp API error'`
-- api/src/modules/wrapped/wrapped.send.service.ts: `SEND_BLOCKED_REASON[found.cls]`
+| Message | Status | Code | Meaning and fix |
+|---|---|---|---|
+| Organization not found | 404 |  |  |
+| Year in review is for restaurants | 400 |  |  |
 </article>
 
 <article path="generated/facts.md">
 # Facts: exact numbers from the code
 
-<!-- Generated by scripts/kb/generate-kb.mjs. Do not edit by hand: change the code or docs/kb/explanations/*.json, then run `node scripts/kb/generate-kb.mjs`. -->
-
-Timings, limits, prices and defaults the articles quote, read from the code each time this file is built. When an article and this table disagree, this table is right. The list of facts is `docs/kb/facts.json`.
-
-| Fact | Value | Where | Articles |
-|---|---|---|---|
-| Online order: minutes a guest has to pay | 45 | `api/src/modules/online-ordering/online-ordering.rules.ts` `PAYMENT_WINDOW_MINUTES` | `online-ordering.md` |
-| Online order: a payment confirmed later than this many minutes is held for review | 60 | `api/src/modules/online-ordering/online-ordering.rules.ts` `MAX_CONFIRMATION_DELAY_MINUTES` | `online-ordering.md` |
-| Online order: minutes before an unaccepted paid order alerts the owner | 5 | `api/src/modules/online-ordering/online-order-desk.service.ts` `ACCEPT_ALERT_MINUTES` | `online-ordering.md` |
-| Moniepoint: how far (in kobo) a payment may be from the balance and still match | 5000 (₦50) | `api/src/modules/moniepoint/moniepoint.service.ts` `AMOUNT_MATCH_TOLERANCE_KOBO` | `moniepoint-and-transfers.md` |
-| Moniepoint: a payment this many naira short of the bill still closes it (shortfall written off) | 50 | `api/src/modules/moniepoint/moniepoint.service.ts` `MONIEPOINT_WRITEOFF_TOLERANCE` | `moniepoint-and-transfers.md`, `orders-and-bills.md` |
-| Moniepoint: how far back (ms) Close & Pay looks for a waiting payment | 43200000 (720 min) | `api/src/modules/moniepoint/moniepoint.service.ts` `SUGGESTION_WINDOW_MS` | `moniepoint-and-transfers.md`, `orders-and-bills.md` |
-| Moniepoint: a payment matching no open order is linked to a hand-recorded payment of the same amount made at most this long (ms) before, and a hand payment is linked to a waiting payment that arrived at most this long before | 900000 (15 min) | `api/src/modules/moniepoint/hand-payment-link.ts` `LATE_WEBHOOK_LINK_WINDOW_MS` | `moniepoint-and-transfers.md` |
-| Move items to another customer: how many days after the order was paid | 30 | `api/src/modules/orders/orders.service.ts` `MOVE_TO_CUSTOMER_WINDOW_DAYS` | `customers-wallet-credit.md`, `orders-and-bills.md` |
-| Void as duplicate: how many days after the order was paid | 30 | `api/src/modules/orders/duplicate-orders.service.ts` `DUPLICATE_VOID_WINDOW_DAYS` | `orders-and-bills.md` |
-| Void as duplicate: the two orders must be started within this many hours of each other | 24 | `api/src/modules/orders/duplicate-orders.service.ts` `DUPLICATE_MATCH_WINDOW_HOURS` | `orders-and-bills.md` |
-| Payments at the till: shortfall (naira) written off when closing | 1 | `api/src/common/payment-tolerance.ts` `PAYMENT_WRITEOFF_TOLERANCE` | `orders-and-bills.md` |
-| Adding the customer after an automatic card/transfer close: window (ms) | 300000 (5 min) | `api/src/modules/orders/orders.service.ts` `AUTO_CLOSE_ATTACH_WINDOW_MS` | `moniepoint-and-transfers.md`, `organization-settings.md` |
-| Held sale: hours before it expires | 16 | `api/src/modules/held-sales/held-sales.service.ts` `HELD_SALE_TTL_HOURS` | `retail-checkout.md` |
-| Held sales: most held at once per business | 50 | `api/src/modules/held-sales/held-sales.service.ts` `MAX_HELD_PER_ORG` | `retail-checkout.md` |
-| Print agent: counts as online if seen within this many ms | 90000 (90 s) | `api/src/modules/printers/print-agent.guard.ts` `AGENT_ONLINE_WINDOW_MS` | `printing.md` |
-| Print job: ms before a waiting job is treated as stale | 600000 (10 min) | `api/src/modules/printers/printing.service.ts` `STALE_JOB_MS` | `printing.md` |
-| PIN sign-in: wrong attempts before lockout | 5 | `api/src/modules/auth/auth.service.ts` `AuthService.PIN_MAX_ATTEMPTS` | `users-and-pins.md` |
-| PIN sign-in: lockout length (ms) | 300000 (5 min) | `api/src/modules/auth/auth.service.ts` `AuthService.PIN_LOCKOUT_MS` | `users-and-pins.md` |
-| Approval PIN: wrong attempts before lockout | 5 | `api/src/modules/orders/orders.service.ts` `OrdersService.APPROVAL_MAX_ATTEMPTS` | `users-and-pins.md` |
-| Approval PIN: lockout length (ms) | 300000 (5 min) | `api/src/modules/orders/orders.service.ts` `OrdersService.APPROVAL_LOCKOUT_MS` | `users-and-pins.md` |
-| Undo window for new items and orders: default seconds | 20 | `api/prisma/schema.prisma` `Organization.itemUndoWindowSeconds` | `orders-and-bills.md`, `organization-settings.md` |
-| Business day: default shift start | 00:00 | `api/prisma/schema.prisma` `Organization.shiftStartTime` | `reports-dashboard-business-day.md`, `organization-settings.md` |
-| Business day: default shift end | 23:59 | `api/prisma/schema.prisma` `Organization.shiftEndTime` | `reports-dashboard-business-day.md`, `organization-settings.md` |
-| Loyalty: default days before a reward expires | 90 | `api/prisma/schema.prisma` `Organization.loyaltyExpiryDays` | `loyalty.md` |
-| Leaderboard: default settings | `{"metrics":["REVENUE","AVG_CHECK"],"roles":["WAITER","CASHIER"],"topN":5,"minOrders":5,"showAmountsToAll":false}` | `api/src/modules/leaderboard/leaderboard.settings.ts` `DEFAULT_LEADERBOARD_SETTINGS` | `leaderboard-and-phone-collection.md` |
-| Plans: users and invoices per month | `{"FREE":{"maxUsers":1,"maxInvoicesPerMonth":5,"restrictedPages":["dashboard","vendors","expenses","reports","expense-categories","tax","inventory","clients","invoices","payments"]},"STARTER":{"maxUsers":1,"maxInvoicesPerMonth":30,"restrictedPages":["vendors","expenses","reports","inventory","expense-categories","tax"]},"PRO":{"maxUsers":"Infinity","maxInvoicesPerMonth":"Infinity","restrictedPages":[]},"BUSINESS":{"maxUsers":"Infinity","maxInvoicesPerMonth":"Infinity","restrictedPages":[]}}` | `api/src/common/plan-limits.ts` `PLAN_LIMITS` | `access-plans-and-roles.md`, `invoicing.md` |
-| Plans: prices in naira | `{"STARTER":{"monthly":29000,"annual":290000},"PRO":{"monthly":49000,"quarterly":139500,"biannual":264500,"annual":490000},"BUSINESS":{"monthly":59000,"annual":590000}}` | `api/src/common/plan-limits.ts` `PLAN_PRICES` | `access-plans-and-roles.md`, `billing.md` |
-| Trial length in days (platform set-up path; sign-up sets the same in auth.service.ts) | 30 | `api/src/modules/platform/org-setup.service.ts` `TRIAL_DAYS` | `billing.md` |
-| Invoice reminders: default schedule (days from the due date) | `[{"offsetDays":-2,"template":"pre_due"},{"offsetDays":0,"template":"due"},{"offsetDays":3,"template":"payment_reminder"},{"offsetDays":7,"template":"overdue_2"}]` | `api/src/modules/invoice-collections/invoice-collections.schedule.ts` `DEFAULT_SCHEDULE` | `invoicing.md` |
-| Invoice reminders: quiet hours start (local hour) | 21 | `api/src/modules/invoice-collections/invoice-collections.schedule.ts` `QUIET_START_HOUR` | `invoicing.md` |
-| Invoice reminders: quiet hours end (local hour) | 7 | `api/src/modules/invoice-collections/invoice-collections.schedule.ts` `QUIET_END_HOUR` | `invoicing.md` |
-| Invoice reminders: invoices more than this many days overdue are not picked up | 14 | `api/src/modules/invoice-collections/invoice-collections.schedule.ts` `ENROLL_LOOKBACK_DAYS` | `invoicing.md` |
-| Invoice reminders: a promise to pay further out than this many days goes to the owner | 30 | `api/src/modules/invoice-collections/invoice-collections.inbound.ts` `MAX_PROMISE_DAYS` | `invoicing.md` |
-| Regulars' year in review: minimum visit days | 3 | `api/src/modules/wrapped/wrapped.compute.ts` `MIN_VISITS` | `year-in-review.md` |
-| Regulars' year in review: "top X%" shown only within this top percent | 25 | `api/src/modules/wrapped/wrapped.compute.ts` `STANDING_MAX_TOP_PERCENT` | `year-in-review.md` |
-| Regulars' year in review: "top X%" needs at least this many customers | 20 | `api/src/modules/wrapped/wrapped.compute.ts` `STANDING_MIN_CUSTOMERS` | `year-in-review.md` |
-| Year in review: items under this price (naira) are left out | 1500 | `api/src/modules/wrapped/wrapped.service.ts` `MIN_ITEM_PRICE_NGN` | `year-in-review.md` |
-| Year in review: hour the trading day starts | 5 | `api/src/modules/wrapped/wrapped.service.ts` `TRADING_DAY_STARTS_AT_HOUR` | `year-in-review.md` |
-| Year in review: hours before an unsent message is dropped | 48 | `api/src/modules/wrapped/wrapped.sender.ts` `STALE_HOURS` | `year-in-review.md` |
+| Fact | Value |
+|---|---|
+| Online order: minutes a guest has to pay | 45 |
+| Online order: a payment confirmed later than this many minutes is held for review | 60 |
+| Online order: minutes before an unaccepted paid order alerts the owner | 5 |
+| Moniepoint: how far (in kobo) a payment may be from the balance and still match | 5000 (₦50) |
+| Moniepoint: a payment this many naira short of the bill still closes it (shortfall written off) | 50 |
+| Moniepoint: how far back (ms) Close & Pay looks for a waiting payment | 43200000 (720 min) |
+| Moniepoint: a payment matching no open order is linked to a hand-recorded payment of the same amount made at most this long (ms) before, and a hand payment is linked to a waiting payment that arrived at most this long before | 900000 (15 min) |
+| Move items to another customer: how many days after the order was paid | 30 |
+| Void as duplicate: how many days after the order was paid | 30 |
+| Void as duplicate: the two orders must be started within this many hours of each other | 24 |
+| Payments at the till: shortfall (naira) written off when closing | 1 |
+| Adding the customer after an automatic card/transfer close: window (ms) | 300000 (5 min) |
+| Held sale: hours before it expires | 16 |
+| Held sales: most held at once per business | 50 |
+| Print agent: counts as online if seen within this many ms | 90000 (90 s) |
+| Print job: ms before a waiting job is treated as stale | 600000 (10 min) |
+| PIN sign-in: wrong attempts before lockout | 5 |
+| PIN sign-in: lockout length (ms) | 300000 (5 min) |
+| Approval PIN: wrong attempts before lockout | 5 |
+| Approval PIN: lockout length (ms) | 300000 (5 min) |
+| Undo window for new items and orders: default seconds | 20 |
+| Business day: default shift start | 00:00 |
+| Business day: default shift end | 23:59 |
+| Loyalty: default days before a reward expires | 90 |
+| Leaderboard: default settings | `{"metrics":["REVENUE","AVG_CHECK"],"roles":["WAITER","CASHIER"],"topN":5,"minOrders":5,"showAmountsToAll":false}` |
+| Plans: users and invoices per month | `{"FREE":{"maxUsers":1,"maxInvoicesPerMonth":5,"restrictedPages":["dashboard","vendors","expenses","reports","expense-categories","tax","inventory","clients","invoices","payments"]},"STARTER":{"maxUsers":1,"maxInvoicesPerMonth":30,"restrictedPages":["vendors","expenses","reports","inventory","expense-categories","tax"]},"PRO":{"maxUsers":"Infinity","maxInvoicesPerMonth":"Infinity","restrictedPages":[]},"BUSINESS":{"maxUsers":"Infinity","maxInvoicesPerMonth":"Infinity","restrictedPages":[]}}` |
+| Plans: prices in naira | `{"STARTER":{"monthly":29000,"annual":290000},"PRO":{"monthly":49000,"quarterly":139500,"biannual":264500,"annual":490000},"BUSINESS":{"monthly":59000,"annual":590000}}` |
+| Trial length in days (the same for sign-up and for businesses the platform sets up) | 30 |
+| Invoice reminders: default schedule (days from the due date) | `[{"offsetDays":-2,"template":"pre_due"},{"offsetDays":0,"template":"due"},{"offsetDays":3,"template":"payment_reminder"},{"offsetDays":7,"template":"overdue_2"}]` |
+| Invoice reminders: quiet hours start (local hour) | 21 |
+| Invoice reminders: quiet hours end (local hour) | 7 |
+| Invoice reminders: invoices more than this many days overdue are not picked up | 14 |
+| Invoice reminders: a promise to pay further out than this many days goes to the owner | 30 |
+| Regulars' year in review: minimum visit days | 3 |
+| Regulars' year in review: "top X%" shown only within this top percent | 25 |
+| Regulars' year in review: "top X%" needs at least this many customers | 20 |
+| Year in review: items under this price (naira) are left out | 1500 |
+| Year in review: hour the trading day starts | 5 |
+| Year in review: hours before an unsent message is dropped | 48 |
 </article>
 
 <article path="generated/roles-and-permissions.md">
 # Roles and permissions
-
-<!-- Generated by scripts/kb/generate-kb.mjs. Do not edit by hand: change the code or docs/kb/explanations/*.json, then run `node scripts/kb/generate-kb.mjs`. -->
-
-Source: `api/src/common/permissions.ts` (the API) and its mirror `client/src/lib/permissions.ts`, which a client test keeps identical.
 
 Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVISOR, Csh = CASHIER, Wtr = WAITER, Pass = PASS, Run = RUNNER, Kit = KITCHEN, Stk = STOREKEEPER, Stf = STAFF, Acc = ACCOUNTANT.
 
@@ -4240,7 +3622,7 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 | `ORDER_MERGE` | Fold another open order into this one. Cashier and up: a waiter could otherwise pull another waiter's table onto their own bill. Matches the "Merge Another Order In" button. | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |
 | `ORDER_ANY_TABLE` | When the org turns on "waiters keep to their own tables" (Organization.waitersOwnTablesOnly): who may still work any waiter's order, move a table and change an order's waiter. Anyone without it (a waiter-only account) is held to orders they own. No effect while the setting is off. | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  | ✓ | ✓ |
 | `ORDER_VOID_DISCOUNT` | Void an order or apply a discount. Roles below ORDER_APPROVE (i.e. CASHIER) must include an approver's PIN — a cashier voiding/discounting their own sales unsupervised is the classic till-theft pattern. | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  | ✓ | ✓ |
-| `ORDER_APPROVE` | NEEDS REVIEW: no comment in the source | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  | ✓ | ✓ |
+| `ORDER_APPROVE` |  | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  | ✓ | ✓ |
 | `PAYMENT_TAKE` | Close an order and take payment (incl. Paystack checkout) | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  | ✓ | ✓ |
 | `PAYMENT_REASSIGN` | Move a payment that landed on the wrong customer — a correction, so it sits above the cashier | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  | ✓ |
 | `ORDER_RETURN` | Take goods back on a paid retail sale and give the money back. Like a void, a cashier needs a supervisor's or manager's PIN (ORDER_APPROVE) to do it. | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  | ✓ | ✓ |
@@ -4252,37 +3634,37 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 | `POS_PAYMENTS_VIEW` | POS payments list | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |
 | `UNRECONCILED_TRANSFERS` | Unreconciled Moniepoint transfers: list, assign, resolve to wallet, ignore | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |
 | `RECONCILIATION_VIEW` | Daily reconciliation against the Moniepoint statement: see it / upload and resolve. ACCOUNTANT is listed for legacy accounts; POS businesses can't hand that role out yet. | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  | ✓ |
-| `RECONCILIATION_MANAGE` | NEEDS REVIEW: no comment in the source | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  | ✓ |
+| `RECONCILIATION_MANAGE` |  | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  | ✓ |
 | `SHIFT_OPEN_CLOSE` | Open/close a shift (the cash-up) | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  | ✓ | ✓ |
-| `SHIFT_BACKDATE` | NEEDS REVIEW: no comment in the source | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
+| `SHIFT_BACKDATE` |  | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
 | `WALLET_TOPUP` | Customer wallet | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  | ✓ |
 | `WALLET_ADJUST` | A manual balance edit with no money behind it — the riskiest thing on the till | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
 | `CUSTOMER_CREDIT` | Grant/limit customer credit — a lending decision | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
 | `TABLE_MANAGE` | Floor set-up: tables, menu items/categories/recipes, order types, payment types | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
-| `MENU_MANAGE` | NEEDS REVIEW: no comment in the source | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
+| `MENU_MANAGE` |  | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
 | `MENU_CREATE` | Add a new menu item or category (incl. CSV import, which only creates). At a small counter the cashier is often the one adding stock; editing prices and deleting stay with MENU_MANAGE. | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |
-| `POS_CONFIG_MANAGE` | NEEDS REVIEW: no comment in the source | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
+| `POS_CONFIG_MANAGE` |  | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
 | `PRINT_RETRY` | Re-queue a failed print job — the kitchen is standing next to the jammed printer | ✓ | ✓ | ✓ | ✓ | ✓ |  | ✓ | ✓ | ✓ |  |  |  |
 | `POS_REPORTS_VIEW` | Item-sales report. WAITER only ever sees their own orders (see POS_REPORTS_ALL). | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  | ✓ | ✓ |
-| `POS_REPORTS_ALL` | NEEDS REVIEW: no comment in the source | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  | ✓ | ✓ |
+| `POS_REPORTS_ALL` |  | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  | ✓ | ✓ |
 | `POS_SALES_REPORT_VIEW` | The redesigned Sales report (departments, dayparts, staff, controls) — manager-and-up view | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
-| `POS_DASHBOARD_VIEW` | NEEDS REVIEW: no comment in the source | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  | ✓ | ✓ |
+| `POS_DASHBOARD_VIEW` |  | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  | ✓ | ✓ |
 | `LEADERBOARD_VIEW` | Staff leaderboard (revenue / average check). Everyone on the floor can see the ranking; only MANAGER and up see other people's actual figures (an org can open that to all — see LeaderboardSettings.showAmountsToAll); only ADMIN configures it. | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |
-| `LEADERBOARD_AMOUNTS_ALL` | NEEDS REVIEW: no comment in the source | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
-| `LEADERBOARD_CONFIGURE` | NEEDS REVIEW: no comment in the source | ✓ | ✓ |  |  |  |  |  |  |  |  |  |  |
+| `LEADERBOARD_AMOUNTS_ALL` |  | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
+| `LEADERBOARD_CONFIGURE` |  | ✓ | ✓ |  |  |  |  |  |  |  |  |  |  |
 | `PHONE_CAPTURE` | Phone-number collection. Anyone on the floor can save a number (and earns the credit); only a supervisor+ can key in paper/QR-form numbers on someone else's behalf ("Collected by"); a manager+ can revoke a credit; only an admin sets up collection periods and targets. | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |
-| `PHONE_QUICK_ADD` | NEEDS REVIEW: no comment in the source | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |
-| `PHONE_CREDIT_REVOKE` | NEEDS REVIEW: no comment in the source | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
-| `COLLECTION_VIEW` | NEEDS REVIEW: no comment in the source | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |
-| `COLLECTION_CONFIGURE` | NEEDS REVIEW: no comment in the source | ✓ | ✓ |  |  |  |  |  |  |  |  |  |  |
+| `PHONE_QUICK_ADD` |  | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |
+| `PHONE_CREDIT_REVOKE` |  | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
+| `COLLECTION_VIEW` |  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |
+| `COLLECTION_CONFIGURE` |  | ✓ | ✓ |  |  |  |  |  |  |  |  |  |  |
 | `COLLECTION_OUTCOME` | Period outcome (who earned the incentive, who faces a deduction) and its payroll CSV — money-adjacent, so manager+ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
 | `LOYALTY_ENROL` | Loyalty programme. Anyone on the floor can enrol a member; only an admin changes the programme's rules. | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |
-| `LOYALTY_CONFIGURE` | NEEDS REVIEW: no comment in the source | ✓ | ✓ |  |  |  |  |  |  |  |  |  |  |
+| `LOYALTY_CONFIGURE` |  | ✓ | ✓ |  |  |  |  |  |  |  |  |  |  |
 | `YEAR_IN_REVIEW_VIEW` | The restaurant's own year in review: sales, best month, top dishes, customers and the team's order counts. | ✓ | ✓ |  |  |  |  |  |  |  |  |  |  |
 | `LOYALTY_REPORT` | Loyalty reports and the Welcome queue (members whose welcome message failed) — manager and above | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
 | `TODAY_TAKINGS_VIEW` | Today's running takings (paid + still-open) for the branch — the strip above the POS pages | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |
 | `INVENTORY_ADJUST` | Stock counts/restocks vs. creating/editing/deleting/importing inventory items The storekeeper runs the stock room end to end: counts and receives stock (ADJUST) and creates, edits, reprices, deletes and imports items (MANAGE) — but never sells. | ✓ | ✓ | ✓ |  |  |  |  |  |  | ✓ |  |  |
-| `INVENTORY_MANAGE` | NEEDS REVIEW: no comment in the source | ✓ | ✓ |  |  |  |  |  |  |  | ✓ |  |  |
+| `INVENTORY_MANAGE` |  | ✓ | ✓ |  |  |  |  |  |  |  | ✓ |  |  |
 | `STAFF_MANAGE` | Staff roster. MANAGER may only touch FLOOR_STAFF_ROLES accounts (enforced in UsersService); ADMIN may touch anyone but admins; SUPER_ADMIN anyone. | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
 
 ## Role lists
@@ -4290,816 +3672,104 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 - **Accounts a Manager may create, edit, remove or set a PIN for** (`FLOOR_STAFF_ROLES`): WAITER, CASHIER, SUPERVISOR, PASS, RUNNER, KITCHEN, STOREKEEPER
 - **Can sign in with a PIN on a shared device** (`PIN_LOGIN_ROLES`): WAITER, CASHIER, SUPERVISOR, PASS, RUNNER, KITCHEN, STOREKEEPER
 - **Can approve a cashier's void or discount with a PIN** (`APPROVAL_PIN_ROLES`): SUPERVISOR, MANAGER, ADMIN, SUPER_ADMIN
-
-## Who can call each API endpoint
-
-"Any signed-in user" means the route itself checks no role. The service behind it may still check more (for example, a Manager may only manage floor staff); those checks are not listed here. Expired subscriptions block every write except sign-in and billing, whatever the role.
-
-### `api/src/modules/ai/ai.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/ai/insights` | SA, Adm, Acc | plan PRO |
-| POST | `/ai/chat` | SA, Adm, Acc | plan PRO |
-| GET | `/ai/sessions` | SA, Adm, Acc | plan PRO |
-| POST | `/ai/sessions` | SA, Adm, Acc | plan PRO |
-| PATCH | `/ai/sessions/:id` | SA, Adm, Acc | plan PRO |
-| DELETE | `/ai/sessions/:id` | SA, Adm, Acc | plan PRO |
-| GET | `/ai/sessions/:id/messages` | SA, Adm, Acc | plan PRO |
-
-### `api/src/modules/ai/pos-ai.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| POST | `/pos/ai/chat` | SA, Adm | plan PRO, module POS |
-| GET | `/pos/ai/sessions` | SA, Adm | plan PRO, module POS |
-| POST | `/pos/ai/sessions` | SA, Adm | plan PRO, module POS |
-| PATCH | `/pos/ai/sessions/:id` | SA, Adm | plan PRO, module POS |
-| DELETE | `/pos/ai/sessions/:id` | SA, Adm | plan PRO, module POS |
-| GET | `/pos/ai/sessions/:id/messages` | SA, Adm | plan PRO, module POS |
-
-### `api/src/modules/auth/auth.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| POST | `/auth/register` | Public (no sign-in) |  |
-| POST | `/auth/register-magic-link` | Public (no sign-in) |  |
-| POST | `/auth/login` | Public (no sign-in) |  |
-| POST | `/auth/pin-login` | Public (no sign-in) |  |
-| POST | `/auth/verify-email` | Public (no sign-in) |  |
-| POST | `/auth/set-password` | Public (no sign-in) |  |
-| POST | `/auth/resend-verification` | Public (no sign-in) |  |
-| POST | `/auth/forgot-password` | Public (no sign-in) |  |
-| POST | `/auth/reset-password` | Public (no sign-in) |  |
-| GET | `/auth/validate-token` | Public (no sign-in) |  |
-| GET | `/auth/dev/latest-token` | Public (no sign-in) |  |
-| GET | `/auth/google` | Public (no sign-in) |  |
-| GET | `/auth/google/callback` | Public (no sign-in) |  |
-| GET | `/auth/me` | Any signed-in user |  |
-| GET | `/auth/my-organizations` | Any signed-in user |  |
-| POST | `/auth/switch-org` | Any signed-in user |  |
-| POST | `/auth/organizations` | Any signed-in user |  |
-| POST | `/auth/verify-password` | Any signed-in user |  |
-
-### `api/src/modules/auth/impersonation.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| POST | `/impersonation/start` | `PlatformAdminGuard` |  |
-| POST | `/impersonation/exit` | Any signed-in user |  |
-
-### `api/src/modules/clients/clients.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/clients` | Any signed-in user |  |
-| GET | `/clients/:id` | Any signed-in user |  |
-| POST | `/clients` | Any signed-in user |  |
-| PATCH | `/clients/:id` | Any signed-in user |  |
-| DELETE | `/clients/:id` | Any signed-in user |  |
-
-### `api/src/modules/collection/collection.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/collection/leaderboard` | `COLLECTION_VIEW` |  |
-| GET | `/collection/periods` | `COLLECTION_CONFIGURE` |  |
-| POST | `/collection/periods` | `COLLECTION_CONFIGURE` |  |
-| PATCH | `/collection/periods/:id` | `COLLECTION_CONFIGURE` |  |
-| PUT | `/collection/periods/:id/overrides/:userId` | `COLLECTION_CONFIGURE` |  |
-| GET | `/collection/periods/:id/outcome` | `COLLECTION_OUTCOME` |  |
-| GET | `/collection/periods/:id/outcome.csv` | `COLLECTION_OUTCOME` |  |
-| POST | `/collection/periods/:id/lock` | `COLLECTION_CONFIGURE` |  |
-| GET | `/collection/credits` | `PHONE_CREDIT_REVOKE` |  |
-| POST | `/collection/credits/:id/revoke` | `PHONE_CREDIT_REVOKE` |  |
-
-### `api/src/modules/customers/customers.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/customers` | Any signed-in user |  |
-| GET | `/customers/lookup-phone` | `PHONE_CAPTURE` |  |
-| GET | `/customers/wallet-summary` | Any signed-in user |  |
-| GET | `/customers/:id` | Any signed-in user |  |
-| GET | `/customers/:id/stats` | Any signed-in user |  |
-| POST | `/customers` | Any signed-in user |  |
-| POST | `/customers/capture-phone` | `PHONE_CAPTURE` |  |
-| POST | `/customers/quick-add` | `PHONE_QUICK_ADD` |  |
-| PATCH | `/customers/:id` | Any signed-in user |  |
-| GET | `/customers/message-consent/preview` | `LOYALTY_CONFIGURE` |  |
-| POST | `/customers/message-consent/bulk` | `LOYALTY_CONFIGURE` |  |
-| POST | `/customers/message-consent/bulk/:batchId/undo` | `LOYALTY_CONFIGURE` |  |
-| PUT | `/customers/:id/message-consent` | `PHONE_CAPTURE` |  |
-| POST | `/customers/:id/link` | `CUSTOMER_LINK` |  |
-| PATCH | `/customers/:id/credit` | `CUSTOMER_CREDIT` |  |
-| DELETE | `/customers/:id` | Any signed-in user |  |
-
-### `api/src/modules/delivery-areas/delivery-areas.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/delivery-areas` | `ORDER_SELL` |  |
-| POST | `/delivery-areas` | `MENU_MANAGE` |  |
-| POST | `/delivery-areas/import` | `MENU_MANAGE` |  |
-| PUT | `/delivery-areas/:id` | `MENU_MANAGE` |  |
-| DELETE | `/delivery-areas/:id` | `MENU_MANAGE` |  |
-
-### `api/src/modules/demo/demo.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| POST | `/platform/demo/reset` | `PlatformAdminGuard` |  |
-| POST | `/platform/demo/tick` | `PlatformAdminGuard` |  |
-| GET | `/platform/demo/status` | `PlatformAdminGuard` |  |
-
-### `api/src/modules/demo/pharmacy.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| POST | `/platform/demo/pharmacy/reset` | `PlatformAdminGuard` |  |
-| POST | `/platform/demo/pharmacy/tick` | `PlatformAdminGuard` |  |
-| GET | `/platform/demo/pharmacy/status` | `PlatformAdminGuard` |  |
-
-### `api/src/modules/demo/supermarket.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| POST | `/platform/demo/supermarket/reset` | `PlatformAdminGuard` |  |
-| POST | `/platform/demo/supermarket/tick` | `PlatformAdminGuard` |  |
-| GET | `/platform/demo/supermarket/status` | `PlatformAdminGuard` |  |
-
-### `api/src/modules/expenses/expenses.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/expenses` | SA, Adm, Acc | plan PRO |
-| GET | `/expenses/:id` | SA, Adm, Acc | plan PRO |
-| POST | `/expenses` | SA, Adm, Acc | plan PRO |
-| PATCH | `/expenses/bulk-recategorize` | SA, Adm, Acc | plan PRO |
-| PATCH | `/expenses/:id` | SA | plan PRO |
-| DELETE | `/expenses/:id` | SA, Adm | plan PRO |
-| GET | `/expense-categories` | SA, Adm, Acc | plan PRO |
-| POST | `/expense-categories` | SA, Adm | plan PRO |
-| PATCH | `/expense-categories/:id` | SA, Adm | plan PRO |
-| DELETE | `/expense-categories/:id` | SA, Adm | plan PRO |
-
-### `api/src/modules/feed/feed.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/public/feed/sales` | Public (no sign-in) |  |
-
-### `api/src/modules/google-sheets/google-sheets.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/google-sheets/sync-email` | Any signed-in user |  |
-
-### `api/src/modules/group-dashboard/group-dashboard.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/group-dashboard/summary` | Any signed-in user |  |
-
-### `api/src/modules/held-sales/held-sales.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/held-sales` | `ORDER_SELL` |  |
-| POST | `/held-sales` | `ORDER_SELL` |  |
-| POST | `/held-sales/:id/recall` | `ORDER_SELL` |  |
-| DELETE | `/held-sales/:id` | `ORDER_SELL` |  |
-
-### `api/src/modules/inventory/inventory.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/inventory-items` | Any signed-in user |  |
-| GET | `/inventory-items/lookup` | Any signed-in user |  |
-| POST | `/inventory-items` | `INVENTORY_MANAGE` |  |
-| PATCH | `/inventory-items/:id` | `INVENTORY_MANAGE` |  |
-| DELETE | `/inventory-items/:id` | `INVENTORY_MANAGE` |  |
-| POST | `/inventory-items/:id/adjust` | `INVENTORY_ADJUST` |  |
-| POST | `/inventory-items/assign-barcodes` | `INVENTORY_MANAGE` |  |
-| POST | `/inventory-items/import` | `INVENTORY_MANAGE` |  |
-| GET | `/inventory-items/:id/movements` | Any signed-in user |  |
-
-### `api/src/modules/invoice-collections/invoice-collections.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/invoice-collections/policy` | SA, Adm, Acc, Stf |  |
-| PUT | `/invoice-collections/policy` | SA, Adm |  |
-| GET | `/invoice-collections/reminders/pending` | SA, Adm, Acc, Stf |  |
-| GET | `/invoice-collections/attention` | SA, Adm, Acc, Stf |  |
-| POST | `/invoice-collections/reminders/:id/approve` | SA, Adm, Acc, Stf |  |
-| POST | `/invoice-collections/reminders/:id/skip` | SA, Adm, Acc, Stf |  |
-
-### `api/src/modules/invoices/invoices.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/invoices` | Any signed-in user |  |
-| GET | `/invoices/:id` | Any signed-in user |  |
-| POST | `/invoices` | Any signed-in user |  |
-| PATCH | `/invoices/:id` | Any signed-in user |  |
-| POST | `/invoices/:id/send` | Any signed-in user |  |
-| POST | `/invoices/:id/send-reminder` | Any signed-in user |  |
-| POST | `/invoices/:id/send-whatsapp-reminder` | Any signed-in user |  |
-| POST | `/invoices/:id/duplicate` | Any signed-in user |  |
-| POST | `/invoices/:id/write-off` | SA, Adm |  |
-| GET | `/invoices/:id/write-offs` | SA, Adm, Mgr, Acc |  |
-| POST | `/invoices/:id/write-offs/:writeOffId/undo` | SA, Adm |  |
-| POST | `/invoices/:id/cancel` | SA, Adm |  |
-| DELETE | `/invoices/:id` | SA, Adm |  |
-| GET | `/invoices/:id/pdf` | Any signed-in user |  |
-| GET | `/invoices/:id/png` | Any signed-in user |  |
-| POST | `/invoices/:id/share` | Any signed-in user |  |
-| GET | `/invoices/public/shorten` | Public (no sign-in) |  |
-| GET | `/invoices/public/short-links/:slug` | Public (no sign-in) |  |
-| GET | `/invoices/public/:token` | Public (no sign-in) |  |
-| GET | `/invoices/public/:token/pdf` | Public (no sign-in) |  |
-| GET | `/invoices/public/:token/png` | Public (no sign-in) |  |
-| GET | `/service-items` | SA, Adm, Acc, Stf |  |
-| POST | `/service-items` | SA, Adm |  |
-| PATCH | `/service-items/:id` | SA, Adm |  |
-| DELETE | `/service-items/:id` | SA, Adm |  |
-
-### `api/src/modules/leaderboard/leaderboard.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/pos-leaderboard` | `LEADERBOARD_VIEW` |  |
-| GET | `/pos-leaderboard/settings` | `LEADERBOARD_CONFIGURE` |  |
-| PATCH | `/pos-leaderboard/settings` | `LEADERBOARD_CONFIGURE` |  |
-
-### `api/src/modules/loyalty/loyalty.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/loyalty/settings` | `LOYALTY_ENROL` |  |
-| PUT | `/loyalty/settings` | `LOYALTY_CONFIGURE` |  |
-| GET | `/loyalty/reports/summary` | `LOYALTY_REPORT` |  |
-| GET | `/loyalty/reports/coverage` | `LOYALTY_REPORT` |  |
-| GET | `/loyalty/members.csv` | `LOYALTY_REPORT` |  |
-| GET | `/loyalty/members/:customerId` | `LOYALTY_ENROL` |  |
-| GET | `/loyalty/welcome-queue` | `LOYALTY_REPORT` |  |
-| POST | `/loyalty/welcome-queue/:id/resolve` | `LOYALTY_REPORT` |  |
-| POST | `/loyalty/welcome-queue/:id/retry` | `LOYALTY_REPORT` |  |
-| POST | `/loyalty/enrol` | `LOYALTY_ENROL` |  |
-
-### `api/src/modules/menu/menu.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/menu-categories` | Any signed-in user |  |
-| POST | `/menu-categories` | `MENU_CREATE` |  |
-| PATCH | `/menu-categories/:id` | `MENU_MANAGE` |  |
-| DELETE | `/menu-categories/:id` | `MENU_MANAGE` |  |
-| GET | `/menu-items` | Any signed-in user |  |
-| GET | `/menu-items/:id` | Any signed-in user |  |
-| GET | `/menu-items/:id/history` | Any signed-in user |  |
-| POST | `/menu-items` | `MENU_CREATE` |  |
-| PATCH | `/menu-items/:id` | `MENU_MANAGE` |  |
-| DELETE | `/menu-items/:id` | `MENU_MANAGE` |  |
-| PATCH | `/menu-items/:id/ingredients` | `MENU_MANAGE` |  |
-
-### `api/src/modules/moniepoint/moniepoint.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| POST | `/organizations/setup-moniepoint` | SA, Adm | owner only |
-| POST | `/organizations/moniepoint-introspect` | SA, Adm | owner only |
-| GET | `/organizations/moniepoint-missed-notifications` | SA, Adm | owner only |
-| GET | `/organizations/moniepoint-status` | Any signed-in user |  |
-| DELETE | `/organizations/moniepoint` | SA, Adm | owner only |
-| GET | `/moniepoint-unreconciled-transfers` | `UNRECONCILED_TRANSFERS` |  |
-| GET | `/moniepoint-unreconciled-transfers/suggestions` | `UNRECONCILED_TRANSFERS` |  |
-| POST | `/moniepoint-unreconciled-transfers/:id/assign` | `UNRECONCILED_TRANSFERS` |  |
-| POST | `/moniepoint-unreconciled-transfers/:id/resolve-wallet` | `UNRECONCILED_TRANSFERS` |  |
-| POST | `/moniepoint-unreconciled-transfers/:id/ignore` | `UNRECONCILED_TRANSFERS` |  |
-| POST | `/organizations/moniepoint-subscribe-webhook` | SA, Adm | owner only |
-| POST | `/organizations/moniepoint-webhook-secret` | SA, Adm | owner only |
-| POST | `/webhooks/moniepoint` | Public (no sign-in) |  |
-
-### `api/src/modules/online-ordering/online-ordering.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/public/online-ordering/orders/:reference` | Public (no sign-in) |  |
-| GET | `/public/online-ordering/:slug/menu` | Public (no sign-in) |  |
-| POST | `/public/online-ordering/:slug/checkout` | Public (no sign-in) |  |
-| GET | `/online-ordering/settings` | SA, Adm |  |
-| PUT | `/online-ordering/settings` | SA, Adm |  |
-| GET | `/online-ordering/orders` | `ONLINE_ORDERS_HANDLE` |  |
-| GET | `/online-ordering/orders/summary` | `ONLINE_ORDERS_HANDLE` |  |
-| POST | `/online-ordering/orders/:id/accept` | `ONLINE_ORDERS_HANDLE` |  |
-| POST | `/online-ordering/orders/:id/ready` | `ONLINE_ORDERS_HANDLE` |  |
-| POST | `/online-ordering/orders/:id/decline` | `ONLINE_ORDERS_HANDLE` |  |
-| POST | `/online-ordering/orders/:id/refunded` | `ONLINE_ORDERS_REFUND` |  |
-
-### `api/src/modules/order-types/order-types.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/order-types` | Any signed-in user |  |
-| POST | `/order-types` | `POS_CONFIG_MANAGE` |  |
-| PATCH | `/order-types/:id` | `POS_CONFIG_MANAGE` |  |
-| DELETE | `/order-types/:id` | `POS_CONFIG_MANAGE` |  |
-
-### `api/src/modules/orders/orders.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/orders` | Any signed-in user |  |
-| GET | `/orders/:id` | Any signed-in user |  |
-| POST | `/orders` | `ORDER_SELL` |  |
-| POST | `/orders/:id/items` | `ORDER_SELL` |  |
-| PATCH | `/orders/:id/items/:itemId/status` | Any signed-in user |  |
-| PATCH | `/orders/:id/items/:itemId/assignee` | Any signed-in user |  |
-| PATCH | `/orders/:id/items/:itemId` | `ORDER_SELL` |  |
-| PATCH | `/orders/:id/delivery` | `ORDER_SELL` |  |
-| PATCH | `/orders/:id/customer` | `ORDER_SELL` |  |
-| POST | `/orders/:id/member-discount` | `LOYALTY_ENROL` |  |
-| DELETE | `/orders/:id/member-discount` | `LOYALTY_ENROL` |  |
-| POST | `/orders/:id/redeem-reward` | `LOYALTY_ENROL` |  |
-| PATCH | `/orders/:id/waiter` | `ORDER_SELL` |  |
-| PATCH | `/orders/:id/notes` | `ORDER_SELL` |  |
-| PATCH | `/orders/:id/source` | `ORDER_SELL` |  |
-| POST | `/orders/:id/merge` | `ORDER_MERGE` |  |
-| POST | `/orders/:id/move-items` | `ORDER_MERGE_MOVE` |  |
-| POST | `/orders/:id/mark-awaiting-payment` | `ORDER_MERGE_MOVE` |  |
-| POST | `/orders/:id/undo` | `ORDER_SELL` |  |
-| POST | `/orders/:id/cancel` | `ORDER_VOID_DISCOUNT` |  |
-| PATCH | `/orders/:id/discount` | `ORDER_VOID_DISCOUNT` |  |
-| POST | `/orders/verify-approver` | `PAYMENT_TAKE` |  |
-| POST | `/orders/:id/close` | `PAYMENT_TAKE` |  |
-| POST | `/orders/:id/reassign-payment` | `PAYMENT_REASSIGN` |  |
-| GET | `/orders/:id/duplicate-candidates` | `ORDER_VOID_DUPLICATE` |  |
-| POST | `/orders/:id/void-duplicate` | `ORDER_VOID_DUPLICATE` |  |
-| GET | `/orders/:id/returns` | `ORDER_RETURN` |  |
-| GET | `/orders/:id/returns/:returnId/receipt-data` | `ORDER_RETURN` |  |
-| POST | `/orders/:id/returns/:returnId/print` | `ORDER_RETURN` |  |
-| POST | `/orders/:id/returns` | `ORDER_RETURN` |  |
-| POST | `/orders/:id/move-to-customer` | `ORDER_MOVE_TO_CUSTOMER` |  |
-| POST | `/orders/:id/paystack-checkout` | `PAYMENT_TAKE` |  |
-| POST | `/orders/print-bill-preview` | Any signed-in user |  |
-| POST | `/orders/:id/print-bill` | Any signed-in user |  |
-| GET | `/orders/:id/receipt-data` | Any signed-in user |  |
-| GET | `/orders/:id/receipt` | Any signed-in user |  |
-| POST | `/orders/:id/receipt/email` | `ORDER_SELL` |  |
-
-### `api/src/modules/orders/pos-dashboard.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/pos-dashboard/summary` | `POS_DASHBOARD_VIEW` |  |
-| GET | `/pos-dashboard/today` | `TODAY_TAKINGS_VIEW` |  |
-| GET | `/pos-dashboard/trend` | `POS_DASHBOARD_VIEW` |  |
-
-### `api/src/modules/organizations/organizations.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/organizations/current` | Any signed-in user |  |
-| PATCH | `/organizations/current` | SA, Adm |  |
-| POST | `/organizations/current/logo` | SA |  |
-| DELETE | `/organizations/current/logo` | SA |  |
-| GET | `/organizations/paystack-status` | Any signed-in user |  |
-| GET | `/organizations/current/directors` | Any signed-in user |  |
-| POST | `/organizations/current/directors` | SA |  |
-| PATCH | `/organizations/current/directors/:directorId` | SA |  |
-| DELETE | `/organizations/current/directors/:directorId` | SA |  |
-
-### `api/src/modules/payment-types/payment-types.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/payment-types` | Any signed-in user |  |
-| POST | `/payment-types` | `POS_CONFIG_MANAGE` |  |
-| PATCH | `/payment-types/:id` | `POS_CONFIG_MANAGE` |  |
-| DELETE | `/payment-types/:id` | `POS_CONFIG_MANAGE` |  |
-
-### `api/src/modules/payments/payments.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/payments` | SA, Adm, Acc |  |
-| GET | `/payments/pos` | `POS_PAYMENTS_VIEW` |  |
-| GET | `/payments/:id` | SA, Adm, Acc |  |
-| POST | `/invoices/:invoiceId/payments` | SA, Adm, Acc |  |
-| PATCH | `/payments/:id` | SA |  |
-| DELETE | `/payments/:id` | SA, Adm |  |
-| GET | `/payments/:id/receipt` | SA, Adm, Acc |  |
-
-### `api/src/modules/paystack/paystack.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/paystack/banks` | Any signed-in user |  |
-| POST | `/paystack/verify-account` | Any signed-in user |  |
-| POST | `/organizations/setup-paystack` | SA, Adm | owner only |
-| POST | `/invoices/:id/generate-payment-link` | Any signed-in user |  |
-| POST | `/webhooks/paystack` | Public (no sign-in) |  |
-| GET | `/paystack/verify/:reference` | Public (no sign-in) |  |
-| POST | `/paystack/simulate-success` | Public (no sign-in) |  |
-| DELETE | `/organizations/disconnect-paystack` | SA, Adm | owner only |
-
-### `api/src/modules/platform/org-setup.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/org-setups` | `PlatformManagerGuard` |  |
-| POST | `/org-setups` | `PlatformManagerGuard` |  |
-| PATCH | `/org-setups/:id/owner` | `PlatformManagerGuard` |  |
-| POST | `/org-setups/:id/invite` | `PlatformManagerGuard` |  |
-| POST | `/org-setups/:id/resend-invite` | `PlatformManagerGuard` |  |
-| GET | `/setup-access` | SA |  |
-| DELETE | `/setup-access` | SA |  |
-| GET | `/platform/managers` | `PlatformAdminGuard` |  |
-| POST | `/platform/managers` | `PlatformAdminGuard` |  |
-| DELETE | `/platform/managers/:userId` | `PlatformAdminGuard` |  |
-
-### `api/src/modules/platform/platform.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/platform/war-room` | `PlatformAdminGuard` |  |
-| GET | `/platform/admin-activity` | `PlatformAdminGuard` |  |
-| GET | `/platform/dashboard` | `PlatformAdminGuard` |  |
-| GET | `/platform/pos-dashboard` | `PlatformAdminGuard` |  |
-| GET | `/platform/daily-orders` | `PlatformAdminGuard` |  |
-| GET | `/platform/organizations` | `PlatformAdminGuard` |  |
-| GET | `/platform/organizations/:id` | `PlatformAdminGuard` |  |
-| PATCH | `/platform/organizations/:id` | `PlatformAdminGuard` |  |
-| PATCH | `/platform/organizations/:id/trial` | `PlatformAdminGuard` |  |
-| POST | `/platform/organizations/:id/subscription-payment` | `PlatformAdminGuard` |  |
-| GET | `/platform/organizations/:id/go-live/preview` | `PlatformAdminGuard` |  |
-| POST | `/platform/organizations/:id/go-live` | `PlatformAdminGuard` |  |
-| GET | `/platform/vendor-payouts/pending` | `PlatformAdminGuard` |  |
-| PATCH | `/platform/vendor-payouts/:vendorId/activate` | `PlatformAdminGuard` |  |
-| GET | `/platform/users/by-email` | `PlatformAdminGuard` |  |
-| POST | `/platform/users/:userId/organizations` | `PlatformAdminGuard` |  |
-| PATCH | `/platform/users/:userId/organizations/:organizationId` | `PlatformAdminGuard` |  |
-| DELETE | `/platform/users/:userId/organizations/:organizationId` | `PlatformAdminGuard` |  |
-
-### `api/src/modules/platform/version.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/system/version` | Public (no sign-in) |  |
-
-### `api/src/modules/pos-reports/pos-reports.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/pos-reports/sales-report` | `POS_SALES_REPORT_VIEW` |  |
-| GET | `/pos-reports/item-sales` | `POS_REPORTS_VIEW` |  |
-
-### `api/src/modules/printers/platform-printing.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/platform/organizations/:organizationId/printing` | `PlatformAdminGuard` |  |
-| POST | `/platform/organizations/:organizationId/printing/scan` | `PlatformAdminGuard` |  |
-| POST | `/platform/organizations/:organizationId/printing/printers/:printerId/test-print` | `PlatformAdminGuard` |  |
-| GET | `/platform/organizations/:organizationId/printing/jobs/:jobId` | `PlatformAdminGuard` |  |
-
-### `api/src/modules/printers/print-agent-pairing.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| POST | `/print-agent/pair` | Public (no sign-in) |  |
-
-### `api/src/modules/printers/print-agent.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/print-agent/jobs` | Public (no sign-in) |  |
-| POST | `/print-agent/discovered` | Public (no sign-in) |  |
-| PATCH | `/print-agent/jobs/:id` | Public (no sign-in) |  |
-| POST | `/print-agent/logs` | Public (no sign-in) |  |
-
-### `api/src/modules/printers/printers.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/printers` | Any signed-in user |  |
-| GET | `/printers/agent-token/status` | SA, Adm |  |
-| POST | `/printers/agent-token/rotate` | SA, Adm |  |
-| POST | `/printers/agent-pairing-code` | SA, Adm |  |
-| GET | `/printers/discovery` | SA, Adm |  |
-| POST | `/printers/discovery/scan` | SA, Adm |  |
-| GET | `/printers/print-jobs/:jobId` | SA, Adm |  |
-| POST | `/printers/print-jobs/:jobId/retry` | `PRINT_RETRY` |  |
-| GET | `/printers/:id` | Any signed-in user |  |
-| POST | `/printers` | SA, Adm |  |
-| PATCH | `/printers/:id` | SA, Adm |  |
-| POST | `/printers/:id/test-print` | SA, Adm |  |
-| PUT | `/printers/:id/categories` | SA, Adm |  |
-| DELETE | `/printers/:id` | SA, Adm |  |
-
-### `api/src/modules/reconciliation/reconciliation.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/reconciliation/days` | `RECONCILIATION_VIEW` |  |
-| GET | `/reconciliation/days/:date` | `RECONCILIATION_VIEW` |  |
-| GET | `/reconciliation/statements` | `RECONCILIATION_VIEW` |  |
-| POST | `/reconciliation/statements` | `RECONCILIATION_MANAGE` |  |
-| DELETE | `/reconciliation/statements/:id` | `RECONCILIATION_MANAGE` |  |
-| PATCH | `/reconciliation/lines/:id` | `RECONCILIATION_MANAGE` |  |
-| POST | `/reconciliation/lines/:id/send-to-queue` | `RECONCILIATION_MANAGE` |  |
-| PUT | `/reconciliation/terminals/:terminalId` | `RECONCILIATION_MANAGE` |  |
-
-### `api/src/modules/reports/reports.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/reports/pdf` | SA, Adm, Acc | plan PRO |
-| GET | `/reports/summary` | SA, Adm, Acc | plan PRO |
-| GET | `/reports/income` | SA, Adm, Acc | plan PRO |
-| GET | `/reports/expenses` | SA, Adm, Acc | plan PRO |
-| GET | `/reports/outstanding` | SA, Adm, Acc | plan PRO |
-| GET | `/reports/cashflow` | SA, Adm, Acc | plan PRO |
-| GET | `/reports/top-services` | SA, Adm, Acc | plan PRO |
-| GET | `/reports/top-products` | SA, Adm, Acc | plan PRO |
-
-### `api/src/modules/shifts/shifts.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/shifts` | Any signed-in user |  |
-| GET | `/shifts/current` | Any signed-in user |  |
-| GET | `/shifts/:id` | Any signed-in user |  |
-| GET | `/shifts/:id/preview-close` | Any signed-in user |  |
-| GET | `/shifts/:id/report` | Any signed-in user |  |
-| POST | `/shifts/open` | `SHIFT_OPEN_CLOSE` |  |
-| POST | `/shifts/open-backdated` | `SHIFT_BACKDATE` |  |
-| POST | `/shifts/:id/close` | `SHIFT_OPEN_CLOSE` |  |
-
-### `api/src/modules/subscription/subscription.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/subscription/current` | Any signed-in user |  |
-| POST | `/subscription/subscribe` | SA, Adm, Mgr, Sup | owner only |
-| GET | `/subscription/direct-debit/banks` | Any signed-in user |  |
-| POST | `/subscription/direct-debit/setup` | SA, Adm | owner only |
-| POST | `/subscription/direct-debit/charge` | SA, Adm | owner only |
-| DELETE | `/subscription/direct-debit` | SA, Adm | owner only |
-| PATCH | `/subscription/auto-renew` | SA, Adm | owner only |
-| POST | `/subscription/cancel` | SA | owner only |
-| POST | `/subscription/verify-payment` | Any signed-in user | owner only |
-| GET | `/subscription/payment-history` | Any signed-in user |  |
-
-### `api/src/modules/support-agent/support-agent.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| POST | `/platform/support-agent/draft` | `PlatformAdminGuard` |  |
-| GET | `/platform/support-agent/turns/:turnId` | `PlatformAdminGuard` |  |
-| POST | `/platform/support-agent/turns/:turnId/handover` | `PlatformAdminGuard` |  |
-| PATCH | `/platform/support-agent/turns/:turnId` | `PlatformAdminGuard` |  |
-
-### `api/src/modules/tables/tables.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/restaurant-tables` | Any signed-in user |  |
-| GET | `/restaurant-tables/:id` | Any signed-in user |  |
-| POST | `/restaurant-tables` | `TABLE_MANAGE` |  |
-| PATCH | `/restaurant-tables/bulk-assign-order-type` | `TABLE_MANAGE` |  |
-| PATCH | `/restaurant-tables/:id` | `TABLE_MANAGE` |  |
-| PATCH | `/restaurant-tables/:id/status` | Any signed-in user |  |
-| DELETE | `/restaurant-tables/:id` | `TABLE_MANAGE` |  |
-
-### `api/src/modules/tax/tax.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/tax/deductible-summary` | SA, Adm, Acc | plan PRO |
-| GET | `/tax/filing-pack/preview` | SA, Adm, Acc | plan PRO |
-| POST | `/tax/filing-pack/download/pdf-summary` | SA, Adm, Acc | plan PRO |
-| POST | `/tax/filing-pack/download/csv` | SA, Adm, Acc | plan PRO |
-| GET | `/tax/report-logs` | SA, Adm | plan PRO |
-
-### `api/src/modules/users/users.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/users` | `STAFF_MANAGE` |  |
-| GET | `/users/directory` | Any signed-in user |  |
-| GET | `/users/:id/waiter-history` | Any signed-in user |  |
-| GET | `/users/:id` | `STAFF_MANAGE` |  |
-| POST | `/users` | `STAFF_MANAGE` |  |
-| PATCH | `/users/:id` | `STAFF_MANAGE` |  |
-| POST | `/users/:id/resend-invite` | `STAFF_MANAGE` |  |
-| POST | `/users/me/pin` | Any signed-in user |  |
-| POST | `/users/:id/pin` | `STAFF_MANAGE` |  |
-| DELETE | `/users/:id/pin` | `STAFF_MANAGE` |  |
-| DELETE | `/users/:id` | `STAFF_MANAGE` |  |
-
-### `api/src/modules/vendors/vendors.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/vendors` | Any signed-in user | plan PRO |
-| GET | `/vendors/:id` | Any signed-in user | plan PRO |
-| POST | `/vendors` | SA, Adm | plan PRO, owner only |
-| PATCH | `/vendors/:id` | SA | plan PRO, owner only |
-| POST | `/vendors/:id/pay` | SA, Adm | plan PRO, owner only |
-| DELETE | `/vendors/:id` | SA | plan PRO, owner only |
-
-### `api/src/modules/wallet/wallet.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/customers/:customerId/wallet` | Any signed-in user |  |
-| GET | `/customers/:customerId/wallet/transactions` | Any signed-in user |  |
-| POST | `/customers/:customerId/wallet/topup` | `WALLET_TOPUP` |  |
-| POST | `/customers/:customerId/wallet/adjust` | `WALLET_ADJUST` |  |
-
-### `api/src/modules/whatsapp/whatsapp.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/whatsapp/webhook` | Public (no sign-in) |  |
-| POST | `/whatsapp/webhook` | Public (no sign-in) |  |
-
-### `api/src/modules/wrapped/wrapped-platform.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/platform/wrapped/summary` | `PlatformAdminGuard` |  |
-| GET | `/platform/wrapped/replies` | `PlatformAdminGuard` |  |
-
-### `api/src/modules/wrapped/wrapped-public.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/public/wrapped/:token` | Public (no sign-in) |  |
-| POST | `/public/wrapped/:token/event` | Public (no sign-in) |  |
-
-### `api/src/modules/wrapped/wrapped.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/wrapped/settings` | `LOYALTY_CONFIGURE` |  |
-| PUT | `/wrapped/settings` | `LOYALTY_CONFIGURE` |  |
-| POST | `/wrapped/generate` | `LOYALTY_CONFIGURE` |  |
-| GET | `/wrapped/links` | `LOYALTY_CONFIGURE` |  |
-| POST | `/wrapped/customers/:customerId/revoke` | `LOYALTY_CONFIGURE` |  |
-| GET | `/wrapped/send/preview` | `LOYALTY_CONFIGURE` |  |
-| POST | `/wrapped/send/all` | `LOYALTY_CONFIGURE` |  |
-| POST | `/wrapped/customers/:customerId/send` | `LOYALTY_CONFIGURE` |  |
-| POST | `/wrapped/customers/:customerId/send-test` | `LOYALTY_CONFIGURE` |  |
-| GET | `/wrapped/analytics` | `LOYALTY_CONFIGURE` |  |
-
-### `api/src/modules/year-review/year-review.controller.ts`
-
-| Method | Path | Who | Other gates |
-|---|---|---|---|
-| GET | `/year-in-review` | `YEAR_IN_REVIEW_VIEW` |  |
-
-## NEEDS REVIEW: writes with no role check on the route
-
-Any signed-in user of the business, whatever their role, reaches these. Many are fine (a user changing their own PIN) or are checked inside the service; each needs a person to confirm.
-
-- POST `/auth/switch-org` (`api/src/modules/auth/auth.controller.ts`, `switchOrganization`)
-- POST `/auth/organizations` (`api/src/modules/auth/auth.controller.ts`, `createOrganization`)
-- POST `/auth/verify-password` (`api/src/modules/auth/auth.controller.ts`, `verifyPassword`)
-- POST `/impersonation/exit` (`api/src/modules/auth/impersonation.controller.ts`, `exit`)
-- POST `/clients` (`api/src/modules/clients/clients.controller.ts`, `create`)
-- PATCH `/clients/:id` (`api/src/modules/clients/clients.controller.ts`, `update`)
-- DELETE `/clients/:id` (`api/src/modules/clients/clients.controller.ts`, `remove`)
-- POST `/customers` (`api/src/modules/customers/customers.controller.ts`, `create`)
-- PATCH `/customers/:id` (`api/src/modules/customers/customers.controller.ts`, `update`)
-- DELETE `/customers/:id` (`api/src/modules/customers/customers.controller.ts`, `remove`)
-- POST `/invoices` (`api/src/modules/invoices/invoices.controller.ts`, `create`)
-- PATCH `/invoices/:id` (`api/src/modules/invoices/invoices.controller.ts`, `update`)
-- POST `/invoices/:id/send` (`api/src/modules/invoices/invoices.controller.ts`, `markAsSent`)
-- POST `/invoices/:id/send-reminder` (`api/src/modules/invoices/invoices.controller.ts`, `sendReminder`)
-- POST `/invoices/:id/send-whatsapp-reminder` (`api/src/modules/invoices/invoices.controller.ts`, `sendWhatsappReminder`)
-- POST `/invoices/:id/duplicate` (`api/src/modules/invoices/invoices.controller.ts`, `duplicate`)
-- POST `/invoices/:id/share` (`api/src/modules/invoices/invoices.controller.ts`, `generateShareToken`)
-- PATCH `/orders/:id/items/:itemId/status` (`api/src/modules/orders/orders.controller.ts`, `updateItemStatus`)
-- PATCH `/orders/:id/items/:itemId/assignee` (`api/src/modules/orders/orders.controller.ts`, `updateItemAssignee`)
-- POST `/orders/print-bill-preview` (`api/src/modules/orders/orders.controller.ts`, `printBillPreview`)
-- POST `/orders/:id/print-bill` (`api/src/modules/orders/orders.controller.ts`, `printBill`)
-- POST `/paystack/verify-account` (`api/src/modules/paystack/paystack.controller.ts`, `verifyAccount`)
-- POST `/invoices/:id/generate-payment-link` (`api/src/modules/paystack/paystack.controller.ts`, `generatePaymentLink`)
-- POST `/subscription/verify-payment` (`api/src/modules/subscription/subscription.controller.ts`, `verifyPayment`)
-- PATCH `/restaurant-tables/:id/status` (`api/src/modules/tables/tables.controller.ts`, `updateStatus`)
-- POST `/users/me/pin` (`api/src/modules/users/users.controller.ts`, `setOwnPin`)
 </article>
 
 <article path="generated/screens-and-access.md">
 # Screens and what gates them
 
-<!-- Generated by scripts/kb/generate-kb.mjs. Do not edit by hand: change the code or docs/kb/explanations/*.json, then run `node scripts/kb/generate-kb.mjs`. -->
-
-Source: `client/src/App.tsx` (routes and their gates) and the menus in `client/src/components/layout/Sidebar.tsx` and `AppLayout.tsx` (labels).
-
 Gates stack: a screen is reachable only when every gate passes. Roles in a gate are abbreviated as in `roles-and-permissions.md`; a permission name means the roles in that row of the matrix. Users of a gated-off screen are usually redirected, so "I can't open X" often means a gate failed.
 
-| Path | Menu label | Page | Gates |
-|---|---|---|---|
-| `/login` |  | `LoginPage` | public; signed-out only |
-| `/register` |  | `RegisterPage` | public; signed-out only |
-| `/pin` |  | `PinLoginPage` | public |
-| `/check-email` |  | `CheckEmailPage` | public |
-| `/verify-email` |  | `VerifyEmailPage` | public |
-| `/set-password` |  | `SetPasswordPage` | public |
-| `/forgot-password` |  | `ForgotPasswordPage` | public |
-| `/reset-password` |  | `ResetPasswordPage` | public |
-| `/auth/google/callback` |  | `GoogleCallbackPage` | public |
-| `/payment/callback` |  | `PaymentCallbackPage` | public |
-| `/i/:token` |  | `PublicInvoicePage` | public |
-| `/wrapped/:token` |  | `WrappedStoryPage` | public |
-| `/order/:slug` |  | `OrderPage` | public |
-| `/order-status/:reference` |  | `OrderStatusPage` | public |
-| `/p/:slug` |  | `ShortLinkRedirectPage` | public |
-| `/debug-sentry` |  | `DebugSentryPage` | public |
-| `/dashboard` | Dashboard / Overview | `DashboardPage` | plan PRO+ |
-| `/vendors` | Vendors | `VendorsListPage` | plan PRO+ |
-| `/vendors/:id` |  | `VendorDetailPage` | plan PRO+ |
-| `/expenses` | Expenses | `ExpensesListPage` | plan PRO+ |
-| `/expenses/new` |  | `NewExpensePage` | plan PRO+; hidden when the subscription is read-only |
-| `/expenses/bulk-recategorize` |  | `BulkRecategorizePage` | plan PRO+; hidden when the subscription is read-only |
-| `/insights` |  | `InsightsPage` | plan PRO+ |
-| `/reports` | Reports | `ReportsPage` | plan PRO+; module INVOICING |
-| `/tax` | Tax | `TaxFilingPackPage` | plan PRO+; module INVOICING |
-| `/ai-chat` | AI Chat | `AiChatPage` | plan PRO+; module INVOICING |
-| `/clients` | Clients | `ClientsListPage` | module INVOICING |
-| `/clients/new` |  | `NewClientPage` | module INVOICING; hidden when the subscription is read-only |
-| `/clients/:id/edit` |  | `EditClientPage` | module INVOICING; hidden when the subscription is read-only |
-| `/clients/:id` |  | `ClientDetailPage` | module INVOICING |
-| `/vendors/new` |  | `NewVendorPage` | plan PRO+; hidden when the subscription is read-only; SA, Adm |
-| `/vendors/:id/edit` |  | `EditVendorPage` | plan PRO+; hidden when the subscription is read-only; SA |
-| `/invoices` | Invoices | `InvoicesListPage` | module INVOICING |
-| `/invoices/new` |  | `NewInvoicePage` | module INVOICING; hidden when the subscription is read-only |
-| `/invoices/:id` |  | `InvoiceDetailPage` | module INVOICING |
-| `/payments` | Payments | `PaymentsListPage` | module INVOICING |
-| `/payments/:id/edit` |  | `EditPaymentPage` | hidden when the subscription is read-only; SA |
-| `/expenses/:id/edit` |  | `EditExpensePage` | plan PRO+; hidden when the subscription is read-only; SA |
-| `/inventory` | (inventoryLabel) / Inventory | `InventoryPage` | plan PRO+ |
-| `/pos/dashboard` | Dashboard | `PosDashboardPage` | module POS; `POS_DASHBOARD_VIEW` |
-| `/pos/payment-types` | Payment Types | `PaymentTypesPage` | module POS |
-| `/pos/waiters/:id` |  | `WaiterDetailPage` | module POS |
-| `/pos/order/new` | Sell | `PosCheckoutRoute` | module POS |
-| `/pos/orders` | (ordersLabel) / Orders | `OrdersListPage` | module POS |
-| `/pos/orders/:id` |  | `OrderDetailPage` | module POS |
-| `/pos/online-orders` |  | `OnlineOrdersPage` | module POS; `ONLINE_ORDERS_HANDLE` |
-| `/pos/shift` | Shift | `ShiftPage` | module POS |
-| `/pos/customers` | Customers | `CustomersListPage` | module POS |
-| `/pos/customers/:id` |  | `CustomerDetailPage` | module POS |
-| `/pos/menu` | Menu | `MenuManagementPage` | module POS; RESTAURANT mode |
-| `/pos/menu/:id` |  | `MenuItemDetailPage` | module POS; RESTAURANT mode |
-| `/pos/categories` | Categories | `MenuCategoriesPage` | module POS; RESTAURANT mode |
-| `/pos/order-types` | Order Types | `OrderTypesPage` | module POS; RESTAURANT mode |
-| `/pos/tables` | Tables | `TablesFloorPage` | module POS; RESTAURANT mode |
-| `/pos/kitchen` | Kitchen | `KitchenTicketsPage` | module POS; RESTAURANT mode; Pass, Run, Kit, Mgr, Sup, Adm, SA |
-| `/pos/drinks` | Drinks | `DrinksTicketsPage` | module POS; RESTAURANT mode; Pass, Run, Kit, Mgr, Sup, Adm, SA |
-| `/pos/reports` | POS Reports / Reports | `PosReportsPage` | module POS; `POS_REPORTS_VIEW` |
-| `/pos/leaderboard` | Leaderboard | `LeaderboardPage` | module POS; `LEADERBOARD_VIEW` |
-| `/pos/loyalty` | Loyalty | `LoyaltyReportPage` | module POS; `LOYALTY_REPORT` |
-| `/pos/payments` | Payments | `PosPaymentsPage` | module POS; `POS_PAYMENTS_VIEW` |
-| `/pos/reconciliation` | Daily Reconciliation | `ReconciliationPage` | module POS; `RECONCILIATION_VIEW` |
-| `/pos/unreconciled-transfers` | Unreconciled Transfers | `UnreconciledTransfersPage` | module POS; `UNRECONCILED_TRANSFERS` |
-| `/pos/ai-chat` | AI Chat | `PosAiChatPage` | module POS; plan PRO+; Adm, SA |
-| `/admin` |  | `AdminDashboardPage` |  |
-| `/setups` |  | `BusinessSetupsPage` |  |
-| `/businesses` |  | `AllBusinessesPage` |  |
-| `/settings` | Settings | `SettingsPage` |  |
-| `/settings/organization` |  | `OrganizationPage` |  |
-| `/settings/directors` |  | `DirectorsPage` |  |
-| `/settings/users` | Users | `UsersPage` | `STAFF_MANAGE` |
-| `/settings/billing` | Billing & Plans | `BillingPage` |  |
-| `/settings/paystack` |  | `PaystackPage` |  |
-| `/settings/collections` |  | `CollectionsPage` | SA, Adm, Acc, Stf |
-| `/settings/categories` |  | `CategoriesPage` |  |
-| `/settings/services` | Services | `ServiceItemsPage` |  |
-| `/settings/printers` |  | `PrintersPage` | SA, Adm |
-| `/settings/moniepoint` |  | `MoniepointPage` | SA, Adm |
-| `/settings/loyalty` |  | `LoyaltyPage` | SA, Adm |
-| `/settings/online-ordering` |  | `OnlineOrderingPage` | SA, Adm |
-| `/settings/delivery-areas` |  | `DeliveryAreasPage` | SA, Adm |
-| `/settings/year-in-review` |  | `WrappedSettingsPage` | SA, Adm |
-| `/year-in-review` |  | `OwnerYearReviewPage` | SA, Adm |
-| `/settings/changelog` |  | `ChangelogPage` |  |
-| `/` |  | `HomeRedirect` | public |
-| `*` |  | `Navigate` | public |
+| Path | Menu label | Gates |
+|---|---|---|
+| `/login` |  | public; signed-out only |
+| `/register` |  | public; signed-out only |
+| `/pin` |  | public |
+| `/check-email` |  | public |
+| `/verify-email` |  | public |
+| `/set-password` |  | public |
+| `/forgot-password` |  | public |
+| `/reset-password` |  | public |
+| `/auth/google/callback` |  | public |
+| `/payment/callback` |  | public |
+| `/i/:token` |  | public |
+| `/wrapped/:token` |  | public |
+| `/order/:slug` |  | public |
+| `/order-status/:reference` |  | public |
+| `/p/:slug` |  | public |
+| `/debug-sentry` |  | public |
+| `/dashboard` | Dashboard / Overview | plan PRO+ |
+| `/vendors` | Vendors | plan PRO+ |
+| `/vendors/:id` |  | plan PRO+ |
+| `/expenses` | Expenses | plan PRO+ |
+| `/expenses/new` |  | plan PRO+; hidden when the subscription is read-only |
+| `/expenses/bulk-recategorize` |  | plan PRO+; hidden when the subscription is read-only |
+| `/insights` |  | plan PRO+ |
+| `/reports` | Reports | plan PRO+; module INVOICING |
+| `/tax` | Tax | plan PRO+; module INVOICING |
+| `/ai-chat` | AI Chat | plan PRO+; module INVOICING |
+| `/clients` | Clients | module INVOICING |
+| `/clients/new` |  | module INVOICING; hidden when the subscription is read-only |
+| `/clients/:id/edit` |  | module INVOICING; hidden when the subscription is read-only |
+| `/clients/:id` |  | module INVOICING |
+| `/vendors/new` |  | plan PRO+; hidden when the subscription is read-only; SA, Adm |
+| `/vendors/:id/edit` |  | plan PRO+; hidden when the subscription is read-only; SA |
+| `/invoices` | Invoices | module INVOICING |
+| `/invoices/new` |  | module INVOICING; hidden when the subscription is read-only |
+| `/invoices/:id` |  | module INVOICING |
+| `/payments` | Payments | module INVOICING |
+| `/payments/:id/edit` |  | hidden when the subscription is read-only; SA |
+| `/expenses/:id/edit` |  | plan PRO+; hidden when the subscription is read-only; SA |
+| `/inventory` | (inventoryLabel) / Inventory | plan PRO+ |
+| `/pos/dashboard` | Dashboard | module POS; `POS_DASHBOARD_VIEW` |
+| `/pos/payment-types` | Payment Types | module POS |
+| `/pos/waiters/:id` |  | module POS |
+| `/pos/order/new` | Sell | module POS |
+| `/pos/orders` | (ordersLabel) / Orders | module POS |
+| `/pos/orders/:id` |  | module POS |
+| `/pos/online-orders` |  | module POS; `ONLINE_ORDERS_HANDLE` |
+| `/pos/shift` | Shift | module POS |
+| `/pos/customers` | Customers | module POS |
+| `/pos/customers/:id` |  | module POS |
+| `/pos/menu` | Menu | module POS; RESTAURANT mode |
+| `/pos/menu/:id` |  | module POS; RESTAURANT mode |
+| `/pos/categories` | Categories | module POS; RESTAURANT mode |
+| `/pos/order-types` | Order Types | module POS; RESTAURANT mode |
+| `/pos/tables` | Tables | module POS; RESTAURANT mode |
+| `/pos/kitchen` | Kitchen | module POS; RESTAURANT mode; Pass, Run, Kit, Mgr, Sup, Adm, SA |
+| `/pos/drinks` | Drinks | module POS; RESTAURANT mode; Pass, Run, Kit, Mgr, Sup, Adm, SA |
+| `/pos/reports` | POS Reports / Reports | module POS; `POS_REPORTS_VIEW` |
+| `/pos/leaderboard` | Leaderboard | module POS; `LEADERBOARD_VIEW` |
+| `/pos/loyalty` | Loyalty | module POS; `LOYALTY_REPORT` |
+| `/pos/payments` | Payments | module POS; `POS_PAYMENTS_VIEW` |
+| `/pos/reconciliation` | Daily Reconciliation | module POS; `RECONCILIATION_VIEW` |
+| `/pos/unreconciled-transfers` | Unreconciled Transfers | module POS; `UNRECONCILED_TRANSFERS` |
+| `/pos/ai-chat` | AI Chat | module POS; plan PRO+; Adm, SA |
+| `/admin` |  |  |
+| `/setups` |  |  |
+| `/businesses` |  |  |
+| `/settings` | Settings |  |
+| `/settings/organization` |  |  |
+| `/settings/directors` |  |  |
+| `/settings/users` | Users | `STAFF_MANAGE` |
+| `/settings/billing` | Billing & Plans |  |
+| `/settings/paystack` |  |  |
+| `/settings/collections` |  | SA, Adm, Acc, Stf |
+| `/settings/categories` |  |  |
+| `/settings/services` | Services |  |
+| `/settings/printers` |  | SA, Adm |
+| `/settings/moniepoint` |  | SA, Adm |
+| `/settings/loyalty` |  | SA, Adm |
+| `/settings/online-ordering` |  | SA, Adm |
+| `/settings/delivery-areas` |  | SA, Adm |
+| `/settings/year-in-review` |  | SA, Adm |
+| `/year-in-review` |  | SA, Adm |
+| `/settings/changelog` |  |  |
+| `/` |  | public |
+| `*` |  | public |
 </article>
 
 <article path="generated/status-glossary.md">
 # Status and option glossary
-
-<!-- Generated by scripts/kb/generate-kb.mjs. Do not edit by hand: change the code or docs/kb/explanations/*.json, then run `node scripts/kb/generate-kb.mjs`. -->
-
-Every fixed set of values in `api/prisma/schema.prisma` (statuses, types, modes). "Meaning" is the plain-language explanation from `docs/kb/explanations/statuses.json`, keyed `Enum.VALUE`; "Code note" is the developer comment in the schema.
-
-25 of 183 values have a plain-language meaning.
 
 ## UserRole
 
@@ -5111,7 +3781,6 @@ Enums
 | `ADMIN` |  |  |
 | `ACCOUNTANT` |  |  |
 | `STAFF` |  |  |
-| `MANAGER` |  | POS-only-org roles — STAFF/ACCOUNTANT don't apply there; see api/src/common/decorators/roles.decorator.ts. |
 | `SUPERVISOR` |  |  |
 | `CASHIER` |  |  |
 | `WAITER` |  |  |
