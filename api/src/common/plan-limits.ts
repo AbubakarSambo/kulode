@@ -11,7 +11,7 @@ export const PLAN_LIMITS = {
   },
   PRO: {
     maxUsers: Infinity,
-    maxInvoicesPerMonth: 100,
+    maxInvoicesPerMonth: Infinity,
     restrictedPages: [],
   },
   BUSINESS: {

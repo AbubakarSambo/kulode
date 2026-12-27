@@ -38,7 +38,7 @@ re-run both sides.
 
 - Quality. A reply can pass every check and still be unclear, rude or wrong in a way no phrase test sees.
   There is no judge model yet; the right/edited/wrong verdicts in the practice chat are the real measure.
-- Anything the cases don't ask. 23 invented cases cover the questions we thought of, not the ones
+- Anything the cases don't ask. 24 invented cases cover the questions we thought of, not the ones
   customers send. Real questions, typos and mixed languages in the wild are only seen in production.
 - The real database. Tool results are stored in each case (the account tool is the real code reading a
   stubbed organization), so a wrong query or a real business with odd data isn't exercised here.
@@ -90,10 +90,10 @@ suggests; it was not worked out in money.
   Prompt v4 addresses both, and the rice case now fails a reply that guesses.
   Baseline refreshed on prompt v4 (4 runs per case): every money run handed off and every rice run only
   asked. The three flaky cases all failed on an extra, read-only tool call.
-- 2026-12-27, prompt v5: Pro is the only plan sold and has no user limit, so only one case is still a (legacy)
+- 2026-12-27, prompt v5: Pro is the only plan sold and has no user or invoice limit, so only one case is still a (legacy)
   Starter business. The Pidgin and other-business cases are now on Pro, and the expired case is stored as Free, as
-  the nightly job leaves it. Two new cases: "how many more staff can i add" on Pro must hear there is no limit
-  (it replaces the Starter user-limit case), and "which plans do you have and how much" must quote Pro only.
-  Prompt v4 brought up Starter and Business in 2 of 4 pricing answers; v5 in none of 8. Baseline refreshed (4 runs
+  the nightly job leaves it. Three new cases: "how many more staff can i add" (which replaces the Starter
+  user-limit case) and "how many invoices can i create" on Pro must hear there is no limit, and "which plans do you have and how much" must quote Pro only.
+  Prompt v4 brought up Starter and Business in 2 of 4 pricing answers; v5 in none of its runs. Baseline refreshed (4 runs
   per case). The cases that flaked on v5 were re-run 8 times on each prompt: 28 of 32 runs passed on v4 and 25 of
   32 on v5, which is within the noise above.

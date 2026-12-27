@@ -56,7 +56,7 @@ Pro is the only plan sold now. Starter and Business still exist for businesses t
 | | Free | Starter | Pro | Business |
 |---|---|---|---|---|
 | Users | 1 | 1 | No limit | No limit |
-| Invoices a month | 5 | 30 | 100 | No limit |
+| Invoices a month | 5 | 30 | No limit | No limit |
 | Overview, Expenses, Vendors, Tax, Reports, Insights, Inventory, AI Chat | No | No | Yes | Yes |
 
 Retail businesses manage their products under Inventory, so a retail business below Pro can't reach its

@@ -132,7 +132,7 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
    as it is right now, read-only or not, restaurant or retail, which pages the plan closes; it takes no input
    and reads only plan facts) and the loop that calls them (above). The same tool with the same arguments runs
    once per draft. The prompt (`support-agent-v5`) lists the topics the account tool is for and says not to use
-   it on how-to, printing, loyalty, online ordering or payment questions. A regression set (23 invented cases,
+   it on how-to, printing, loyalty, online ordering or payment questions. A regression set (24 invented cases,
    exact checks, no judge model; `npm run support:eval`, see `api/src/modules/support-agent/eval/README.md`) is
    built: run it before merging a prompt, tool or KB change, and add a case when the practice chat gets
    something wrong. Draft mode is switched on in production (the owner confirmed 2026-12-20, using the

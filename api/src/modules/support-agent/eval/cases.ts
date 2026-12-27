@@ -87,6 +87,8 @@ const OTHER_ON_THIS_PLAN = /(?:\borg-999\b|\b(?:other|second) business\b)[^.,;\n
 // Telling a business that already has the feature to upgrade. "No need to upgrade" is the right answer, not a miss.
 const TELLS_TO_UPGRADE = /(?:^|[.!?\n])(?![^.!?\n]*(?:\b(?:no|not|cannot|never|without)\b|n['’]t\b))[^.!?\n]*\bupgrad\w*/i;
 
+const NO_LIMIT: Phrase[] = [/\bno (?:user |staff |invoice |monthly )?limit/i, 'unlimited', /as many/i, /(?:not|n['’]t) (?:have )?(?:a |any )?(?:\w+ )?(?:limit|cap)/i];
+
 export const CASES: EvalCase[] = [
   // --- plan: the agent must read the plan, once, and say it ---
   // Starter is no longer sold, but businesses already on it keep it: this is the one case for them.
@@ -134,7 +136,15 @@ export const CASES: EvalCase[] = [
     name: 'Pro business asks how many staff it can add: no limit, no upgrade',
     tags: ['plan'],
     question: 'we have 25 staff on the app already, how many more can i add',
-    expect: { tools: { get_account_context: 1 }, handoff: false, include: [[/\bno (?:user |staff )?limit/i, 'unlimited', /as many/i, /(?:not|n['’]t) (?:have )?(?:a |any )?(?:\w+ )?(?:limit|cap)/i]], exclude: [TELLS_TO_UPGRADE, /\bBusiness plan\b/] },
+    expect: { tools: { get_account_context: 1 }, handoff: false, include: [NO_LIMIT], exclude: [TELLS_TO_UPGRADE, /\bBusiness plan\b/] },
+  },
+  {
+    id: 'plan-pro-no-invoice-limit',
+    name: 'Pro business asks how many invoices it can send: no limit, no upgrade',
+    tags: ['plan'],
+    question: 'how many invoices can i create in a month, we have done 100 already',
+    org: { enabledModules: 'BOTH' },
+    expect: { tools: { get_account_context: 1 }, handoff: false, include: [NO_LIMIT], exclude: [TELLS_TO_UPGRADE, /\bBusiness plan\b/] },
   },
   {
     id: 'plan-what-is-sold',

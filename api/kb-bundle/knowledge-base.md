@@ -57,7 +57,7 @@ Pro is the only plan sold now. Starter and Business still exist for businesses t
 | | Free | Starter | Pro | Business |
 |---|---|---|---|---|
 | Users | 1 | 1 | No limit | No limit |
-| Invoices a month | 5 | 30 | 100 | No limit |
+| Invoices a month | 5 | 30 | No limit | No limit |
 | Overview, Expenses, Vendors, Tax, Reports, Insights, Inventory, AI Chat | No | No | Yes | Yes |
 
 Retail businesses manage their products under Inventory, so a retail business below Pro can't reach its
@@ -1015,10 +1015,10 @@ won't be paid.
 |---|---|
 | Free | 5 |
 | Starter | 30 |
-| Pro | 100 |
+| Pro | no limit |
 | Business | no limit |
 
-Over the limit: "Your (plan) plan allows up to (n) invoices per month. Please upgrade to create more."
+Over the limit on Free or Starter: "Your (plan) plan allows up to (n) invoices per month. Please upgrade to create more."
 
 ## Creating an invoice (New Invoice)
 
@@ -4185,7 +4185,7 @@ Timings, limits, prices and defaults the articles quote, read from the code each
 | Business day: default shift end | 23:59 | `api/prisma/schema.prisma` `Organization.shiftEndTime` | `reports-dashboard-business-day.md`, `organization-settings.md` |
 | Loyalty: default days before a reward expires | 90 | `api/prisma/schema.prisma` `Organization.loyaltyExpiryDays` | `loyalty.md` |
 | Leaderboard: default settings | `{"metrics":["REVENUE","AVG_CHECK"],"roles":["WAITER","CASHIER"],"topN":5,"minOrders":5,"showAmountsToAll":false}` | `api/src/modules/leaderboard/leaderboard.settings.ts` `DEFAULT_LEADERBOARD_SETTINGS` | `leaderboard-and-phone-collection.md` |
-| Plans: users and invoices per month | `{"FREE":{"maxUsers":1,"maxInvoicesPerMonth":5,"restrictedPages":["dashboard","vendors","expenses","reports","expense-categories","tax","inventory","clients","invoices","payments"]},"STARTER":{"maxUsers":1,"maxInvoicesPerMonth":30,"restrictedPages":["vendors","expenses","reports","inventory","expense-categories","tax"]},"PRO":{"maxUsers":"Infinity","maxInvoicesPerMonth":100,"restrictedPages":[]},"BUSINESS":{"maxUsers":"Infinity","maxInvoicesPerMonth":"Infinity","restrictedPages":[]}}` | `api/src/common/plan-limits.ts` `PLAN_LIMITS` | `access-plans-and-roles.md`, `invoicing.md` |
+| Plans: users and invoices per month | `{"FREE":{"maxUsers":1,"maxInvoicesPerMonth":5,"restrictedPages":["dashboard","vendors","expenses","reports","expense-categories","tax","inventory","clients","invoices","payments"]},"STARTER":{"maxUsers":1,"maxInvoicesPerMonth":30,"restrictedPages":["vendors","expenses","reports","inventory","expense-categories","tax"]},"PRO":{"maxUsers":"Infinity","maxInvoicesPerMonth":"Infinity","restrictedPages":[]},"BUSINESS":{"maxUsers":"Infinity","maxInvoicesPerMonth":"Infinity","restrictedPages":[]}}` | `api/src/common/plan-limits.ts` `PLAN_LIMITS` | `access-plans-and-roles.md`, `invoicing.md` |
 | Plans: prices in naira | `{"STARTER":{"monthly":29000,"annual":290000},"PRO":{"monthly":49000,"quarterly":139500,"biannual":264500,"annual":490000},"BUSINESS":{"monthly":59000,"annual":590000}}` | `api/src/common/plan-limits.ts` `PLAN_PRICES` | `access-plans-and-roles.md`, `billing.md` |
 | Trial length in days (platform set-up path; sign-up sets the same in auth.service.ts) | 30 | `api/src/modules/platform/org-setup.service.ts` `TRIAL_DAYS` | `billing.md` |
 | Invoice reminders: default schedule (days from the due date) | `[{"offsetDays":-2,"template":"pre_due"},{"offsetDays":0,"template":"due"},{"offsetDays":3,"template":"payment_reminder"},{"offsetDays":7,"template":"overdue_2"}]` | `api/src/modules/invoice-collections/invoice-collections.schedule.ts` `DEFAULT_SCHEDULE` | `invoicing.md` |

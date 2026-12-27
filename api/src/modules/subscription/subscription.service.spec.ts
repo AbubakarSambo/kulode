@@ -134,7 +134,7 @@ describe('SubscriptionService', () => {
       expect(result.trialDaysRemaining).toBeGreaterThan(0);
       expect(result.trialDaysRemaining).toBeLessThanOrEqual(15);
       expect(result.limits.maxUsers).toBe(Infinity);
-      expect(result.limits.maxInvoicesPerMonth).toBe(100);
+      expect(result.limits.maxInvoicesPerMonth).toBe(Infinity);
     });
 
     it('should downgrade effective plan to FREE when trial has expired', async () => {
