@@ -634,6 +634,7 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 |---|---|---|---|
 | POST | `/platform/support-agent/draft` | `PlatformAdminGuard` |  |
 | GET | `/platform/support-agent/turns/:turnId` | `PlatformAdminGuard` |  |
+| POST | `/platform/support-agent/turns/:turnId/handover` | `PlatformAdminGuard` |  |
 | PATCH | `/platform/support-agent/turns/:turnId` | `PlatformAdminGuard` |  |
 
 ### `api/src/modules/tables/tables.controller.ts`

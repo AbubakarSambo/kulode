@@ -1,4 +1,5 @@
 import { Global, Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { PrismaService } from '../prisma/prisma.service';
 import { SupportAgentController } from './support-agent.controller';
@@ -13,7 +14,7 @@ class FakePrismaModule {}
 
 describe('SupportAgentModule', () => {
   it('wires the controller and service', async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [FakePrismaModule, SupportAgentModule] }).compile();
+    const moduleRef = await Test.createTestingModule({ imports: [ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }), FakePrismaModule, SupportAgentModule] }).compile();
     expect(moduleRef.get(SupportAgentService)).toBeDefined();
     expect(moduleRef.get(SupportAgentController)).toBeDefined();
   });

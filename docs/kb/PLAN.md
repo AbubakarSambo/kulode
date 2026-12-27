@@ -83,6 +83,25 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
 - Trace tables `agent_turns` and `agent_steps` and `AgentTraceService`: one row per customer message plus its
   tool calls, with questions and answers stored redacted (phones, emails, amounts) and tool results kept as
   finding codes and counts. The draft-mode endpoint writes to them.
+- Handover alert (`api/src/modules/support-agent/support-handover.service.ts`): a WhatsApp message to the
+  TariOne team when a question needs a person, with the business, who asked, the question (stored redacted, so
+  amounts and phone numbers are hidden), what was checked and why. Off unless `SUPPORT_HANDOVER_ENABLED=true`;
+  sends only to `SUPPORT_HANDOVER_PHONES`; once per question. For now only a platform admin can send one, from
+  the practice chat. The customer chat must call it for every hand-off, and may say "I've passed this on" only
+  when it reports the alert was sent. It leaves out a suggested answer because Meta caps a message at 1,024
+  characters. Meta template `support_handover_v1`, category Utility, language English:
+
+  ```
+  A support question needs a person.
+
+  Business: {{1}}
+  Asked by: {{2}}
+  Question: {{3}}
+  Checked: {{4}}
+  Why it was passed on: {{5}}
+
+  Reference: {{6}}. Please contact the business directly, as replies to this message are not read.
+  ```
 - Draft prompt (`scripts/support/draft.mjs`): money questions now get the self-serve steps before a hand-off.
 
 ## Open questions for the owner
