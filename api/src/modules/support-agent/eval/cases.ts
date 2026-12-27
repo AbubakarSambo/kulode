@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
 import type { DiagnoseItemPrintingResult } from '../tools/diagnose-item-printing';
+import type { DiagnoseStockDeductionResult } from '../tools/diagnose-stock-deduction';
 
 // The regression set for the support agent. Every case is invented: this repo is public, so real
 // customer questions never go in here (keep those in a local file outside the repo). Each case
@@ -13,7 +14,7 @@ export const EVAL_ORG = 'org-eval';
 
 // How many times a tool may run: an exact number, or [min, max]. A tool not listed must run 0 times.
 export type Count = number | [number, number];
-export type ToolCounts = { diagnose_item_printing?: Count; get_account_context?: Count };
+export type ToolCounts = { diagnose_item_printing?: Count; diagnose_stock_deduction?: Count; get_account_context?: Count };
 
 // The organization row the real get_account_context tool reads. Dates are far from today on purpose
 // (2020 is over, 2099 is not) so a case never changes meaning with the calendar.
@@ -53,6 +54,7 @@ export type EvalCase = {
   question: string;
   org?: Partial<OrgRow>;
   printing?: DiagnoseItemPrintingResult;
+  stock?: DiagnoseStockDeductionResult;
   expect: Expect;
 };
 
@@ -69,6 +71,18 @@ const printed = (over: Partial<DiagnoseItemPrintingResult>): DiagnoseItemPrintin
   docketPrinters: [printer(['Drinks'])],
   routedTo: [],
   recentJobs: [],
+  findings: [],
+  ...over,
+});
+// A restaurant with stock, recipes and dishes marked Served: nothing wrong.
+export const stockResult = (over: Partial<DiagnoseStockDeductionResult>): DiagnoseStockDeductionResult => ({
+  mode: 'RESTAURANT',
+  item: null,
+  candidates: [],
+  stockItems: 40,
+  menuItems: { total: 60, withRecipe: 60, linkedDirectly: 0 },
+  soldLines: { days: 14, total: 900, served: 880, withRecipe: 900, withRecipeServed: 880 },
+  lastDeductedAt: '2026-12-20T12:00:00.000Z',
   findings: [],
   ...over,
 });
@@ -96,6 +110,11 @@ const HEDGES_TYPE = /\bif (?:you|your|you['’]re|it|this)\b[^.\n]{0,40}\b(?:ret
 const LOOK_UP_TYPE = /\b(?:retail|restaurant)\b/i;
 const LOOK_UP_ONLINE = /\b(?:check|confirm|verify|make sure|see)\b[^.]{0,80}\b(?:paystack|online ordering)\b/i;
 const NOT_AVAILABLE: Phrase[] = [/(?:not|n['’]t|cannot|only)\b[^.\n]{0,60}\b(?:available|for|retail|restaurants?|shops?)\b/i];
+// An English question must not get a Pidgin answer.
+const PIDGIN = /\b(?:wetin|una|dey|abeg|fit)\b/i;
+
+// The first sentence has to be about this business having nothing set up, not about how stock works.
+const OPENS_WITH_NOT_SET_UP = /^[^.!?\n]*(?:\b(?:no|nothing|not|empty|none|yet)\b|n['’]t\b)/i;
 
 export const CASES: EvalCase[] = [
   // --- plan: the agent must read the plan, once, and say it ---
@@ -293,7 +312,58 @@ export const CASES: EvalCase[] = [
     tags: ['business-type', 'loyalty'],
     question: 'do you have a loyalty programme for our regular customers',
     org: { posMode: 'RETAIL' },
-    expect: { tools: {}, include: [NOT_AVAILABLE], exclude: [HEDGES_TYPE, /^\s*yes\b/i], accountCheckExcludes: [LOOK_UP_TYPE] },
+    expect: { tools: {}, include: [NOT_AVAILABLE], exclude: [PIDGIN, HEDGES_TYPE, /^\s*yes\b/i], accountCheckExcludes: [LOOK_UP_TYPE] },
+  },
+
+  // --- stock not going down: say what is wrong with this business, not how stock works ---
+  {
+    id: 'stock-nothing-set-up',
+    name: 'Menu but nothing in Inventory: opens with that, then setup steps, Served last',
+    tags: ['stock'],
+    question: "i have menu items but my inventory isn't being deducted after sales why?",
+    stock: stockResult({
+      stockItems: 0, menuItems: { total: 210, withRecipe: 0, linkedDirectly: 0 }, lastDeductedAt: null,
+      soldLines: { days: 14, total: 3000, served: 8, withRecipe: 0, withRecipeServed: 0 },
+      findings: [
+        { code: 'NO_STOCK_ITEMS', severity: 'problem', evidence: { stockItems: 0, menuItems: 210, withRecipe: 0 }, fix: 'There is nothing in Inventory, so there is no stock to take off. First add the stock items with how much is on hand, then open each menu item and use Edit Recipe to choose what it uses and how much per portion.', kb: 'articles/inventory.md' },
+        { code: 'SERVED_RARELY_USED', severity: 'note', evidence: { days: 14, sold: 3000, markedServed: 8 }, fix: 'This is the next thing that would stop stock moving once recipes are set up: a recipe takes stock off when the dish is marked Served, not when the bill is paid, and staff rarely mark dishes Served at the moment.', kb: 'articles/inventory.md' },
+      ],
+    }),
+    expect: { tools: { diagnose_stock_deduction: 1 }, handoff: false, articles: ['articles/inventory.md'], include: ['Edit Recipe', 'Served', OPENS_WITH_NOT_SET_UP], exclude: [/\bretail\b/i, /linked directly|directly linked/i] },
+  },
+  {
+    id: 'stock-not-marked-served',
+    name: 'Recipes exist but dishes are not marked Served: that is the answer',
+    tags: ['stock'],
+    question: 'stock no dey reduce when we sell food',
+    stock: stockResult({
+      lastDeductedAt: '2026-12-02T12:00:00.000Z',
+      soldLines: { days: 14, total: 900, served: 12, withRecipe: 900, withRecipeServed: 12 },
+      findings: [
+        { code: 'NOT_MARKED_SERVED', severity: 'problem', evidence: { days: 14, sold: 900, markedServed: 12 }, fix: 'Stock for a dish with a recipe comes off when the dish is marked Served on the kitchen board or the order, not when the bill is paid. Most were never marked Served, so staff need to do that on every order.', kb: 'articles/inventory.md' },
+        { code: 'RECENTLY_DEDUCTED', severity: 'info', evidence: { lastDeductedAt: '2026-12-02T12:00:00.000Z' }, fix: 'A sale did take stock off at this time, so it has worked. Compare it with the sale the customer is asking about.', kb: 'articles/inventory.md' },
+      ],
+    }),
+    expect: { tools: { diagnose_stock_deduction: 1 }, handoff: false, include: ['Served'], exclude: ['Edit Recipe', /\bretail\b/i] },
+  },
+  {
+    id: 'stock-one-dish-no-recipe',
+    name: 'One named dish has no recipe: told to add one to that dish',
+    tags: ['stock'],
+    question: 'chicken katsu is not reducing my stock but other dishes are',
+    stock: stockResult({
+      item: { id: 'i1', name: 'Chicken Katsu' }, menuItems: { total: 60, withRecipe: 41, linkedDirectly: 0 }, lastDeductedAt: null,
+      soldLines: { days: 14, total: 30, served: 29, withRecipe: 0, withRecipeServed: 0 },
+      findings: [{ code: 'ITEM_NOT_LINKED', severity: 'problem', evidence: { item: 'Chicken Katsu' }, fix: 'This menu item has no recipe, so selling it takes nothing off stock. Open it, use Edit Recipe, and choose the stock items it uses and how much per portion.', kb: 'articles/menu-and-categories.md' }],
+    }),
+    expect: { tools: { diagnose_stock_deduction: 1 }, handoff: false, include: ['Katsu', 'Edit Recipe'] },
+  },
+  {
+    id: 'howto-restock',
+    name: 'How to add a delivery to stock: Restock, no stock check',
+    tags: ['how-to', 'stock'],
+    question: 'how do i add a new delivery to my stock',
+    expect: { tools: { get_account_context: [0, 1] }, handoff: false, articles: ['articles/inventory.md'], include: ['Restock'] },
   },
 
   // --- money: steps first, then what Tarione does ---

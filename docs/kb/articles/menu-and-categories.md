@@ -78,8 +78,8 @@ portion. The plate cost is worked out from the stock prices.
 the bill is paid. If the kitchen never marks items Served, recipe stock never goes down. Stock stops at
 zero rather than blocking service.
 
-(A menu item linked directly to one stock item, without a recipe, is deducted when the bill is fully
-paid instead.)
+(An older menu item linked directly to one stock item, without a recipe, is deducted when the bill is fully
+paid instead. No screen sets that link.)
 Quantities are in the stock item's own unit; there's no conversion between units.
 
 ## Importing a menu from a spreadsheet

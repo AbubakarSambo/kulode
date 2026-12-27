@@ -38,7 +38,7 @@ re-run both sides.
 
 - Quality. A reply can pass every check and still be unclear, rude or wrong in a way no phrase test sees.
   There is no judge model yet; the right/edited/wrong verdicts in the practice chat are the real measure.
-- Anything the cases don't ask. 29 invented cases cover the questions we thought of, not the ones
+- Anything the cases don't ask. 33 invented cases cover the questions we thought of, not the ones
   customers send. Real questions, typos and mixed languages in the wild are only seen in production.
 - The real database. Tool results are stored in each case (the account tool is the real code reading a
   stubbed organization), so a wrong query or a real business with odd data isn't exercised here.
@@ -101,3 +101,6 @@ suggests; it was not worked out in money.
   account tool also reports online ordering and Paystack. Five new cases ask about online ordering and loyalty as a
   restaurant and as a shop. Baseline refreshed (4 runs per case): every online ordering run passed. The `tools`
   check fell from 100%, all from an extra read-only tool call on questions that did not need one.
+- 2026-12-27, prompt v7: the `diagnose_stock_deduction` tool, and four cases for it (nothing set up, not marked Served, one dish
+  without a recipe, and a restock how-to that must not call it). Retail loyalty now also fails a Pidgin answer to an English
+  question, seen once on v6. Baseline refreshed (4 runs per case): `tools` is back to 98% from 94% on v6.
