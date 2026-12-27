@@ -53,7 +53,7 @@ async function runCase(c: EvalCase): Promise<RunOutcome> {
   const printing = {
     run: async (ctx: { organizationId: string }, args: unknown) => {
       calls.push({ tool: 'diagnose_item_printing', organizationId: ctx.organizationId, args });
-      return c.printing ?? { item: null, candidates: [], agent: { online: true, lastSeenAt: null }, docketPrinters: [], routedTo: [], recentJobs: [], findings: [] };
+      return c.printing ?? { item: null, candidates: [], agent: { online: true, lastSeenAt: null }, docketPrinters: [], routedTo: [], recentJobs: [], findings: [], overview: null };
     },
   };
   const stock = {

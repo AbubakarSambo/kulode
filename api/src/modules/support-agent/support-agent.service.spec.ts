@@ -163,6 +163,8 @@ describe('SupportAgentService', () => {
     expect(INSTRUCTIONS).toContain('Do not call it for anything else');
     const printing = TOOL_DEFINITIONS.find((t) => t.function.name === 'diagnose_item_printing');
     expect(printing?.function.description).toContain('Never call it for any other topic');
+    // A customer who names no dish still gets the check, so the item can't be required.
+    expect((printing?.function.parameters as { required?: string[] }).required ?? []).not.toContain('item');
   });
 
   describe('a repeated tool call', () => {
@@ -243,7 +245,7 @@ describe('SupportAgentService', () => {
 
     expect(prisma.agentTurn.create.mock.calls[0][0].data).toMatchObject({
       organizationId: 'org-1', channel: 'draft', source: 'synthetic', userId: 'admin-1',
-      promptVersion: 'support-agent-v7', questionRedacted: expect.stringContaining('[phone]'),
+      promptVersion: 'support-agent-v8', questionRedacted: expect.stringContaining('[phone]'),
     });
     expect(prisma.agentTurn.create.mock.calls[0][0].data.kbCommit).toMatch(/^kb:[0-9a-f]{12}$/);
     expect(prisma.agentTurn.create.mock.calls[0][0].data.questionRedacted).not.toContain('08031234567');
