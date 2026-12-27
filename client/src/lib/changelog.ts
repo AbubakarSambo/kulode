@@ -13,6 +13,25 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.22.1': {
+    version: '1.22.1',
+    date: '2026-12-27',
+    title: 'No More Limits on Pro',
+    type: 'patch',
+    features: [
+      {
+        title: 'No User Limit on Pro',
+        description:
+          'Pro no longer stops at 20 users. Add every waiter, cashier and manager you need at no extra cost.',
+        tag: 'New Feature',
+      },
+      {
+        title: 'No Invoice Limit on Pro',
+        description: 'Pro no longer stops at 100 invoices a month. Send as many as your business needs.',
+        tag: 'New Feature',
+      },
+    ],
+  },
   '1.22.0': {
     version: '1.22.0',
     date: '2026-12-24',

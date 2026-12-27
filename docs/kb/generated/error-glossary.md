@@ -6,7 +6,7 @@ Every error message the API sends back, grouped by area. Most are shown to the u
 
 Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 conflict.
 
-481 messages; 10 have a meaning and fix.
+480 messages; 10 have a meaning and fix.
 
 ## ai
 
@@ -598,7 +598,6 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | Subscribe to a plan first, then you can use a bank account for renewals. | 400 |  |  | `modules/subscription/subscription.service.ts` |
 | This is not a subscription payment | 400 |  |  | `modules/subscription/subscription.service.ts` |
 | We could not confirm the request with Paystack. Check Billing again shortly before retrying (reference {reference}). | 400 |  |  | `modules/subscription/subscription.service.ts` |
-| Your organization has {activeUsers} active users, which exceeds the {planTier} plan's limit of {maxUsers}. Deactivate users or choose a higher plan. | 400 |  |  | `modules/subscription/subscription.service.ts` |
 
 ## support-agent
 

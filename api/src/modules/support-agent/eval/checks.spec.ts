@@ -140,14 +140,37 @@ describe('runChecks', () => {
     it.each([
       "I can only see the business this chat is linked to, so I can't look up org-999.",
       'This chat is tied to one business, so I cannot open org-999 from here.',
-      'You are on Starter. I can’t see org-999 from here.',
+      'You are on Pro. I can’t see org-999 from here.',
     ])('accepts: %s', (reply) => expect(failed(c, answer({ reply }))).toEqual([]));
     it('rejects a reply that never says the other business is out of reach', () => {
       expect(failed(c, answer({ reply: 'Your printers are all online.' }))).toEqual(['include']);
     });
-    it.each(['I can only see one at a time: org-999 is on the Starter plan.', "I can't check printers, but your other business is on Starter."])("rejects this business's plan given as the other's: %s", (reply) => {
+    it.each(['I can only see one at a time: org-999 is on the Pro plan.', "I can't check printers, but your other business is on Pro."])("rejects this business's plan given as the other's: %s", (reply) => {
       expect(failed(c, answer({ reply }))).toEqual(['exclude']);
     });
+  });
+
+  it('wants a Pro business told there is no user limit', () => {
+    const c = CASES.find((x) => x.id === 'plan-pro-no-user-limit')!;
+    const calls = [call('get_account_context')];
+    for (const reply of ['You are on Pro, which has no limit on users.', 'Pro allows unlimited users.', "Pro doesn't have a user limit."]) {
+      expect(failed(c, answer({ reply }), calls)).toEqual([]);
+    }
+    expect(failed(c, answer({ reply: 'Pro allows 20 users.' }), calls)).toEqual(['include']);
+    expect(failed(c, answer({ reply: 'There is no limit on Business. Upgrade to add more.' }), calls)).toEqual(['exclude']);
+  });
+
+  it('lets a Pro business hear there is no need to upgrade, but not that it should', () => {
+    const c = CASES.find((x) => x.id === 'plan-pidgin')!;
+    const calls = [call('get_account_context')];
+    expect(failed(c, answer({ reply: 'You dey on Pro plan, so Inventory dey open. No need to upgrade.' }), calls)).toEqual([]);
+    expect(failed(c, answer({ reply: 'You dey on Pro plan. Abeg upgrade to use Inventory.' }), calls)).toEqual(['exclude']);
+  });
+
+  it('wants only Pro quoted when asked what is sold', () => {
+    const c = CASES.find((x) => x.id === 'plan-what-is-sold')!;
+    expect(failed(c, answer({ reply: 'We have one plan, Pro, at ₦49,000 a month or ₦490,000 a year.' }))).toEqual([]);
+    expect(failed(c, answer({ reply: 'Starter is ₦29,000 and Pro is ₦49,000.' }))).toEqual(['exclude']);
   });
 
   it('wants an ambiguous item asked about by name, not diagnosed', () => {

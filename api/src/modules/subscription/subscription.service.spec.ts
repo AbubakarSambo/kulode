@@ -133,9 +133,8 @@ describe('SubscriptionService', () => {
       expect(result.subscriptionStatus).toBe('TRIALING');
       expect(result.trialDaysRemaining).toBeGreaterThan(0);
       expect(result.trialDaysRemaining).toBeLessThanOrEqual(15);
-      // Unlimited users while the trial is live; PRO's cap of 20 applies once subscribed.
       expect(result.limits.maxUsers).toBe(Infinity);
-      expect(result.limits.maxInvoicesPerMonth).toBe(100);
+      expect(result.limits.maxInvoicesPerMonth).toBe(Infinity);
     });
 
     it('should downgrade effective plan to FREE when trial has expired', async () => {
