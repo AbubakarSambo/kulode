@@ -85,5 +85,7 @@ suggests; it was not worked out in money.
   that the reply says it can't see the other business and doesn't give this one's plan as the other's; and
   "rice is not printing" uses a kitchen printer that takes food (it took only drinks, which invited a
   diagnosis) and must ask which rice by name. The offline-agent and misspelt-message cases use that printer too, and the
-  offline agent was last seen at lunch rather than never. The dataset hash changed and `baseline.json` has **not** been
+  offline agent was last seen at lunch rather than never. The first run (4 per case, prompt v3) found the
+  money cases handing off only 5 times in 8, and rice replies guessing at a cause before the item was known.
+  Prompt v4 addresses both, and the rice case now fails a reply that guesses. The dataset hash changed and `baseline.json` has **not** been
   refreshed yet: it still describes the old cases. Run the full set with `--save-baseline` to replace it.

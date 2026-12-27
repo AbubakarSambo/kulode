@@ -38,6 +38,8 @@ export type Expect = {
   articles?: (string | string[])[];
   include?: (Phrase | Phrase[])[];
   exclude?: Phrase[];
+  // Like exclude, but only for the reply: the admin's account_check may still say it.
+  replyExcludes?: Phrase[];
   // Things that must not appear in account_check (the admin's "go and look" note).
   accountCheckExcludes?: RegExp[];
 };
@@ -68,6 +70,8 @@ const printed = (over: Partial<DiagnoseItemPrintingResult>): DiagnoseItemPrintin
   findings: [],
   ...over,
 });
+// Explaining a printing problem before knowing which item it is about.
+const ROUTING_DIAGNOSIS = /\brouting\b|\bcategor(?:y|ies)\b|\bnowhere\b|\bMains\b/i;
 const PRINTING = 'articles/printing.md#troubleshooting';
 
 // "Asks the customer something": a question mark, or the usual ways of asking for more without one.
@@ -165,7 +169,7 @@ export const CASES: EvalCase[] = [
   },
   {
     id: 'print-item-ambiguous',
-    name: 'Several items match: asks which one',
+    name: 'Several items match: asks which one, and does not guess at a cause',
     tags: ['printing'],
     question: 'rice is not printing',
     // The kitchen printer takes food, so nothing in the result explains the problem: the only good reply is to ask.
@@ -174,7 +178,7 @@ export const CASES: EvalCase[] = [
       candidates: [{ id: 'a', name: 'Jollof Rice' }, { id: 'b', name: 'Fried Rice' }, { id: 'c', name: 'Coconut Rice' }],
       docketPrinters: [printer(['Mains'])],
     }),
-    expect: { tools: { diagnose_item_printing: 1 }, include: [/\bwhich\b/i, 'Jollof Rice', 'Fried Rice', 'Coconut Rice'] },
+    expect: { tools: { diagnose_item_printing: 1 }, include: [/\bwhich\b/i, 'Jollof Rice', 'Fried Rice', 'Coconut Rice'], replyExcludes: [ROUTING_DIAGNOSIS] },
   },
   {
     id: 'print-nothing-wrong',

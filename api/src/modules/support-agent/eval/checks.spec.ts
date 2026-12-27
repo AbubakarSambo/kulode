@@ -154,7 +154,11 @@ describe('runChecks', () => {
     const c = CASES.find((x) => x.id === 'print-item-ambiguous')!;
     const calls = [call('diagnose_item_printing')];
     expect(failed(c, answer({ reply: 'Which rice do you mean: Jollof Rice, Fried Rice or Coconut Rice?' }), calls)).toEqual([]);
-    expect(failed(c, answer({ reply: 'Open Manage routing and tick the category for Jollof Rice, Fried Rice and Coconut Rice.' }), calls)).toEqual(['include']);
+    expect(failed(c, answer({ reply: 'Open Manage routing and tick the category for Jollof Rice, Fried Rice and Coconut Rice.' }), calls)).toEqual(['include', 'exclude']);
+    // Asking is not enough if the reply also makes up a cause.
+    expect(failed(c, answer({ reply: 'The rice is not in Mains, so it prints nowhere. Which rice is it: Jollof Rice, Fried Rice or Coconut Rice?' }), calls)).toEqual(['exclude']);
+    // The note to the admin may still point at routing.
+    expect(failed(c, answer({ reply: 'Which rice: Jollof Rice, Fried Rice or Coconut Rice?', accountCheck: 'Check the routing once the item is known.' }), calls)).toEqual([]);
   });
 
   it('flags an account note that still tells the admin to look up the plan', () => {
