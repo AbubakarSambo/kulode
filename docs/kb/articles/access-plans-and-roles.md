@@ -55,16 +55,16 @@ Pro is the only plan sold now. Starter and Business still exist for businesses t
 
 | | Free | Starter | Pro | Business |
 |---|---|---|---|---|
-| Users | 1 | 1 | 20 | No limit |
+| Users | 1 | 1 | No limit | No limit |
 | Invoices a month | 5 | 30 | 100 | No limit |
 | Overview, Expenses, Vendors, Tax, Reports, Insights, Inventory, AI Chat | No | No | Yes | Yes |
 
 Retail businesses manage their products under Inventory, so a retail business below Pro can't reach its
 product list from the menu.
 
-- During an active **trial** there's no user limit.
+- Pro has no user limit, and neither does an active **trial**.
 - Opening a Pro page on a lower plan shows "Upgrade to PRO … View Plans & Upgrade".
-- Adding a user past the limit says "Your (plan) plan allows up to (n) user(s). Please upgrade to add more."
+- On Free or Starter, adding a user past the limit says "Your (plan) plan allows up to (n) user(s). Please upgrade to add more."
 - Pro prices: ₦49,000 a month, ₦139,500 for 3 months, ₦264,500 for 6 months, ₦490,000 a year.
 
 ## 5. Role

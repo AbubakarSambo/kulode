@@ -176,7 +176,6 @@ export class SubscriptionService {
       throw new BadRequestException('Invalid plan tier');
     }
 
-    await this.assertSeatsFit(organizationId, planTier);
 
     const org = await this.prisma.organization.findUnique({ where: { id: organizationId }, select: { isTestAccount: true } });
     const amount = planAmount(planTier, billingPeriod, !!org?.isTestAccount);
@@ -241,19 +240,6 @@ export class SubscriptionService {
     };
   }
 
-  private async assertSeatsFit(organizationId: string, planTier: 'STARTER' | 'PRO' | 'BUSINESS') {
-    const maxUsers = PLAN_LIMITS[planTier].maxUsers;
-    if (maxUsers === Infinity) return;
-    const activeUsers = await this.prisma.user.count({
-      where: { organizationId, isActive: true },
-    });
-    if (activeUsers > maxUsers) {
-      throw new BadRequestException(
-        `Your organization has ${activeUsers} active users, which exceeds the ${planTier} plan's limit of ${maxUsers}. Deactivate users or choose a higher plan.`,
-      );
-    }
-  }
-
   /**
    * Pays for a plan from a bank account and creates the renewal mandate in one Paystack charge
    * (POST /charge with a direct_debit object). What happens next depends on the customer's bank:
@@ -265,8 +251,6 @@ export class SubscriptionService {
     if (!this.directDebitCheckoutOrgIds.includes(organizationId)) {
       throw new BadRequestException('Paying this way is not available for your account yet.');
     }
-
-    await this.assertSeatsFit(organizationId, dto.planTier);
 
     const org = await this.prisma.organization.findUnique({
       where: { id: organizationId },

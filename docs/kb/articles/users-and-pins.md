@@ -52,7 +52,7 @@ Picking a role that doesn't fit gives "Role "(role)" isn't valid for a POS / non
 3. **Floor staff can be added without an email.** The account shows **PIN login only**. Set their PIN
    straight away (they can't sign in otherwise).
 
-The plan's user limit applies (Pro: 20 active users; no limit during an active trial). Past it:
+Pro has no limit on users, and neither does an active trial. Free and Starter allow 1; past that:
 "Your (plan) plan allows up to (n) user(s). Please upgrade to add more."
 
 ## PINs

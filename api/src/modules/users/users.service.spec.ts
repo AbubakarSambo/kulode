@@ -153,30 +153,15 @@ describe('UsersService — user limit enforcement', () => {
     });
   });
 
-  // ─── PRO plan limits ─────────────────────────────────────────────────────
+  // ─── PRO plan ────────────────────────────────────────────────────────────
 
-  it('allows user creation when ACTIVE PRO plan has 19 active users (limit is 20)', async () => {
+  it('has no user limit on an ACTIVE PRO plan', async () => {
     prisma.user.findUnique.mockResolvedValue(null);
     prisma.organization.findUnique.mockResolvedValue(orgWith({ planTier: 'PRO', subscriptionStatus: 'ACTIVE' }));
-    prisma.user.count.mockResolvedValue(19);
+    prisma.user.count.mockResolvedValue(999);
     setupTransactionMock(prisma);
 
     await expect(service.create(ORG_ID, createDto, [Role.SUPER_ADMIN])).resolves.toBeDefined();
-  });
-
-  it('throws USER_LIMIT_REACHED when ACTIVE PRO plan already has 20 active users', async () => {
-    prisma.user.findUnique.mockResolvedValue(null);
-    prisma.organization.findUnique.mockResolvedValue(orgWith({ planTier: 'PRO', subscriptionStatus: 'ACTIVE' }));
-    prisma.user.count.mockResolvedValue(20);
-
-    await expect(service.create(ORG_ID, createDto, [Role.SUPER_ADMIN])).rejects.toMatchObject({
-      response: expect.objectContaining({
-        code: 'USER_LIMIT_REACHED',
-        currentPlan: 'PRO',
-        limit: 20,
-        current: 20,
-      }),
-    });
   });
 
   // ─── BUSINESS plan limits ─────────────────────────────────────────────────
@@ -194,7 +179,7 @@ describe('UsersService — user limit enforcement', () => {
 
   // ─── Trial scenarios ──────────────────────────────────────────────────────
 
-  it('has no user limit during an active PRO trial, even past the PRO cap of 20', async () => {
+  it('has no user limit during an active PRO trial', async () => {
     const futureDate = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000);
     prisma.user.findUnique.mockResolvedValue(null);
     prisma.organization.findUnique.mockResolvedValue(
@@ -212,7 +197,7 @@ describe('UsersService — user limit enforcement', () => {
     prisma.organization.findUnique.mockResolvedValue(
       orgWith({ planTier: 'PRO', subscriptionStatus: 'TRIALING', trialEndDate: pastDate }),
     );
-    prisma.user.count.mockResolvedValue(2); // above FREE limit (1), below PRO limit (20)
+    prisma.user.count.mockResolvedValue(2); // above FREE limit (1)
 
     await expect(service.create(ORG_ID, createDto, [Role.SUPER_ADMIN])).rejects.toMatchObject({
       response: expect.objectContaining({

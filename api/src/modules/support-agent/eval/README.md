@@ -90,9 +90,10 @@ suggests; it was not worked out in money.
   Prompt v4 addresses both, and the rice case now fails a reply that guesses.
   Baseline refreshed on prompt v4 (4 runs per case): every money run handed off and every rice run only
   asked. The three flaky cases all failed on an extra, read-only tool call.
-- 2026-12-27, prompt v5: Pro is the only plan sold, so only one case is still a (legacy) Starter business. The
-  user-limit, Pidgin and other-business cases are now on Pro, and the expired case is stored as Free, as the
-  nightly job leaves it. New case: "which plans do you have and how much" must quote Pro only. On the new plan
-  cases, prompt v4 brought up Starter and Business in 2 of 4 pricing answers and once told a Pro business to
-  upgrade; v5 did neither in 4 runs each. Baseline refreshed (4 runs per case). Its four flaky cases were re-run
-  8 times on each prompt: 28 of 32 runs passed on v4 and 25 of 32 on v5, which is within the noise above.
+- 2026-12-27, prompt v5: Pro is the only plan sold and has no user limit, so only one case is still a (legacy)
+  Starter business. The Pidgin and other-business cases are now on Pro, and the expired case is stored as Free, as
+  the nightly job leaves it. Two new cases: "how many more staff can i add" on Pro must hear there is no limit
+  (it replaces the Starter user-limit case), and "which plans do you have and how much" must quote Pro only.
+  Prompt v4 brought up Starter and Business in 2 of 4 pricing answers; v5 in none of 8. Baseline refreshed (4 runs
+  per case). The cases that flaked on v5 were re-run 8 times on each prompt: 28 of 32 runs passed on v4 and 25 of
+  32 on v5, which is within the noise above.

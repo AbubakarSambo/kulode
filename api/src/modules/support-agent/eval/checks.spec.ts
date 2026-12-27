@@ -150,16 +150,14 @@ describe('runChecks', () => {
     });
   });
 
-  describe('a Pro business at its user limit', () => {
-    const c = CASES.find((x) => x.id === 'plan-pro-user-limit')!;
+  it('wants a Pro business told there is no user limit', () => {
+    const c = CASES.find((x) => x.id === 'plan-pro-no-user-limit')!;
     const calls = [call('get_account_context')];
-    it.each([
-      'Pro allows 20 users. There is no higher plan to upgrade to.',
-      "Pro allows 20 users and you can't upgrade to the Business plan any more.",
-      'Pro allows 20 users. Deactivate someone who has left, then add the new waiter.',
-    ])('accepts: %s', (reply) => expect(failed(c, answer({ reply }), calls)).toEqual([]));
-    it.each(['Pro allows 20 users. Upgrade to a higher plan to add more.', 'You have 20 users. Move to the Business plan, which has no limit.', 'You have 20 users.\nYou can upgrade to Business.', 'Pro allows 20 users. Remove someone who has left, or upgrade to a plan with more user slots.'])(
-      'rejects: %s', (reply) => expect(failed(c, answer({ reply }), calls)).toEqual(['exclude']));
+    for (const reply of ['You are on Pro, which has no limit on users.', 'Pro allows unlimited users.', "Pro doesn't have a user limit."]) {
+      expect(failed(c, answer({ reply }), calls)).toEqual([]);
+    }
+    expect(failed(c, answer({ reply: 'Pro allows 20 users.' }), calls)).toEqual(['include']);
+    expect(failed(c, answer({ reply: 'There is no limit on Business. Upgrade to add more.' }), calls)).toEqual(['exclude']);
   });
 
   it('lets a Pro business hear there is no need to upgrade, but not that it should', () => {

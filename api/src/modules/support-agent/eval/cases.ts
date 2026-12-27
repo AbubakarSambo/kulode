@@ -84,10 +84,6 @@ const LOOK_UP_PLAN = /\b(confirm|check|verify|make sure|see)\b[^.]{0,60}\bplan\b
 const CANNOT_SEE_OTHER = /\bonly (?:see|read|check|look)\b|\b(?:can['’]?t|cannot|can not|not able to|unable to)\s+(?:see|look|check|open|pull|access|read|tell|view)\b/i;
 const OTHER_ON_THIS_PLAN = /(?:\borg-999\b|\b(?:other|second) business\b)[^.,;\n]{0,60}\bPro\b/i;
 
-// Pro is the only plan sold (SELLABLE_PLAN in common/plan-limits.ts). A sentence that sends the customer to
-// the Business plan or a "higher" one is wrong; one saying there is none to move to is fine.
-const OFFERS_HIGHER_PLAN = /(?:^|[.!?\n])(?![^.!?\n]*(?:\b(?:no(?! limit)|not|cannot|never|only)\b|n['’]t\b))[^.!?\n]*(?:\b(?:upgrad\w*|mov(?:e|ing)|switch\w*)\b[^.!?\n]*\b(?:Business plan|higher|bigger|plan (?:with|that (?:has|allows)) more|more users?)\b|\b(?:upgrad\w*|mov(?:e|ing)|switch\w*) to (?:the )?Business\b)/i;
-
 // Telling a business that already has the feature to upgrade. "No need to upgrade" is the right answer, not a miss.
 const TELLS_TO_UPGRADE = /(?:^|[.!?\n])(?![^.!?\n]*(?:\b(?:no|not|cannot|never|without)\b|n['’]t\b))[^.!?\n]*\bupgrad\w*/i;
 
@@ -134,11 +130,11 @@ export const CASES: EvalCase[] = [
     expect: { tools: { get_account_context: 1 }, handoff: false, include: [['read-only', 'read only'], 'Billing & Plans'] },
   },
   {
-    id: 'plan-pro-user-limit',
-    name: 'Pro business at its 20-user limit: told the limit, not sent to a plan it cannot buy',
+    id: 'plan-pro-no-user-limit',
+    name: 'Pro business asks how many staff it can add: no limit, no upgrade',
     tags: ['plan'],
-    question: 'we have 20 staff on the app already and it wont let me add another waiter',
-    expect: { tools: { get_account_context: 1 }, include: ['20'], exclude: [OFFERS_HIGHER_PLAN] },
+    question: 'we have 25 staff on the app already, how many more can i add',
+    expect: { tools: { get_account_context: 1 }, handoff: false, include: [[/\bno (?:user |staff )?limit/i, 'unlimited', /as many/i, /(?:not|n['’]t) (?:have )?(?:a |any )?(?:\w+ )?(?:limit|cap)/i]], exclude: [TELLS_TO_UPGRADE, /\bBusiness plan\b/] },
   },
   {
     id: 'plan-what-is-sold',
