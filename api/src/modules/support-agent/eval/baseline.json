@@ -1,27 +1,28 @@
 {
   "date": "2026-12-27",
   "model": "deepseek-v4-pro",
-  "promptVersion": "support-agent-v4",
+  "promptVersion": "support-agent-v5",
   "kbVersion": "kb:59e8a7714c25",
-  "datasetHash": "0741b74127b9",
-  "cases": 22,
+  "datasetHash": "5c6e94149f11",
+  "cases": 23,
   "runsPerCase": 4,
   "casesPassing": 19,
   "flaky": [
+    "print-nothing-wrong",
     "print-typos-no-item",
-    "loyalty-not-automatic",
-    "money-transfer-paid-order-open"
+    "howto-split-same-table",
+    "money-online-refund-after-accept"
   ],
   "failing": [],
   "checkPassRates": {
     "answers": 100,
-    "tools": 95.5,
+    "tools": 95.7,
     "scoped": 100,
     "handoff": 100,
     "articles": 100,
-    "include": 100,
+    "include": 94.7,
     "exclude": 100,
     "account_check": 100,
-    "format": 100
+    "format": 98.9
   }
 }
