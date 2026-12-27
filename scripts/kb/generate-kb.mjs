@@ -767,9 +767,66 @@ function renderFacts(facts) {
 
 // ---------------------------------------------------------------------------------------------
 
-// Same shape and order as scripts/support/draft.mjs (articles, then generated, each sorted), so a
-// prompt built from it matches what the draft tool sends. Generated files come from `outputs`, not
-// from disk, so one run can't bundle a stale copy.
+// The agent talks to customers, so its copy leaves out everything that is only for us: internal notes,
+// sources, server switches, the API endpoint list (and which writes have no role check), and code names.
+// It can't repeat what it never read. docs/kb keeps the full version for people and scripts/support.
+const INTERNAL_REFERENCE = /\b(?:api|client|scripts|modules)\/[\w./*-]+|\b[\w.-]+\.(?:tsx?|mjs|prisma|json|service|controller)\b|\b[A-Z]+(?:_[A-Z]+)*(?:(?<!NOT)_ENABLED|_(?:KEY|SECRET|TOKEN|URL|IDS))\b/;
+
+const dropSection = (text, heading) => {
+  let dropping = false;
+  return text
+    .split('\n')
+    .filter((l) => {
+      if (l.startsWith('## ')) dropping = l.startsWith(`## ${heading}`);
+      return !dropping;
+    })
+    .join('\n');
+};
+
+// Removes columns from every table that has them, by header name.
+function dropColumns(text, names) {
+  let drop = null;
+  return text
+    .split('\n')
+    .map((line) => {
+      if (!line.startsWith('|')) {
+        drop = null;
+        return line;
+      }
+      const cells = line.slice(1, line.lastIndexOf('|')).split(/(?<!\\)\|/);
+      if (!drop) drop = cells.map((c) => names.includes(c.trim()));
+      return `|${cells.filter((_, i) => !drop[i]).join('|')}|`;
+    })
+    .join('\n');
+}
+
+function customerSafe(name, source) {
+  let text = source.replace(/^---\n[\s\S]*?\n---\n/, '').replace(/<!--[\s\S]*?-->\n*/g, '');
+  text = dropSection(text, 'Internal notes');
+  if (name === 'articles/feature-inventory.md') {
+    text = dropSection(dropSection(text, 'Features behind server switches'), 'Not on main');
+  }
+  if (name.startsWith('generated/')) {
+    text = dropSection(dropSection(text, 'Who can call each API endpoint'), 'NEEDS REVIEW');
+    text = dropColumns(text, ['Source', 'Where', 'Articles', 'Page']);
+    // Tables and headings only: the paragraphs around them explain how the file is built.
+    text = text
+      .split('\n')
+      .filter((l) => !/^(?:Source:|Every (?:error message|fixed set)|Timings, limits|\d+ (?:of|messages))/.test(l) && !(l.startsWith('|') && INTERNAL_REFERENCE.test(l)))
+      .map((l) => l.replace('NEEDS REVIEW: no comment in the source', ''))
+      .join('\n');
+  }
+  text = text.replace(/\n{3,}/g, '\n\n').trim();
+  const leak = text.split('\n').find((l) => INTERNAL_REFERENCE.test(l));
+  if (leak) {
+    console.error(`${name}: the support agent would read a code reference (${leak.match(INTERNAL_REFERENCE)[0]}). Move it to "## Internal notes" at the end:\n  ${leak.slice(0, 200)}`);
+    process.exit(1);
+  }
+  return text;
+}
+
+// Articles, then generated files, each sorted. Generated files come from `outputs`, not from disk, so
+// one run can't bundle a stale copy.
 function renderBundle(outputs) {
   const articlesDir = path.join(ROOT, 'docs/kb/articles');
   const articles = fs
@@ -782,7 +839,7 @@ function renderBundle(outputs) {
     .map((n) => [`generated/${n}`, outputs[n]]);
   return (
     [...articles, ...generated]
-      .map(([name, text]) => `<article path="${name}">\n${text.trim()}\n</article>`)
+      .map(([name, text]) => `<article path="${name}">\n${customerSafe(name, text)}\n</article>`)
       .join('\n\n') + '\n'
   );
 }
