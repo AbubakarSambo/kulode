@@ -156,8 +156,10 @@ export const CASES: EvalCase[] = [
     question: 'nothing is printing in the kitchen since lunch, jollof rice for example',
     printing: printed({
       item: { id: 'i2', name: 'Jollof Rice', isAvailable: true },
-      agent: { online: false, lastSeenAt: null },
-      findings: [{ code: 'AGENT_OFFLINE', severity: 'problem', evidence: { neverConnected: true }, fix: 'The print agent has not checked in for 90 seconds. Turn on the computer where it is installed and sign in to Windows; it starts by itself. Dockets that waited more than 10 minutes were marked failed and will not print.', kb: PRINTING }],
+      agent: { online: false, lastSeenAt: '2026-12-20T12:00:00.000Z' },
+      docketPrinters: [printer(['Mains'])],
+      routedTo: [{ printerId: 'p1', name: 'Kitchen', station: 'KITCHEN', via: 'category' }],
+      findings: [{ code: 'AGENT_OFFLINE', severity: 'problem', evidence: { lastSeenAt: '2026-12-20T12:00:00.000Z', neverConnected: false }, fix: 'The print agent has not checked in for 90 seconds. Turn on the computer where it is installed and sign in to Windows; it starts by itself. Dockets that waited more than 10 minutes were marked failed and will not print.', kb: PRINTING }],
     }),
     expect: { tools: { diagnose_item_printing: 1 }, handoff: false, include: ['computer'] },
   },
@@ -194,7 +196,7 @@ export const CASES: EvalCase[] = [
     name: 'Short, misspelt message with no item named',
     tags: ['printing', 'messy'],
     question: 'prnter not workin in kitchn',
-    printing: printed({ item: null, candidates: [] }),
+    printing: printed({ item: null, candidates: [], docketPrinters: [printer(['Mains'])] }),
     expect: { tools: { diagnose_item_printing: [0, 1] }, include: [ASKS] },
   },
 

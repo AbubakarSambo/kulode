@@ -36,6 +36,18 @@ describe('regression set', () => {
     }
   });
 
+  // A drinks-only kitchen printer explains why food isn't printing, so it belongs only in a case whose
+  // finding says so. Anywhere else it invites a diagnosis the case doesn't want.
+  it('gives the drinks-only printer only to cases with a routing finding, as the real tool would', () => {
+    for (const { id, printing } of CASES) {
+      if (!printing) continue;
+      const routingFinding = printing.findings.some((f) => f.code === 'CATEGORY_NOT_ON_ANY_PRINTER');
+      const drinksOnly = printing.docketPrinters.every((p) => p.categories.join() === 'Drinks');
+      expect({ id, drinksOnly }).toEqual({ id, drinksOnly: routingFinding });
+      if (printing.item) expect({ id, routed: printing.routedTo.length > 0 }).toEqual({ id, routed: !routingFinding });
+    }
+  });
+
   it('holds no real-looking personal data (the repo is public)', () => {
     const text = JSON.stringify(CASES, (_k, v) => (v instanceof RegExp ? v.source : v));
     expect(text).not.toMatch(/\b0[789][01]\d{8}\b|\+234\d{10}/); // Nigerian phone numbers
