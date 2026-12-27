@@ -2011,6 +2011,8 @@ model AgentTurn {
   finalAnswerRedacted String?  @map("final_answer_redacted")
   handoff             Boolean  @default(false)
   handoffReason       String?  @map("handoff_reason")
+  // When the TariOne team was told on WhatsApp that this question needs a person. Null = not told.
+  handoverAlertedAt   DateTime? @map("handover_alerted_at")
   verdict             String? // right | edited | wrong
   latencyMs           Int?     @map("latency_ms")
   tokensIn            Int?     @map("tokens_in")

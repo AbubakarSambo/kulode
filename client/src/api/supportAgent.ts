@@ -40,6 +40,11 @@ export interface SupportTurn {
   steps: SupportTurnStep[]
 }
 
+export interface SupportHandoverResult {
+  sent: boolean
+  reason?: 'off' | 'no_number' | 'not_a_handoff' | 'already_sent' | 'failed'
+}
+
 const auth = (token: string) => ({ headers: { Authorization: `Bearer ${token}` } })
 
 export const supportAgentApi = {
@@ -52,8 +57,21 @@ export const supportAgentApi = {
   getTurn: (token: string, turnId: string): Promise<SupportTurn> =>
     http.get<ApiResponse<SupportTurn>>(`/platform/support-agent/turns/${turnId}`, auth(token)).then((r) => r.data.data),
 
+  // Sends the TariOne team's own WhatsApp alert for a draft that needs a person. Never a customer.
+  sendHandover: (token: string, turnId: string): Promise<SupportHandoverResult> =>
+    http.post<ApiResponse<SupportHandoverResult>>(`/platform/support-agent/turns/${turnId}/handover`, {}, auth(token)).then((r) => r.data.data),
+
   recordOutcome: (token: string, turnId: string, body: { verdict: SupportVerdict; finalAnswerSent?: string }) =>
     http.patch(`/platform/support-agent/turns/${turnId}`, body, auth(token)).then((r) => r.data),
+}
+
+export function handoverMessage(result: SupportHandoverResult): string {
+  if (result.sent) return 'Alert sent to the TariOne team on WhatsApp.'
+  if (result.reason === 'off') return 'Handover alerts are switched off.'
+  if (result.reason === 'no_number') return 'No WhatsApp number is set for handover alerts.'
+  if (result.reason === 'already_sent') return 'This alert was already sent.'
+  if (result.reason === 'not_a_handoff') return 'This draft does not need a person, so there is nothing to send.'
+  return 'WhatsApp did not accept the alert. Try again.'
 }
 
 // One sentence the chat can show for a failed call.
