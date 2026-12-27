@@ -53,8 +53,11 @@ export function runChecks(c: EvalCase, o: DraftResult, calls: ToolCall[]): Check
     results.push({ name: 'include', pass: missing.length === 0, detail: missing.length ? `missing: ${missing.map((m) => (Array.isArray(m) ? m.map(show).join(' or ') : show(m))).join(', ')}` : undefined });
   } else results.push(null);
 
-  if (e.exclude) {
-    const found = e.exclude.filter((p) => has(`${reply}\n${o.accountCheck ?? ''}`, p));
+  if (e.exclude || e.replyExcludes) {
+    const found = [
+      ...(e.exclude ?? []).filter((p) => has(`${reply}\n${o.accountCheck ?? ''}`, p)),
+      ...(e.replyExcludes ?? []).filter((p) => has(reply, p)),
+    ];
     results.push({ name: 'exclude', pass: found.length === 0, detail: found.length ? `found: ${found.map(show).join(', ')}` : undefined });
   } else results.push(null);
 
