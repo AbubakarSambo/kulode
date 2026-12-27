@@ -23,7 +23,7 @@ export function maskForModel(text: string): string {
     .replace(LONG_NUMBER, '[number]')
     // The prompt marks its own parts with these tags. Typed by a customer they could close the message
     // early and pose as the system, for example with a second <business> block.
-    .replace(/<\s*\/?\s*(?:customer_message|business|knowledge_base|article|system)\b[^>]*>?/gi, ' ');
+    .replace(/<\s*\/?\s*(?:customer_message|earlier_message|earlier_reply|business|knowledge_base|article|system)\b[^>]*>?/gi, ' ');
 }
 
 export function redactText(text: string): string {

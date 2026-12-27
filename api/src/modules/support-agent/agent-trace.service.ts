@@ -7,6 +7,7 @@ export type TurnChannel = 'draft' | 'in_app' | 'whatsapp';
 
 export type StartTurnInput = {
   organizationId: string | null;
+  conversationId?: string | null;
   channel: TurnChannel;
   question: string;
   source?: 'real' | 'synthetic';
@@ -35,6 +36,11 @@ export type StepSummary = { summary: Prisma.InputJsonValue; rowCount?: number };
 // the turn runs for, so a step can't be recorded under a different one, and its own step counter.
 export type TraceHandle = { turnId: string; organizationId: string | null; steps: number };
 
+const HISTORY_TURNS = 6;
+const HISTORY_MS = 24 * 60 * 60 * 1000;
+
+export type EarlierTurn = { question: string; reply: string | null };
+
 // Records what the support agent did for one customer message: the turn, and each tool call as a
 // step. Tracing must never break an answer, so a failed write is logged and swallowed.
 @Injectable()
@@ -48,6 +54,7 @@ export class AgentTraceService {
       const turn = await this.prisma.agentTurn.create({
         data: {
           organizationId: input.organizationId,
+          conversationId: input.conversationId ?? null,
           channel: input.channel,
           source: input.source ?? 'real',
           userId: input.userId ?? null,
@@ -64,6 +71,21 @@ export class AgentTraceService {
       this.logger.error(`Could not start agent turn: ${(error as Error).message}`);
       return null;
     }
+  }
+
+  // What was said earlier in this chat, oldest first. Null when there is no such chat for this same
+  // business, person and channel, so an id from anywhere else is worth nothing. The text is the stored,
+  // redacted one.
+  async history(input: { conversationId: string; organizationId: string; userId: string | null; channel: TurnChannel }, now = new Date()): Promise<EarlierTurn[] | null> {
+    const turns = await this.prisma.agentTurn.findMany({
+      where: { ...input, createdAt: { gte: new Date(now.getTime() - HISTORY_MS) } },
+      orderBy: { createdAt: 'desc' },
+      take: HISTORY_TURNS,
+      select: { questionRedacted: true, answerRedacted: true, finalAnswerRedacted: true },
+    });
+    if (turns.length === 0) return null;
+    // A corrected reply is what the customer was really told.
+    return turns.reverse().map((t) => ({ question: t.questionRedacted, reply: t.finalAnswerRedacted ?? t.answerRedacted }));
   }
 
   async finishTurn(handle: TraceHandle | null, input: FinishTurnInput): Promise<void> {

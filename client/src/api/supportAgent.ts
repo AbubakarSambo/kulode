@@ -15,6 +15,7 @@ export type SupportVerdict = 'right' | 'edited' | 'wrong'
 
 export interface SupportDraft {
   turnId: string | null
+  conversationId?: string | null
   topic: string
   reply: string
   articles: string[]
@@ -50,7 +51,7 @@ const auth = (token: string) => ({ headers: { Authorization: `Bearer ${token}` }
 export const supportAgentApi = {
   draft: (
     token: string,
-    body: { organizationId: string; question: string; source: 'real' | 'synthetic' },
+    body: { organizationId: string; question: string; conversationId?: string; source: 'real' | 'synthetic' },
   ): Promise<SupportDraft> =>
     http.post<ApiResponse<SupportDraft>>('/platform/support-agent/draft', body, auth(token)).then((r) => r.data.data),
 

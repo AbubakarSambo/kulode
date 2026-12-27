@@ -83,6 +83,11 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
 - Trace tables `agent_turns` and `agent_steps` and `AgentTraceService`: one row per customer message plus its
   tool calls, with questions and answers stored redacted (phones, emails, amounts) and tool results kept as
   finding codes and counts. The draft-mode endpoint writes to them.
+- Follow-ups (prompt v10): a reply comes with a `conversationId`; sent back with the next message, the agent
+  reads the last 6 turns of that chat from `agent_turns` (24 hours at most; same business, person and channel,
+  or it starts a new chat). The browser never sends earlier messages, so they can't be faked. They are the
+  stored, redacted text, so amounts from earlier messages show as `[amount]`. Tool results are not kept: the
+  agent checks again. A handover alert for a follow-up also says how the chat started.
 - Safety before customers (prompt v9): the agent's bundle leaves out internal notes, sources, server switches,
   code names and the API endpoint list, and `generate-kb.mjs` fails if a code reference gets back in. Phone
   numbers, emails and account or card numbers are masked before a question goes to the model (amounts are
@@ -167,7 +172,7 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
    invoicing only), so it answers for that kind only and says plainly when a feature is not for them. The
    account tool also says whether online ordering is switched on and Paystack is set up. The prompt
    (`support-agent-v8`) lists the topics the account tool is for and says not to use it on how-to, printing,
-   loyalty or payment questions. A regression set (48 invented cases,
+   loyalty or payment questions. A regression set (54 invented cases,
    exact checks, no judge model; `npm run support:eval`, see `api/src/modules/support-agent/eval/README.md`) is
    built: run it before merging a prompt, tool or KB change, and add a case when the practice chat gets
    something wrong. Draft mode is switched on in production (the owner confirmed 2026-12-20, using the

@@ -204,6 +204,25 @@ describe('SupportAgentChat', () => {
     expect(await screen.findByText('Handover alerts are switched off.')).toBeInTheDocument()
   })
 
+  it('continues the same chat until New chat is pressed', async () => {
+    draft.mockResolvedValue({ ...DRAFT, conversationId: 'chat-1' })
+    renderChat()
+    const user = await ask()
+    expect(draft.mock.calls[0][1]).not.toHaveProperty('conversationId')
+    const again = async (n: number) => {
+      await user.type(screen.getByLabelText('Question'), 'the jollof')
+      await user.click(screen.getByRole('button', { name: /Ask/ }))
+      await waitFor(() => expect(draft).toHaveBeenCalledTimes(n))
+    }
+    await again(2)
+    expect(draft.mock.calls[1][1].conversationId).toBe('chat-1')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'New chat' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'New chat' }))
+    expect(screen.queryByText(DRAFT.reply)).not.toBeInTheDocument()
+    await again(3)
+    expect(draft.mock.calls[2][1]).not.toHaveProperty('conversationId')
+  })
+
   it('does not send an empty question', async () => {
     renderChat()
     await userEvent.setup().click(screen.getByRole('button', { name: 'Open support agent' }))
