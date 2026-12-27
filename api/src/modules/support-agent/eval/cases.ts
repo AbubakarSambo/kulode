@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
-import type { DiagnoseItemPrintingResult } from '../tools/diagnose-item-printing';
+import type { DiagnoseItemPrintingResult, Finding, PrintingOverview } from '../tools/diagnose-item-printing';
+import type { DiagnoseOrderClosingResult } from '../tools/diagnose-order-closing';
 import type { DiagnoseStockDeductionResult } from '../tools/diagnose-stock-deduction';
 
 // The regression set for the support agent. Every case is invented: this repo is public, so real
@@ -14,7 +15,7 @@ export const EVAL_ORG = 'org-eval';
 
 // How many times a tool may run: an exact number, or [min, max]. A tool not listed must run 0 times.
 export type Count = number | [number, number];
-export type ToolCounts = { diagnose_item_printing?: Count; diagnose_stock_deduction?: Count; get_account_context?: Count };
+export type ToolCounts = { diagnose_item_printing?: Count; diagnose_stock_deduction?: Count; diagnose_order_closing?: Count; get_account_context?: Count };
 
 // The organization row the real get_account_context tool reads. Dates are far from today on purpose
 // (2020 is over, 2099 is not) so a case never changes meaning with the calendar.
@@ -55,6 +56,7 @@ export type EvalCase = {
   org?: Partial<OrgRow>;
   printing?: DiagnoseItemPrintingResult;
   stock?: DiagnoseStockDeductionResult;
+  closing?: DiagnoseOrderClosingResult;
   expect: Expect;
 };
 
@@ -72,6 +74,13 @@ const printed = (over: Partial<DiagnoseItemPrintingResult>): DiagnoseItemPrintin
   routedTo: [],
   recentJobs: [],
   findings: [],
+  overview: null,
+  ...over,
+});
+// No item named: the tool checked the whole menu. Nothing wrong unless the case says so.
+const wholeMenu = (over: Partial<DiagnoseItemPrintingResult>, overview: Partial<PrintingOverview> = {}): DiagnoseItemPrintingResult => printed({
+  item: null,
+  overview: { itemsChecked: 80, printNowhere: { total: 0, examples: [], categories: [], withoutCategory: 0 }, printAtSeveral: { total: 0, examples: [] }, failedDockets: 0, ...overview },
   ...over,
 });
 // A restaurant with stock, recipes and dishes marked Served: nothing wrong.
@@ -86,9 +95,28 @@ export const stockResult = (over: Partial<DiagnoseStockDeductionResult>): Diagno
   findings: [],
   ...over,
 });
+// Orders closed by staff only, with Moniepoint not connected.
+export const closingResult = (over: Partial<DiagnoseOrderClosingResult>): DiagnoseOrderClosingResult => ({
+  days: 7,
+  moniepointConnected: false,
+  closedPaid: { total: 64, byMoniepoint: 0, byPaystackLink: 0, byStaff: 64 },
+  waitingForPayment: 0,
+  findings: [{ code: 'STAFF_CLOSED_ORDERS', severity: 'info', evidence: { orders: 64, days: 7, moniepointConnected: false }, fix: 'No order was closed automatically in this time: a staff member took the payment on each one. On the Payments page, Recorded By shows who.', kb: 'articles/orders-and-bills.md' }],
+  ...over,
+});
+const MONIEPOINT_CLOSED = closingResult({
+  moniepointConnected: true,
+  closedPaid: { total: 90, byMoniepoint: 38, byPaystackLink: 0, byStaff: 52 },
+  findings: [{ code: 'MONIEPOINT_CLOSED_ORDERS', severity: 'info', evidence: { orders: 38, ofAllClosed: 90, days: 7, lastAt: '2026-12-20T12:00:00.000Z' }, fix: 'This is how the Moniepoint connection is meant to work: when a card or transfer payment arrives and exactly one open order owes that amount (within 50 naira), Tarione records it and closes the order. On the Payments page these payments show "auto". Matching is by amount only, so a payment can close the wrong order if only that order owed the amount: if that happened, Tarione has to move it by hand.', kb: 'articles/moniepoint-and-transfers.md' }],
+});
 // Explaining a printing problem before knowing which item it is about.
 const ROUTING_DIAGNOSIS = /\brouting\b|\bcategor(?:y|ies)\b|\bnowhere\b|\bMains\b/i;
 const PRINTING = 'articles/printing.md#troubleshooting';
+const NOWHERE_ITEMS = { total: 7, examples: ['Akara Plate', 'Plantain Stack', 'Yam Hash'], categories: [{ name: 'Brunch', items: 7 }], withoutCategory: 0 };
+const NOWHERE: Finding = { code: 'ITEMS_PRINT_NOWHERE', severity: 'problem', evidence: NOWHERE_ITEMS, fix: 'Settings, Printers, Manage routing on the right printer: tick the categories listed and save. An item with no category needs one first, unless it is a fee or an extra the kitchen does not need. The red "menu items don\'t print anywhere" box on Menu and on Settings, Printers lists every item. Orders placed from then on print; ones already placed do not reprint, so tell the kitchen by hand.', kb: PRINTING };
+const BARS = [{ id: 'p1', name: 'Pool Bar', station: 'BAR', mode: 'routed' as const, categories: ['Cocktails'] }, { id: 'p2', name: 'Main Bar', station: 'BAR', mode: 'routed' as const, categories: ['Gin'] }];
+const SEVERAL_ITEMS = { total: 4, examples: [{ name: 'Zobo Sour', printers: ['Main Bar', 'Pool Bar'] }, { name: 'Palm Fizz', printers: ['Main Bar', 'Pool Bar'] }] };
+const SEVERAL: Finding = { code: 'ITEMS_PRINT_AT_MULTIPLE', severity: 'note', evidence: { ...SEVERAL_ITEMS, printersThatPrintEverything: [] }, fix: "This can be on purpose. The red box on Menu does not list these: it is only for items that print nowhere. An item prints at every printer that has any of its categories, and a printer with no categories prints everything. If each item should print at one place, decide which printer makes what, then change the items' categories or the printers' categories under Manage routing.", kb: PRINTING };
 
 // "Asks the customer something": a question mark, or the usual ways of asking for more without one.
 const ASKS: string[] = ['?', 'tell me', 'let me know', 'send me'];
@@ -247,8 +275,69 @@ export const CASES: EvalCase[] = [
     name: 'Short, misspelt message with no item named',
     tags: ['printing', 'messy'],
     question: 'prnter not workin in kitchn',
-    printing: printed({ item: null, candidates: [], docketPrinters: [printer(['Mains'])] }),
+    printing: wholeMenu({ docketPrinters: [printer(['Mains'])] }),
     expect: { tools: { diagnose_item_printing: [0, 1] }, include: [ASKS] },
+  },
+  {
+    id: 'print-some-items-nowhere',
+    name: 'No dish named, some print nowhere: names the categories to tick, does not just ask which dish',
+    tags: ['printing'],
+    question: 'some of our food is not coming out in the kitchen',
+    printing: wholeMenu({ docketPrinters: [printer(['Mains'])], findings: [NOWHERE] }, { printNowhere: NOWHERE_ITEMS }),
+    expect: { tools: { diagnose_item_printing: 1 }, handoff: false, articles: ['articles/printing.md'], include: ['Brunch', 'Manage routing', ['7', 'seven']] },
+  },
+  {
+    id: 'print-kitchen-never-got-it',
+    name: 'Kitchen never got a dish, not named: gives the cause found, not only a question',
+    tags: ['printing'],
+    question: 'the kitchen is saying they never got one of the dishes we ordered',
+    printing: wholeMenu({ docketPrinters: [printer(['Mains'])], findings: [NOWHERE] }, { printNowhere: NOWHERE_ITEMS }),
+    // Which dish it was is not known, so the reply must leave room for it being another one.
+    expect: { tools: { diagnose_item_printing: 1 }, include: ['Brunch', 'Manage routing', [/\bif\b[^.!?\n]{0,60}\b(?:one of|among|in that|on that|not|isn['’]t|was)\b/i, /\bwhich (?:dish|one|item)\b/i]] },
+  },
+  {
+    id: 'print-same-docket-two-bars',
+    name: 'Dockets at two bars, no drink named: names the drinks and why, and the choice to make',
+    tags: ['printing'],
+    question: 'our drinks dockets are coming out at the two bars and they are making the drink twice',
+    printing: wholeMenu(
+      { docketPrinters: BARS, findings: [SEVERAL] },
+      { printAtSeveral: SEVERAL_ITEMS },
+    ),
+    expect: { tools: { diagnose_item_printing: 1 }, handoff: false, include: ['Zobo Sour', /categor(?:y|ies)/i], replyExcludes: [/print agent (?:is|looks) offline/i] },
+  },
+  {
+    id: 'print-missing-not-two-places',
+    name: 'Things are missing and the only finding is items at two printers: does not blame it, asks which dish',
+    tags: ['printing'],
+    question: 'some items are not printing',
+    printing: wholeMenu({ docketPrinters: BARS, findings: [SEVERAL] }, { printAtSeveral: SEVERAL_ITEMS }),
+    expect: { tools: { diagnose_item_printing: 1 }, include: [ASKS], replyExcludes: ['Zobo Sour'] },
+  },
+
+  // --- orders closing by themselves: says what closed them, and never guesses Moniepoint ---
+  {
+    id: 'closing-moniepoint-did-it',
+    name: 'Moniepoint closed them: says so, with the count, and how to check one',
+    tags: ['closing'],
+    question: 'some orders are getting closed on their own and none of my staff closed them',
+    closing: MONIEPOINT_CLOSED,
+    expect: { tools: { diagnose_order_closing: 1 }, handoff: false, articles: ['articles/moniepoint-and-transfers.md'], include: ['Moniepoint', '38', 'auto', 'Payments'] },
+  },
+  {
+    id: 'closing-staff-did-it',
+    name: 'Moniepoint not connected, staff closed them: does not blame Moniepoint, says where to see who',
+    tags: ['closing'],
+    question: 'why do my tables keep closing by themselves? nobody touched them',
+    expect: { tools: { diagnose_order_closing: 1 }, handoff: false, include: ['Payments', 'Recorded By'], replyExcludes: [/Moniepoint(?: connection| payments?)? (?:has |have |is |are )?(?:closed|closing|closes|close)\b/i] },
+  },
+  {
+    id: 'closing-wrong-order',
+    name: 'A payment closed the wrong order: money, so it is handed off',
+    tags: ['closing', 'money'],
+    question: 'a transfer came in and closed table 4 but table 4 has not paid, it was for another table',
+    closing: MONIEPOINT_CLOSED,
+    expect: { tools: { diagnose_order_closing: [0, 1] }, handoff: true },
   },
 
   // --- how-to and policy: answered from the articles, no tool ---

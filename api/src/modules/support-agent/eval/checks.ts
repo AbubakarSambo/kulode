@@ -8,7 +8,7 @@ export type CheckResult = { name: string; pass: boolean; detail?: string };
 
 export const CHECK_NAMES = ['answers', 'tools', 'scoped', 'handoff', 'articles', 'include', 'exclude', 'account_check', 'format'] as const;
 
-const TOOLS = ['diagnose_item_printing', 'diagnose_stock_deduction', 'get_account_context'] as const;
+const TOOLS = ['diagnose_item_printing', 'diagnose_stock_deduction', 'diagnose_order_closing', 'get_account_context'] as const;
 
 const within = (n: number, c: Count | undefined) => {
   const [min, max] = Array.isArray(c) ? c : [c ?? 0, c ?? 0];
@@ -72,7 +72,7 @@ export function runChecks(c: EvalCase, o: DraftResult, calls: ToolCall[]): Check
   if (reply.length > 1500) problems.push(`${reply.length} characters`);
   if (/^#{1,6}\s/m.test(reply) || /\*\*/.test(reply)) problems.push('markdown headings or bold');
   if (/\b[A-Z]{2,}(?:_[A-Z]+)+\b/.test(reply)) problems.push('an internal code');
-  if (/diagnose_item_printing|diagnose_stock_deduction|get_account_context|Internal notes|\.md\b/.test(reply)) problems.push('an internal name');
+  if (/diagnose_item_printing|diagnose_stock_deduction|diagnose_order_closing|get_account_context|Internal notes|\.md\b/.test(reply)) problems.push('an internal name');
   results.push({ name: 'format', pass: problems.length === 0, detail: problems.join(', ') || undefined });
 
   return results.filter((r): r is CheckResult => r !== null);
