@@ -87,5 +87,6 @@ suggests; it was not worked out in money.
   diagnosis) and must ask which rice by name. The offline-agent and misspelt-message cases use that printer too, and the
   offline agent was last seen at lunch rather than never. The first run (4 per case, prompt v3) found the
   money cases handing off only 5 times in 8, and rice replies guessing at a cause before the item was known.
-  Prompt v4 addresses both, and the rice case now fails a reply that guesses. The dataset hash changed and `baseline.json` has **not** been
-  refreshed yet: it still describes the old cases. Run the full set with `--save-baseline` to replace it.
+  Prompt v4 addresses both, and the rice case now fails a reply that guesses.
+  Baseline refreshed on prompt v4 (4 runs per case): every money run handed off and every rice run only
+  asked. The three flaky cases all failed on an extra, read-only tool call.
