@@ -183,7 +183,7 @@ export class SupportAgentService {
       // Nobody reads an in-app reply first, so an unsure one also goes to a person.
       if (inApp && result.confidence === 'low' && !result.handoff) result = { ...result, handoff: true, handoffReason: 'The agent was not sure of its answer' };
     } catch (error) {
-      await this.trace.finishTurn(handle, { handoff: true, handoffReason: 'The agent failed', latencyMs: Date.now() - t0, tokensIn: tokens.in, tokensOut: tokens.out });
+      await this.trace.finishTurn(handle, { withheld: true, handoff: true, handoffReason: 'The agent failed', latencyMs: Date.now() - t0, tokensIn: tokens.in, tokensOut: tokens.out });
       // A customer's question must still reach a person, so the turn is handed back instead of lost.
       if (inApp && handle) {
         this.logger.error(`The agent failed on turn ${handle.turnId}: ${(error as Error).message}`);
@@ -194,6 +194,7 @@ export class SupportAgentService {
 
     await this.trace.finishTurn(handle, {
       answer: result.reply,
+      withheld: !result.safeToSend,
       handoff: result.handoff,
       handoffReason: result.handoffReason,
       latencyMs: Date.now() - t0,

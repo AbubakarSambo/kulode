@@ -2019,6 +2019,7 @@ model AgentTurn {
   handoverAlertedAt   DateTime? @map("handover_alerted_at")
   verdict             String? // right | edited | wrong
   helped              Boolean? // what the customer said in the in-app chat; null = did not say
+  withheld            Boolean  @default(false) // the reply was not fit to show, so the customer never saw it
   latencyMs           Int?     @map("latency_ms")
   tokensIn            Int?     @map("tokens_in")
   tokensOut           Int?     @map("tokens_out")

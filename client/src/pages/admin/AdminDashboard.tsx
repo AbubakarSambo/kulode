@@ -36,6 +36,7 @@ import { WrappedAnalyticsPanel } from './WrappedAnalyticsPanel'
 import { DailyOrdersPanel } from './DailyOrdersPanel'
 import { WarRoomPanel } from './WarRoomPanel'
 import { AdminActivityPanel } from './AdminActivityPanel'
+import { SupportChatsPanel } from './SupportChatsPanel'
 import { PrinterDiagnosticsModal } from './PrinterDiagnosticsModal'
 import { toast } from 'sonner'
 import type { PlatformOrganizationDetails, PlatformOrganization, OrgModule, PosMode, UserRole, PlatformUserLookup, PlatformPeriod } from '@/types'
@@ -209,6 +210,7 @@ function MoMBadge({ value }: { value: number | undefined | null }) {
 type AdminTab =
   | 'warRoom'
   | 'admins'
+  | 'supportChats'
   | 'pos'
   | 'invoicing'
   | 'organizations'
@@ -359,8 +361,8 @@ export function AdminDashboardPage() {
         title="Platform Admin"
         description="Overview of all organizations, revenue growth, and tenant control parameters."
         action={
-          // The war room and admin activity are about now, so a period has nothing to do there.
-          activeTab !== 'warRoom' && activeTab !== 'admins' && (
+          // The war room, admin activity and support chats are about now, so a period has nothing to do there.
+          !['warRoom', 'admins', 'supportChats'].includes(activeTab) && (
           <div className="flex items-center gap-2">
             <span className="text-[10px] font-bold text-[#434655] uppercase tracking-wider">Period:</span>
             <div className="w-44">
@@ -383,7 +385,7 @@ export function AdminDashboardPage() {
       {/* Tabs Navigation */}
       <div className="px-6 border-b border-slate-200/50 bg-white">
         <div className="flex gap-6">
-          {(['warRoom', 'admins', 'pos', 'invoicing', 'organizations', 'revenue', 'vendorPayouts', 'userAccess', 'managers', 'wrapped'] as const).map((tab) => (
+          {(['warRoom', 'admins', 'supportChats', 'pos', 'invoicing', 'organizations', 'revenue', 'vendorPayouts', 'userAccess', 'managers', 'wrapped'] as const).map((tab) => (
             <button
               key={tab}
               onClick={() => handleTabChange(tab)}
@@ -395,6 +397,7 @@ export function AdminDashboardPage() {
             >
               {tab === 'warRoom' && 'War Room'}
               {tab === 'admins' && 'Admins'}
+              {tab === 'supportChats' && 'Support chats'}
               {tab === 'pos' && 'POS'}
               {tab === 'invoicing' && 'Invoicing'}
               {tab === 'organizations' && 'Organizations'}
@@ -415,6 +418,7 @@ export function AdminDashboardPage() {
         {activeTab === 'warRoom' && <WarRoomPanel onOpenOrganization={setEditingOrgId} />}
 
         {activeTab === 'admins' && <AdminActivityPanel onOpenOrganization={setEditingOrgId} />}
+        {activeTab === 'supportChats' && <SupportChatsPanel onOpenOrganization={setEditingOrgId} />}
 
         {/* INVOICING TAB */}
         {activeTab === 'invoicing' && (

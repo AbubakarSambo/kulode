@@ -21,6 +21,7 @@ export type StartTurnInput = {
 export type FinishTurnInput = {
   answer?: string | null;
   finalAnswerSent?: string | null;
+  withheld?: boolean; // the reply was not fit to show, so the customer never saw it
   handoff?: boolean;
   handoffReason?: string | null;
   latencyMs?: number | null;
@@ -81,11 +82,11 @@ export class AgentTraceService {
       where: { ...input, createdAt: { gte: new Date(now.getTime() - HISTORY_MS) } },
       orderBy: { createdAt: 'desc' },
       take: HISTORY_TURNS,
-      select: { questionRedacted: true, answerRedacted: true, finalAnswerRedacted: true },
+      select: { questionRedacted: true, answerRedacted: true, finalAnswerRedacted: true, withheld: true },
     });
     if (turns.length === 0) return null;
-    // A corrected reply is what the customer was really told.
-    return turns.reverse().map((t) => ({ question: t.questionRedacted, reply: t.finalAnswerRedacted ?? t.answerRedacted }));
+    // A corrected reply is what the customer was really told; a withheld one they never saw.
+    return turns.reverse().map((t) => ({ question: t.questionRedacted, reply: t.finalAnswerRedacted ?? (t.withheld ? null : t.answerRedacted) }));
   }
 
   async finishTurn(handle: TraceHandle | null, input: FinishTurnInput): Promise<void> {
@@ -96,6 +97,7 @@ export class AgentTraceService {
         data: {
           answerRedacted: input.answer != null ? redactText(input.answer) : undefined,
           finalAnswerRedacted: input.finalAnswerSent != null ? redactText(input.finalAnswerSent) : undefined,
+          withheld: input.withheld,
           handoff: input.handoff,
           handoffReason: input.handoffReason ?? undefined,
           latencyMs: input.latencyMs ?? undefined,
