@@ -930,7 +930,7 @@ A note can be added. Both appear in the item's movement history with who did it.
 | What was sold | When stock goes down |
 |---|---|
 | A **menu item with a recipe** (ingredients) | When the item is marked **Served** on the kitchen board, once per item. Stops at zero rather than going negative. |
-| A menu item **linked directly** to a stock item, or a **retail product** | When the order is **fully paid**. |
+| A **retail product**, or an older menu item **linked directly** to one stock item | When the order is **fully paid**. No screen sets a direct link; restaurants use recipes. |
 | An **invoice** line | **Reserved** when the invoice is created; taken off when the invoice is paid; released if it's cancelled. |
 
 **Selling is never blocked by stock.** An item can be sold with nothing on hand. With recipes the count stops
@@ -941,11 +941,18 @@ So for restaurants: if dishes are never marked **Served**, recipe stock never go
 
 ## Troubleshooting
 
-**Stock isn't going down when dishes are sold**
-1. Does the dish have a recipe? Then stock comes off only when the kitchen marks it **Served**. Are they
-   using the kitchen board?
-2. A directly linked item comes off only when the order is fully paid.
-3. Is the dish linked to the right stock item?
+**Stock isn't going down when dishes are sold** (restaurants). Check in this order; the first one that's true is the cause:
+1. Is there anything in **Inventory**? A menu on its own has no stock. Add the stock items with how much is on
+   hand.
+2. Does the dish have a **recipe**? Without one, selling it takes nothing off. Open the menu item → **Edit
+   Recipe** → choose the stock items it uses and how much per portion. Start with the best sellers.
+3. Is the dish being marked **Served** on the kitchen board or the order? Recipe stock comes off then, not when
+   the bill is paid.
+4. Is the stock item already at **zero**? Recipes never take it below zero. Count it and **Restock**.
+5. Does the recipe use the right stock item?
+
+**Stock isn't going down when products are sold** (shops)
+A product comes off when the sale is **fully paid**. Check the sale was paid in full.
 
 **Stock is negative**
 Directly linked items and retail products were sold with nothing on hand. Count the stock and Restock (or
@@ -967,6 +974,8 @@ It has stock reserved by an invoice; cancel or pay the invoice first.
   `releaseReservation`.
 - The Pro requirement is enforced in the client only (route gate), not on the API; see `PLAN.md` parked
   findings.
+- `MenuItem.inventoryItemId` (the direct link) is still accepted by the API but no screen sets it.
+- The support agent checks the list above with `diagnose_stock_deduction`.
 - Low stock is a client-side filter (`availableQuantity <= reorderLevel`); there are no low-stock alerts.
 </article>
 
@@ -1569,8 +1578,8 @@ portion. The plate cost is worked out from the stock prices.
 the bill is paid. If the kitchen never marks items Served, recipe stock never goes down. Stock stops at
 zero rather than blocking service.
 
-(A menu item linked directly to one stock item, without a recipe, is deducted when the bill is fully
-paid instead.)
+(An older menu item linked directly to one stock item, without a recipe, is deducted when the bill is fully
+paid instead. No screen sets that link.)
 Quantities are in the stock item's own unit; there's no conversion between units.
 
 ## Importing a menu from a spreadsheet

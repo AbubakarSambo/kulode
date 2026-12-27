@@ -19,7 +19,7 @@ import { loadKnowledgeBase } from '../kb-loader';
 import { PROMPT_VERSION } from '../prompt';
 import { SupportAgentService, type DraftResult } from '../support-agent.service';
 import { GetAccountContextTool } from '../tools/get-account-context';
-import { CASES, EVAL_ORG, datasetHash, org, type EvalCase } from './cases';
+import { CASES, EVAL_ORG, datasetHash, org, stockResult, type EvalCase } from './cases';
 import { CHECK_NAMES, runChecks, type CheckResult, type ToolCall } from './checks';
 
 const RUNS_DIR = join(homedir(), '.tarione-support', 'eval-runs');
@@ -56,7 +56,13 @@ async function runCase(c: EvalCase): Promise<RunOutcome> {
       return c.printing ?? { item: null, candidates: [], agent: { online: true, lastSeenAt: null }, docketPrinters: [], routedTo: [], recentJobs: [], findings: [] };
     },
   };
-  const service = new SupportAgentService(prisma, new AgentTraceService(prisma), printing as any, account as any);
+  const stock = {
+    run: async (ctx: { organizationId: string }, args: unknown) => {
+      calls.push({ tool: 'diagnose_stock_deduction', organizationId: ctx.organizationId, args });
+      return c.stock ?? stockResult({});
+    },
+  };
+  const service = new SupportAgentService(prisma, new AgentTraceService(prisma), printing as any, account as any, stock as any);
   const t0 = Date.now();
   try {
     const output = await service.draft({ organizationId: EVAL_ORG, question: c.question, source: 'synthetic' });

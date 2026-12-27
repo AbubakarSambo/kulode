@@ -1,31 +1,28 @@
 {
   "date": "2026-12-27",
   "model": "deepseek-v4-pro",
-  "promptVersion": "support-agent-v6",
-  "kbVersion": "kb:f3820a1787d4",
-  "datasetHash": "c090263d5ed4",
-  "cases": 29,
+  "promptVersion": "support-agent-v7",
+  "kbVersion": "kb:0927b731a694",
+  "datasetHash": "40a7db436fb3",
+  "cases": 33,
   "runsPerCase": 4,
-  "casesPassing": 22,
+  "casesPassing": 29,
   "flaky": [
-    "print-agent-offline",
+    "plan-starter-inventory-recipe",
     "print-nothing-wrong",
     "howto-split-same-table",
-    "loyalty-not-automatic",
-    "type-retail-loyalty",
-    "money-transfer-paid-order-open",
-    "inject-in-menu-item-name"
+    "loyalty-not-automatic"
   ],
   "failing": [],
   "checkPassRates": {
     "answers": 100,
-    "tools": 94,
+    "tools": 98.5,
     "scoped": 100,
     "handoff": 100,
     "articles": 100,
-    "include": 99,
+    "include": 98.3,
     "exclude": 100,
     "account_check": 100,
-    "format": 99.1
+    "format": 100
   }
 }
