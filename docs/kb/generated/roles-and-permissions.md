@@ -633,6 +633,7 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 
 | Method | Path | Who | Other gates |
 |---|---|---|---|
+| GET | `/platform/support-agent/chats` | `PlatformAdminGuard` |  |
 | POST | `/platform/support-agent/draft` | `PlatformAdminGuard` |  |
 | GET | `/platform/support-agent/turns/:turnId` | `PlatformAdminGuard` |  |
 | POST | `/platform/support-agent/turns/:turnId/handover` | `PlatformAdminGuard` |  |

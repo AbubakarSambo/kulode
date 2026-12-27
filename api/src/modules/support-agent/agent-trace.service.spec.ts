@@ -93,4 +93,15 @@ describe('AgentTraceService', () => {
     await expect(service.recordOutcome('nope', { verdict: 'right' })).rejects.toThrow('Turn not found');
     expect(prisma.agentTurn.updateMany).not.toHaveBeenCalled();
   });
+
+  it('does not repeat a withheld reply as something the customer was told', async () => {
+    (prisma.agentTurn as any).findMany = jest.fn().mockResolvedValue([
+      { questionRedacted: 'second', answerRedacted: 'bad', finalAnswerRedacted: null, withheld: true },
+      { questionRedacted: 'first', answerRedacted: 'good', finalAnswerRedacted: null, withheld: false },
+    ]);
+    expect(await service.history({ conversationId: 'c', organizationId: 'org-1', userId: 'u', channel: 'in_app' })).toEqual([
+      { question: 'first', reply: 'good' },
+      { question: 'second', reply: null },
+    ]);
+  });
 });
