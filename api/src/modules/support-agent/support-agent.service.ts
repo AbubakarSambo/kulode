@@ -1,7 +1,8 @@
 import { Injectable, Logger, NotFoundException, ServiceUnavailableException, BadRequestException } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import OpenAI from 'openai';
 import { PrismaService } from '../prisma/prisma.service';
-import { AgentTraceService, StepSummary, TraceHandle } from './agent-trace.service';
+import { AgentTraceService, EarlierTurn, StepSummary, TraceHandle } from './agent-trace.service';
 import { loadKnowledgeBase } from './kb-loader';
 import { businessBlock, INSTRUCTIONS, PROMPT_VERSION, TOOL_DEFINITIONS } from './prompt';
 import { maskForModel } from './redact';
@@ -16,10 +17,12 @@ const MAX_ROUNDS = 4;
 const MAX_QUESTION_LENGTH = 2000;
 const UNPARSED_TOPIC = 'Unknown'; // the model never gave the JSON answer; its raw text is for a person only
 
-export type DraftInput = { organizationId: string; question: string; userId?: string | null; source?: 'real' | 'synthetic' };
+export type DraftInput = { organizationId: string; question: string; conversationId?: string | null; userId?: string | null; source?: 'real' | 'synthetic' };
 
 export type DraftResult = {
   turnId: string | null;
+  // Send it back with the next message to continue this chat.
+  conversationId?: string | null;
   topic: string;
   reply: string;
   articles: string[];
@@ -92,6 +95,20 @@ function normalizeArgs(raw: string): string {
   }
 }
 
+// Earlier messages go in the user message, after the cached instructions and knowledge base. They are
+// cleaned like a new one, and a reply that failed the code check is not repeated to the model.
+function earlierBlock(turns: EarlierTurn[]): string {
+  if (turns.length === 0) return '';
+  return (
+    turns
+      .map(({ question, reply }) => {
+        const said = reply && !whyNotSafeToSend(reply) ? reply : '(no reply)';
+        return `<earlier_message>\n${maskForModel(question)}\n</earlier_message>\n<earlier_reply>\n${maskForModel(said)}\n</earlier_reply>`;
+      })
+      .join('\n') + '\n\n'
+  );
+}
+
 // Draft mode: a platform admin pastes a customer's question and names the business it is about; the
 // agent answers from the knowledge base and from read-only tools that read only that business. A
 // person reads every draft. Nothing here sends anything to a customer.
@@ -134,8 +151,11 @@ export class SupportAgentService {
 
     const kb = loadKnowledgeBase();
     const model = process.env.SUPPORT_AGENT_MODEL || DEFAULT_MODEL;
+    const earlier = await this.earlier(input, org.id);
+    const conversationId = earlier ? input.conversationId! : randomUUID();
     const handle = await this.trace.startTurn({
       organizationId: org.id,
+      conversationId,
       channel: 'draft',
       question,
       source: input.source ?? 'real',
@@ -154,7 +174,7 @@ export class SupportAgentService {
       // Instructions and knowledge base first and unchanging, so the provider's prefix cache serves them.
       const messages: Chat[] = [
         { role: 'system', content: `${INSTRUCTIONS}\n\n<knowledge_base>\n${kb.text}\n</knowledge_base>` },
-        { role: 'user', content: `${businessBlock(org)}\n\n<customer_message>\n${maskForModel(question)}\n</customer_message>` },
+        { role: 'user', content: `${businessBlock(org)}\n\n${earlierBlock(earlier ?? [])}<customer_message>\n${maskForModel(question)}\n</customer_message>` },
       ];
       result = this.guarded(await this.loop(handle, org.id, model, messages, tokens, toolsUsed));
     } catch (error) {
@@ -170,7 +190,18 @@ export class SupportAgentService {
       tokensIn: tokens.in,
       tokensOut: tokens.out,
     });
-    return { ...result, turnId: handle?.turnId ?? null };
+    // Without a stored turn there is nothing to continue from.
+    return { ...result, turnId: handle?.turnId ?? null, conversationId: handle ? conversationId : null };
+  }
+
+  private async earlier(input: DraftInput, organizationId: string): Promise<EarlierTurn[] | null> {
+    if (!input.conversationId) return null;
+    try {
+      return await this.trace.history({ conversationId: input.conversationId, organizationId, userId: input.userId ?? null, channel: 'draft' });
+    } catch (error) {
+      this.logger.warn(`Could not read the earlier messages: ${(error as Error).message}`);
+      return null;
+    }
   }
 
   private async loop(

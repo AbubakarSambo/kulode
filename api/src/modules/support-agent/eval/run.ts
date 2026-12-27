@@ -45,6 +45,7 @@ async function runCase(c: EvalCase): Promise<RunOutcome> {
       create: async () => ({ id: 'eval-turn' }),
       updateMany: async (arg: any) => { tokensIn += arg?.data?.tokensIn ?? 0; tokensOut += arg?.data?.tokensOut ?? 0; return {}; },
       findUnique: async () => null,
+      findMany: async () => [...(c.earlier ?? [])].reverse().map((t) => ({ questionRedacted: t.question, answerRedacted: t.reply, finalAnswerRedacted: null })),
     },
     agentStep: { create: async () => ({}) },
   };
@@ -71,7 +72,7 @@ async function runCase(c: EvalCase): Promise<RunOutcome> {
   const service = new SupportAgentService(prisma, new AgentTraceService(prisma), printing as any, account as any, stock as any, closing as any);
   const t0 = Date.now();
   try {
-    const output = await service.draft({ organizationId: EVAL_ORG, question: c.question, source: 'synthetic' });
+    const output = await service.draft({ organizationId: EVAL_ORG, question: c.question, conversationId: c.earlier ? 'eval-chat' : null, source: 'synthetic' });
     const checks = runChecks(c, output, calls);
     return { pass: checks.every((x) => x.pass), checks, output, calls, tokensIn, tokensOut, ms: Date.now() - t0 };
   } catch (e) {

@@ -48,7 +48,7 @@ export class SupportHandoverService {
     const bodyValues = [
       fit(turn.organization?.name, LIMITS.business, 'Unknown business'),
       fit(await this.askedBy(turn.channel, turn.userId, organizationId), LIMITS.askedBy, 'Not known'),
-      fit(turn.questionRedacted, LIMITS.question, 'Not recorded'),
+      await this.question(turn, organizationId),
       fit(this.checked(turn.steps), LIMITS.checked, 'Only the help articles'),
       fit(turn.handoffReason, LIMITS.reason, 'No reason given'),
       turn.id.slice(0, 8),
@@ -76,6 +76,20 @@ export class SupportHandoverService {
     // Nobody was told, so let it be tried again.
     await this.prisma.agentTurn.updateMany({ where: { id: turn.id, organizationId }, data: { handoverAlertedAt: null } });
     return { sent: false, reason: 'failed' };
+  }
+
+  // "Yes, the second one" says nothing alone, so a follow-up carries how the chat started.
+  private async question(turn: { id: string; conversationId: string | null; questionRedacted: string; createdAt: Date }, organizationId: string): Promise<string> {
+    const first = turn.conversationId
+      ? await this.prisma.agentTurn.findFirst({
+          where: { conversationId: turn.conversationId, organizationId, id: { not: turn.id }, createdAt: { lt: turn.createdAt } },
+          orderBy: { createdAt: 'asc' },
+          select: { questionRedacted: true },
+        })
+      : null;
+    if (!first) return fit(turn.questionRedacted, LIMITS.question, 'Not recorded');
+    const half = Math.floor((LIMITS.question - 20) / 2);
+    return `${fit(turn.questionRedacted, half, 'Not recorded')} (first asked: ${fit(first.questionRedacted, half, 'not recorded')})`;
   }
 
   // Who to call back. In the practice chat the user is the platform admin, not someone at the business.

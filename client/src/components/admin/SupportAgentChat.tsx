@@ -24,7 +24,8 @@ type Entry = {
 
 // A platform admin's practice chat. It only appears during a "View as" session: ask what the
 // restaurant would ask, read the agent's draft, then judge it (right, edited or wrong) and write
-// the correct answer. Every question is answered on its own, and nothing is sent to anyone.
+// the correct answer. Follow-ups continue the same chat until New chat. Nothing is sent to anyone
+// except the TariOne team's own alert.
 export function SupportAgentChat() {
   const user = useAuthStore((state) => state.user)
   const origin = useAuthStore((state) => state.impersonationOrigin)
@@ -33,12 +34,19 @@ export function SupportAgentChat() {
   const [real, setReal] = useState(false)
   const [entries, setEntries] = useState<Entry[]>([])
   const nextId = useRef(1)
+  // The server keeps the messages; this is only the id that continues them, for the business it began with.
+  const chat = useRef<{ organizationId?: string; id?: string }>({})
 
   const token = origin?.token
   const organizationId = user?.organizationId
   const ask = useMutation({
     mutationFn: ({ text, source }: { text: string; source: 'real' | 'synthetic' }) =>
-      supportAgentApi.draft(token!, { organizationId: organizationId!, question: text, source }),
+      supportAgentApi.draft(token!, {
+        organizationId: organizationId!,
+        question: text,
+        source,
+        ...(chat.current.id && chat.current.organizationId === organizationId ? { conversationId: chat.current.id } : {}),
+      }),
   })
 
   if (!user?.impersonation || !origin?.user.isPlatformAdmin || !token || !organizationId) return null
@@ -56,10 +64,18 @@ export function SupportAgentChat() {
     ask.mutate(
       { text, source },
       {
-        onSuccess: (draft) => update(id, { state: 'done', draft }),
+        onSuccess: (draft) => {
+          chat.current = { organizationId, id: draft.conversationId ?? undefined }
+          update(id, { state: 'done', draft })
+        },
         onError: (error) => update(id, { state: 'error', error: supportAgentErrorMessage(error) }),
       },
     )
+  }
+
+  const newChat = () => {
+    chat.current = {}
+    setEntries([])
   }
 
   return (
@@ -74,21 +90,33 @@ export function SupportAgentChat() {
               <h2 className="text-sm font-semibold text-[#121c28]">Support agent</h2>
               <p className="text-xs text-[#434655]">Asking as {user.organizationName}</p>
             </div>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              aria-label="Close support agent"
-              className="flex h-11 w-11 items-center justify-center rounded-xl text-[#434655] hover:bg-[#e5eeff]"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <div className="flex items-center gap-1">
+              {entries.length > 0 && (
+                <button
+                  type="button"
+                  onClick={newChat}
+                  disabled={ask.isPending}
+                  className="h-11 rounded-xl px-3 text-xs font-semibold text-[#0037b0] hover:bg-[#e5eeff] disabled:opacity-50"
+                >
+                  New chat
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label="Close support agent"
+                className="flex h-11 w-11 items-center justify-center rounded-xl text-[#434655] hover:bg-[#e5eeff]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </header>
 
           <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
             {entries.length === 0 && (
               <p className="text-sm text-[#434655]">
-                Ask what this restaurant would ask. Each question is answered on its own, and nothing is sent to anyone.
-                Then mark the draft right, edited or wrong.
+                Ask what this restaurant would ask, then follow up as they would. Nothing is sent to the restaurant.
+                Mark each draft right, edited or wrong.
               </p>
             )}
             {entries.map((entry) => (
