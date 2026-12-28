@@ -1,5 +1,6 @@
 import { ForbiddenException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import type { CurrentUserData } from '../../common/decorators/current-user.decorator';
+import type { RoleName } from '../../common/permissions';
 import { PrismaService } from '../prisma/prisma.service';
 import { SupportAgentService } from './support-agent.service';
 import { SupportHandoverService } from './support-handover.service';
@@ -19,7 +20,7 @@ export type SupportChatReply = {
   handover: 'none' | 'passed_on' | 'not_passed_on';
 };
 
-// The support chat inside the app, for a business's own Super Admins and Admins. Needs both
+// The support chat inside the app, for everyone who works at the business. Needs both
 // SUPPORT_CHAT_ENABLED=true and Organization.supportChatEnabled; either one off closes it at once.
 @Injectable()
 export class SupportChatService {
@@ -48,7 +49,7 @@ export class SupportChatService {
       question: input.question,
       conversationId: input.conversationId,
       channel: 'in_app',
-      askedByRole: user.roles.includes('SUPER_ADMIN') ? 'SUPER_ADMIN' : 'ADMIN',
+      askedByRoles: user.roles as RoleName[],
       source: 'real',
     });
     return {

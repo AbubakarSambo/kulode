@@ -246,7 +246,7 @@ describe('SupportAgentService', () => {
 
     expect(prisma.agentTurn.create.mock.calls[0][0].data).toMatchObject({
       organizationId: 'org-1', channel: 'draft', source: 'synthetic', userId: 'admin-1',
-      promptVersion: 'support-agent-v11', questionRedacted: expect.stringContaining('[phone]'),
+      promptVersion: 'support-agent-v12', questionRedacted: expect.stringContaining('[phone]'),
     });
     expect(prisma.agentTurn.create.mock.calls[0][0].data.kbCommit).toMatch(/^kb:[0-9a-f]{12}$/);
     expect(prisma.agentTurn.create.mock.calls[0][0].data.questionRedacted).not.toContain('08031234567');
@@ -265,13 +265,21 @@ describe('SupportAgentService', () => {
   });
 
   describe('in-app channel', () => {
-    const inApp = { ...input, channel: 'in_app' as const, askedByRole: 'ADMIN' as const, userId: 'u1' };
+    const inApp = { ...input, channel: 'in_app' as const, askedByRoles: ['ADMIN' as const], userId: 'u1' };
 
     it('records the channel and tells the model who is asking', async () => {
       create.mockResolvedValueOnce(finalMessage(ANSWER));
       await service.draft(inApp);
       expect(prisma.agentTurn.create.mock.calls[0][0].data.channel).toBe('in_app');
-      expect(create.mock.calls[0][0].messages[1].content).toContain('Asked by: an Admin\n</business>');
+      expect(create.mock.calls[0][0].messages[1].content).toContain('Asked by: Admin\n</business>');
+    });
+
+    it('names every role, and keeps business figures from someone who cannot see them', async () => {
+      closing.run.mockResolvedValue({ days: 7, moniepointConnected: true, closedPaid: { total: 412, byMoniepoint: 412, byPaystackLink: 0, byStaff: 0 }, waitingForPayment: 0, findings: [] });
+      create.mockResolvedValueOnce(toolCall('diagnose_order_closing', {})).mockResolvedValueOnce(finalMessage(ANSWER));
+      await service.draft({ ...inApp, askedByRoles: ['WAITER', 'STOREKEEPER'] });
+      expect(create.mock.calls[0][0].messages[1].content).toContain('Asked by: Waiter and Storekeeper\n');
+      expect(JSON.stringify(create.mock.calls[1][0].messages.at(-1))).not.toContain('412');
     });
 
     it('hands over an unsure answer, but leaves a draft as it is', async () => {

@@ -104,3 +104,6 @@ suggests; it was not worked out in money.
 - 2026-12-27, prompt v7: the `diagnose_stock_deduction` tool, and four cases for it (nothing set up, not marked Served, one dish
   without a recipe, and a restock how-to that must not call it). Retail loyalty now also fails a Pidgin answer to an English
   question, seen once on v6. Baseline refreshed (4 runs per case): `tools` is back to 98% from 94% on v6.
+- 2026-12-28, prompt v12: every role can use the in-app chat, so the prompt names all of the asker's roles and
+  `asker-view.ts` keeps billing details and order counts from roles that can't see them. Two new cases: a Waiter who forgot
+  their PIN, and a Cashier on an expired business. Baseline refreshed (2 runs per case).

@@ -399,7 +399,7 @@ export function AppLayout() {
 
         {/* Platform admin practice chat: renders only during a "View as" session */}
         <SupportAgentChat />
-        {/* The business's own support chat: renders only for its admins, when switched on */}
+        {/* The business's own support chat: renders for everyone there, when switched on */}
         <SupportChat />
 
         {/* More Options Drawer Overlay */}

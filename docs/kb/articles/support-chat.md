@@ -3,6 +3,7 @@ sources:
   - api/src/modules/support-agent/support-chat.service.ts
   - api/src/modules/support-agent/support-chat.controller.ts
   - client/src/components/support/**
+  - api/src/modules/support-agent/asker-view.ts
 ---
 
 # Support chat (Help button)
@@ -16,12 +17,13 @@ A **Help** button at the bottom right of the app opens a chat with Tarione suppo
 say what isn't working. An AI assistant answers. It can look at some of the business's own settings, for
 example why a dish isn't printing, and it can pass the question to the Tarione team.
 
-- **Who:** Super Admin and Admin.
+- **Who:** everyone at the business, whatever their role. It says who can do a step when you can't. Plan and
+  billing details are only given to Admins and Super Admins.
 - It **only reads**. It can't change orders, prices, payments or settings.
 - It only sees **this business**. To ask about another one, switch to it first.
 - It works even when the subscription has expired.
 - Follow-up questions work: it remembers the last few messages. Reloading the app starts a new chat.
-- Each business can ask **30 questions in 24 hours**.
+- Each business can ask **30 questions in 24 hours**, shared by everyone there.
 - Never type a PIN, password or card number in it.
 
 ## When a person is needed
@@ -34,7 +36,7 @@ example why a dish isn't printing, and it can pass the question to the Tarione t
 ## Troubleshooting
 
 **There is no Help button**
-It isn't switched on for the business yet, or the person isn't a Super Admin or Admin. It's also hidden on the
+It isn't switched on for the business yet. It's also hidden on the
 **Sell** screen and inside an order, so it doesn't cover the till: open another page.
 
 **"You have reached the number of support questions for today"**
@@ -47,6 +49,8 @@ Check the internet connection and try again. If it keeps happening, email suppor
 
 - Switches: `SUPPORT_CHAT_ENABLED` and `SUPPORT_AGENT_ENABLED` on the server, `Organization.supportChatEnabled`
   per business (platform dashboard, org configuration).
+- `asker-view.ts` strips billing details (non-admins) and order counts (no Payments page) from what the
+  assistant sees.
 - The team is told through `support-handover.service.ts` (WhatsApp template `support_handover_v1`).
 - `SUPPORT_CHAT_DAILY_LIMIT` counts `agent_turns` with channel `in_app` in the last 24 hours. There is also a
   limit of 10 questions a minute.
