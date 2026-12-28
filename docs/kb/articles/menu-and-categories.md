@@ -64,6 +64,25 @@ screen's category tabs, and its tag no longer shows on items. But:
   automatically for each portion of a dish.
 - **Deleting an item** removes it for good. Past orders and receipts keep its name and price.
 
+### Items priced in US dollars
+
+For something charged at a flat dollar fee that someone else pays you for later, such as an airport lounge pass:
+edit the item, change the currency beside **Price** from **₦ Naira** to **$ US dollars** and enter the amount.
+
+- An item is priced in naira **or** in dollars, not both. TariOne doesn't convert between them; there's no exchange
+  rate.
+- The Sell screen, bill and receipt show it in dollars. If the bill also has naira items, it shows two totals: the
+  naira **Total** and a **US dollar total**.
+- **Nothing is collected for it at the till.** Only the naira total is paid. A bill with only dollar items closes with
+  no payment taken. TariOne doesn't record a guest paying in dollars, or whether the pass company has paid you.
+- VAT, service charge and discounts don't apply to it.
+- The **Sales report** counts and totals dollar items on their own (see `reports-dashboard-business-day.md`), and so
+  does the shift email. They're in no naira figure. The Dashboard, the WhatsApp shift report and the Orders list show
+  naira only.
+- Each sale keeps the dollar price it was sold at. Sales made before the dollar price was set aren't counted in
+  dollars.
+- It can't be ordered online.
+
 ### Item detail page
 
 Opening an item shows how it's selling (times ordered, revenue, last ordered, recent orders) and its price
@@ -87,7 +106,7 @@ Quantities are in the stock item's own unit; there's no conversion between units
 **Menu** → **Import CSV**. Columns: **Name** (required), **Description**, **Price** (required),
 **Categories**.
 
-- Prices can be written as "1,200.00" or "₦1,200".
+- Prices can be written as "1,200.00" or "₦1,200". Write a US dollar price as "$20".
 - Several categories go in one cell separated by `;` or `/` (for example `Starters;Mains`).
 - Categories that don't exist yet are created.
 - Import only adds items. It doesn't update existing ones; a row whose name already exists fails.
@@ -123,6 +142,8 @@ Missing name or price, a price that isn't a number, or a name that's already on 
 
 ## Internal notes (not for customers)
 
+- Dollar items: `MenuItem.usdPrice` with `price` 0, copied to `OrderItem.usdUnitPrice` when the line is added; the
+  line's `amount` stays 0. Helpers: `api/src/modules/orders/usd-amount.ts`, `client/src/lib/usd.ts`.
 - `api/src/modules/menu/menu.service.ts`: category delete sets `isActive: false`
   (`removeCategory`); item delete is a hard delete (`removeItem`); `findAllCategories` filters
   `isActive: true`; `createCategory` checks the unique name including inactive rows.

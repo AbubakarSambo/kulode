@@ -18,10 +18,11 @@ import type { ReceiptData } from '@/api/orders'
 import { deliveryAreasApi } from '@/api/deliveryAreas'
 import { DeliveryTiles } from '@/components/pos/DeliveryTiles'
 import { formatCurrency, cn } from '@/lib/utils'
+import { formatItemPrice, formatUsd, usdTotal } from '@/lib/usd'
 import { printBillPreview } from '@/lib/sendBill'
 import { posthog } from '@/lib/posthog'
 import { useAuthStore } from '@/stores/auth'
-import type { OrderSource } from '@/types'
+import type { MenuItem, OrderSource } from '@/types'
 
 function roundCurrency(value: number): number {
   return Math.round(value * 100) / 100
@@ -46,6 +47,7 @@ interface CartLine {
   menuItemId: string
   name: string
   price: number
+  usdUnitPrice?: number
   quantity: number
   notes?: string
 }
@@ -308,6 +310,7 @@ export function OrderTakingPage() {
   }, [items, activeCategory, search])
 
   const subtotal = cart.reduce((sum, line) => sum + line.price * line.quantity, 0)
+  const usd = usdTotal(cart)
   const vatAmount = vatEnabled && applyVat ? roundCurrency(subtotal * (vatRate / 100)) : 0
   const entertainmentTaxAmount =
     entertainmentTaxEnabled && applyEntertainmentTax ? roundCurrency(subtotal * (entertainmentTaxRate / 100)) : 0
@@ -343,7 +346,7 @@ export function OrderTakingPage() {
       table: effectiveTableName ? { name: effectiveTableName } : null,
       customer: selectedCustomer ? { name: selectedCustomer.name, phone: selectedCustomer.phone ?? null } : null,
       waiter: authUser ? { firstName: authUser.firstName, lastName: authUser.lastName } : null,
-      items: cart.map((l) => ({ name: l.name, quantity: l.quantity, unitPrice: l.price, amount: l.price * l.quantity, notes: l.notes })),
+      items: cart.map((l) => ({ name: l.name, quantity: l.quantity, unitPrice: l.price, amount: l.price * l.quantity, usdUnitPrice: l.usdUnitPrice, notes: l.notes })),
       subtotal,
       taxAmount: vatAmount + entertainmentTaxAmount + serviceChargeAmount,
       total,
@@ -378,13 +381,13 @@ export function OrderTakingPage() {
     void printBillPreview(receipt)
   }
 
-  const addToCart = (menuItemId: string, name: string, price: number) => {
+  const addToCart = ({ id: menuItemId, name, price, usdPrice }: MenuItem) => {
     setCart((prev) => {
       const existing = prev.find((l) => l.menuItemId === menuItemId)
       if (existing) {
         return prev.map((l) => (l.menuItemId === menuItemId ? { ...l, quantity: l.quantity + 1 } : l))
       }
-      return [{ menuItemId, name, price, quantity: 1 }, ...prev]
+      return [{ menuItemId, name, price, ...(usdPrice != null && { usdUnitPrice: Number(usdPrice) }), quantity: 1 }, ...prev]
     })
   }
 
@@ -542,11 +545,11 @@ export function OrderTakingPage() {
             {visibleItems.map((item) => (
               <button
                 key={item.id}
-                onClick={() => addToCart(item.id, item.name, item.price)}
+                onClick={() => addToCart(item)}
                 className="cursor-pointer rounded-2xl border border-border bg-card p-4 text-left shadow-[0px_12px_32px_rgba(0,55,176,0.08)] transition-all active:scale-95"
               >
                 <div className="font-semibold text-foreground">{item.name}</div>
-                <div className="mt-1 text-sm font-bold text-primary">{formatCurrency(item.price)}</div>
+                <div className="mt-1 text-sm font-bold text-primary">{formatItemPrice(item.price, item.usdPrice)}</div>
               </button>
             ))}
             <DeliveryTiles
@@ -570,7 +573,7 @@ export function OrderTakingPage() {
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-medium text-foreground">{line.name}</div>
-                    <div className="text-xs text-muted-foreground">{formatCurrency(line.price)}</div>
+                    <div className="text-xs text-muted-foreground">{formatItemPrice(line.price, line.usdUnitPrice)}</div>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
@@ -699,6 +702,12 @@ export function OrderTakingPage() {
                 <span className="font-semibold text-muted-foreground">Total</span>
                 <span className="text-xl font-bold text-foreground">{formatCurrency(total)}</span>
               </div>
+              {usd > 0 && (
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-muted-foreground">US dollar total</span>
+                  <span className="text-xl font-bold text-foreground">{formatUsd(usd)}</span>
+                </div>
+              )}
             </CardContent>
           </Card>
 

@@ -1,3 +1,4 @@
+import { usdLineAmount } from '../orders/usd-amount';
 import { Injectable } from '@nestjs/common';
 import { OrderStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -100,7 +101,7 @@ export class SalesReportService {
           serviceChargeAmount: true,
           deliveryFee: true,
           deliveryAreaName: true,
-          items: { select: { menuItemId: true, inventoryItemId: true, itemName: true, quantity: true, amount: true } },
+          items: { select: { menuItemId: true, inventoryItemId: true, itemName: true, quantity: true, amount: true, usdUnitPrice: true } },
           payments: { select: { paymentMethod: true, amount: true } },
         },
       }),
@@ -156,7 +157,7 @@ export class SalesReportService {
     const storeDepartment = new Map(storeItems.map((i) => [i.id, i.department?.trim() || 'Uncategorized']));
 
     const resolveLine = (item: (typeof orders)[number]['items'][number]): ReportLine => {
-      const base = { itemName: item.itemName, quantity: num(item.quantity), amount: num(item.amount) };
+      const base = { itemName: item.itemName, quantity: num(item.quantity), amount: num(item.amount), usdAmount: usdLineAmount(item) };
       if (item.menuItemId) {
         const cat = menuItemCategory.get(item.menuItemId);
         return { ...base, itemKey: `m:${item.menuItemId}`, category: cat?.name ?? 'Uncategorized', department: cat?.department ?? 'OTHER' };

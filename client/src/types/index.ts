@@ -564,6 +564,8 @@ export interface MenuItem {
   name: string
   description?: string
   price: number
+  /** Set instead of a naira price for an item charged in US dollars; price is then 0 */
+  usdPrice?: number | string | null
   categories: { id: string; name: string }[]
   inventoryItemId?: string
   imageUrl?: string
@@ -603,6 +605,8 @@ export interface OrderItem {
   quantity: number
   unitPrice: number
   amount: number
+  /** Dollar price of one, for an item priced in US dollars; unitPrice and amount are then 0 */
+  usdUnitPrice?: number | string | null
   notes?: string
   /** Set when this line is a redeemed loyalty reward (₦0) */
   loyaltyRewardId?: string | null

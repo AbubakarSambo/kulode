@@ -300,6 +300,13 @@ export class MenuService {
     if (!pack) throw new BadRequestException('That takeout pack is not on your menu');
   }
 
+  // One currency per item: the two are never added together, so an item with both has no single price.
+  private assertOneCurrency(price: number, usdPrice: number | null | undefined) {
+    if (usdPrice != null && price > 0) {
+      throw new BadRequestException('Price an item in naira or in US dollars, not both');
+    }
+  }
+
   async createItem(organizationId: string, dto: CreateMenuItemDto) {
     const existing = await this.prisma.menuItem.findUnique({
       where: { organizationId_name: { organizationId, name: dto.name } },
@@ -307,6 +314,8 @@ export class MenuService {
     if (existing) {
       throw new ConflictException('A menu item with this name already exists');
     }
+
+    this.assertOneCurrency(dto.price, dto.usdPrice);
 
     const categoryIds = dto.categoryIds ?? [];
     await this.validateCategoryIds(organizationId, categoryIds);
@@ -318,6 +327,7 @@ export class MenuService {
         name: dto.name,
         description: dto.description,
         price: dto.price,
+        usdPrice: dto.usdPrice ?? null,
         inventoryItemId: dto.inventoryItemId,
         imageUrl: dto.imageUrl,
         durationMinutes: dto.durationMinutes,
@@ -348,6 +358,11 @@ export class MenuService {
       }
     }
 
+    this.assertOneCurrency(
+      dto.price ?? Number(item.price),
+      dto.usdPrice !== undefined ? dto.usdPrice : item.usdPrice == null ? null : Number(item.usdPrice),
+    );
+
     if (dto.categoryIds !== undefined) {
       await this.validateCategoryIds(organizationId, dto.categoryIds);
     }
@@ -359,6 +374,7 @@ export class MenuService {
         ...(dto.name && { name: dto.name }),
         ...(dto.description !== undefined && { description: dto.description }),
         ...(dto.price !== undefined && { price: dto.price }),
+        ...(dto.usdPrice !== undefined && { usdPrice: dto.usdPrice }),
         ...(dto.inventoryItemId !== undefined && { inventoryItemId: dto.inventoryItemId }),
         ...(dto.imageUrl !== undefined && { imageUrl: dto.imageUrl }),
         ...(dto.isAvailable !== undefined && { isAvailable: dto.isAvailable }),

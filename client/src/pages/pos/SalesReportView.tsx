@@ -4,6 +4,7 @@ import { ArrowDownRight, ArrowUpRight, ChevronRight, Info } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui'
 import type { SalesReport, SalesDepartment } from '@/api'
 import { formatCurrency, formatPaymentMethod, cn } from '@/lib/utils'
+import { formatUsd } from '@/lib/usd'
 
 const COLLAPSE_KEY = 'tari1.salesReport.expandedDepartments'
 
@@ -540,6 +541,41 @@ function Taxes({ report }: { report: SalesReport }) {
   )
 }
 
+function UsdItems({ report }: { report: SalesReport }) {
+  const usd = report.usdItems
+  if (!usd || usd.items.length === 0) return null
+  return (
+    <section>
+      <SectionTitle title="US dollar items" note="On closed, paid orders. In dollars, and not part of the naira figures" />
+      <Table>
+        <thead className="bg-foreground [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
+          <tr>
+            <th className={th}>Item</th>
+            <th className={cn(th, 'text-right')}>Qty</th>
+            <th className={cn(th, 'text-right')}>Amount</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border/40">
+          {usd.items.map((item) => (
+            <tr key={item.name}>
+              <td className={cn(td, 'font-medium')}>{item.name}</td>
+              <td className={cn(td, 'text-right')}>{item.quantity.toLocaleString()}</td>
+              <td className={cn(td, 'text-right')}>{formatUsd(item.amount)}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr className="font-semibold">
+            <td className={td}>Total</td>
+            <td className={cn(td, 'text-right')}>{usd.quantity.toLocaleString()}</td>
+            <td className={cn(td, 'text-right')}>{formatUsd(usd.total)}</td>
+          </tr>
+        </tfoot>
+      </Table>
+    </section>
+  )
+}
+
 function Delivery({ report }: { report: SalesReport }) {
   const delivery = report.delivery
   if (!delivery || delivery.orders === 0) return null
@@ -668,6 +704,7 @@ export function SalesReportView({ report }: { report: SalesReport }) {
     <div className="space-y-8 max-w-5xl mx-auto print:max-w-none print:space-y-6">
       <SetupHints hints={report.setupHints} />
       <Headline report={report} />
+      <UsdItems report={report} />
       <Departments report={report} />
       <CategoryBreakdown report={report} />
       <Performers report={report} />

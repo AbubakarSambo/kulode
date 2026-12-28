@@ -28,6 +28,9 @@ export function salesReportToCsv(r: SalesReport): string {
   if (h.returns) {
     block('Returns', ['Returned (excl. VAT)', 'Net sales after returns', 'VAT returned'], [[h.returns, h.netSalesAfterReturns ?? '', r.taxes.vatReturned ?? '']])
   }
+  if (r.usdItems?.items.length) {
+    block('US dollar items (USD, not in the naira figures)', ['Item', 'Qty', 'Amount (USD)'], r.usdItems.items.map((i) => [i.name, i.quantity, i.amount]))
+  }
   block(
     'Taxes',
     ['Charge', 'Amount', 'Orders', 'Taxable sales'],

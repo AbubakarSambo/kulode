@@ -8,6 +8,7 @@ import { Header } from '@/components/layout'
 import { Select, Input, Card, CardContent, Badge, EmptyState, Button } from '@/components/ui'
 import { ordersApi, tablesApi } from '@/api'
 import { formatCurrency, formatDateTime, formatPaymentMethod, cn } from '@/lib/utils'
+import { formatBillTotal, formatLineAmount, usdTotal } from '@/lib/usd'
 import { useAuthStore } from '@/stores/auth'
 import type { OrderStatus } from '@/types'
 import { can } from '@/lib/permissions'
@@ -54,7 +55,7 @@ function OrderDetailPanel({ orderId }: { orderId: string }) {
               {item.quantity}× {item.itemName}
               {item.notes && <span className="text-xs text-muted-foreground"> · {item.notes}</span>}
             </span>
-            <span className="shrink-0 font-medium text-foreground">{formatCurrency(item.amount)}</span>
+            <span className="shrink-0 font-medium text-foreground">{formatLineAmount(item)}</span>
           </div>
         ))}
       </div>
@@ -75,7 +76,7 @@ function OrderDetailPanel({ orderId }: { orderId: string }) {
       {order.notes && <p className="text-xs italic text-muted-foreground">Note: {order.notes}</p>}
 
       <div className="flex items-center justify-between border-t border-border pt-2">
-        <span className="text-sm font-semibold text-foreground">Total: {formatCurrency(order.total)}</span>
+        <span className="text-sm font-semibold text-foreground">Total: {formatBillTotal(order.total, usdTotal(order.items))}</span>
         <Link
           to={`/pos/orders/${order.id}`}
           onClick={(e) => e.stopPropagation()}

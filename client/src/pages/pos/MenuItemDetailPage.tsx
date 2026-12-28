@@ -11,6 +11,7 @@ import { Button, Input, Label, Textarea, Card, CardContent, Badge, ConfirmDialog
 import { Modal } from '@/components/shared/Modal'
 import { menuCategoriesApi, menuItemsApi, inventoryApi } from '@/api'
 import { formatCurrency, formatDate, cn } from '@/lib/utils'
+import { formatItemPrice } from '@/lib/usd'
 import { useAuthStore } from '@/stores/auth'
 import { plateMargin, FOOD_COST_TARGET, FOOD_COST_TEXT } from '@/lib/plateCost'
 import type { UnitOfMeasure } from '@/types'
@@ -150,7 +151,7 @@ export function MenuItemDetailPage() {
     <div className="flex h-full flex-col overflow-hidden">
       <Header
         title={item.name}
-        description={formatCurrency(item.price)}
+        description={formatItemPrice(item.price, item.usdPrice)}
         action={
           <Button variant="ghost" size="sm" onClick={() => navigate('/pos/menu')}>
             <ArrowLeft className="mr-1.5 h-4 w-4" /> Back
@@ -183,7 +184,7 @@ export function MenuItemDetailPage() {
               )}
               <div className="space-y-1 text-sm">
                 <div className="text-muted-foreground">Price</div>
-                <div className="font-medium text-foreground">{formatCurrency(item.price)}</div>
+                <div className="font-medium text-foreground">{formatItemPrice(item.price, item.usdPrice)}</div>
               </div>
               {item.durationMinutes != null && (
                 <div className="space-y-1 text-sm">
