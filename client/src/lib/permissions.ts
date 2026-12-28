@@ -29,6 +29,7 @@ const MANAGER_UP: RoleName[] = ['MANAGER', ...ADMINS]
 const SUPERVISOR_UP: RoleName[] = ['SUPERVISOR', ...MANAGER_UP]
 const CASHIER_UP: RoleName[] = ['CASHIER', ...SUPERVISOR_UP]
 const WAITER_UP: RoleName[] = ['WAITER', ...CASHIER_UP]
+const EVERYONE: RoleName[] = [...WAITER_UP, ...KITCHEN_TRACK, ...STOREKEEPER, ...LEGACY]
 
 export const PERMISSIONS = {
   // Sell: create orders, add/edit items, set customer/waiter/notes/order type
@@ -117,7 +118,7 @@ export const PERMISSIONS = {
   // The restaurant's own year in review: sales, best month, top dishes, customers and the team's order counts.
   YEAR_IN_REVIEW_VIEW: ADMINS,
   // Support chat: ask Tarione support a question from inside the app. Off for a business until Tarione switches it on.
-  SUPPORT_CHAT: ADMINS,
+  SUPPORT_CHAT: EVERYONE,
   // Loyalty reports and the Welcome queue (members whose welcome message failed) — manager and above
   LOYALTY_REPORT: MANAGER_UP,
   // Today's running takings (paid + still-open) for the branch — the strip above the POS pages

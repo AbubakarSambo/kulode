@@ -83,9 +83,9 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
 - Trace tables `agent_turns` and `agent_steps` and `AgentTraceService`: one row per customer message plus its
   tool calls, with questions and answers stored redacted (phones, emails, amounts) and tool results kept as
   finding codes and counts. The draft-mode endpoint writes to them.
-- In-app support chat (`support-chat.service.ts`, `client/src/components/support/SupportChat.tsx`, prompt v11),
+- In-app support chat (`support-chat.service.ts`, `client/src/components/support/SupportChat.tsx`, prompt v12),
   **switched off**. Needs `SUPPORT_CHAT_ENABLED=true` on the server and **Support Chat** ticked for the business
-  in the platform dashboard; turning either off closes it at once. Super Admins and Admins only, never during
+  in the platform dashboard; turning either off closes it at once. Every role, never during
   "View as" or setup access, and it works while a business is read-only. 30 questions per business per 24 hours.
   Every hand-off, unsure answer, held-back reply and "No, ask the team" sends the handover alert, and the
   customer sees "Passed to the Tarione team" only when it went out. The owner reads every chat under **Support chats** in the

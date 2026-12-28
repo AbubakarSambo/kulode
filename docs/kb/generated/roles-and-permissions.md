@@ -54,7 +54,7 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 | `LOYALTY_ENROL` | Loyalty programme. Anyone on the floor can enrol a member; only an admin changes the programme's rules. | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |
 | `LOYALTY_CONFIGURE` | NEEDS REVIEW: no comment in the source | ✓ | ✓ |  |  |  |  |  |  |  |  |  |  |
 | `YEAR_IN_REVIEW_VIEW` | The restaurant's own year in review: sales, best month, top dishes, customers and the team's order counts. | ✓ | ✓ |  |  |  |  |  |  |  |  |  |  |
-| `SUPPORT_CHAT` | Support chat: ask Tarione support a question from inside the app. Off for a business until Tarione switches it on. | ✓ | ✓ |  |  |  |  |  |  |  |  |  |  |
+| `SUPPORT_CHAT` | Support chat: ask Tarione support a question from inside the app. Off for a business until Tarione switches it on. | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `LOYALTY_REPORT` | Loyalty reports and the Welcome queue (members whose welcome message failed) — manager and above | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
 | `TODAY_TAKINGS_VIEW` | Today's running takings (paid + still-open) for the branch — the strip above the POS pages | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |
 | `INVENTORY_ADJUST` | Stock counts/restocks vs. creating/editing/deleting/importing inventory items The storekeeper runs the stock room end to end: counts and receives stock (ADJUST) and creates, edits, reprices, deletes and imports items (MANAGE) — but never sells. | ✓ | ✓ | ✓ |  |  |  |  |  |  | ✓ |  |  |

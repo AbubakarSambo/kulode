@@ -2451,7 +2451,7 @@ function EditOrgModalForm({ org, onClose }: EditOrgModalFormProps) {
               <div className="flex items-center justify-between py-2">
                 <div className="space-y-0.5">
                   <Label htmlFor="supportChatEnabled" className="text-xs font-semibold text-[#121c28]">Support Chat</Label>
-                  <p className="text-[10px] text-[#434655]">Let this org's Super Admins and Admins ask the AI support assistant from inside the app</p>
+                  <p className="text-[10px] text-[#434655]">Let everyone at this org ask the AI support assistant from inside the app</p>
                 </div>
                 <input
                   id="supportChatEnabled"

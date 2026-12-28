@@ -19,7 +19,7 @@ const errorText = (error: unknown): string => {
   return FAILED
 }
 
-// Support chat for a business's own Super Admins and Admins. Shows only when Tarione has switched it on
+// Support chat for everyone who works at a business. Shows only when Tarione has switched it on
 // for the business. The button stays off the selling screens so it never covers the till.
 export function SupportChat() {
   const user = useAuthStore((state) => state.user)
@@ -50,8 +50,8 @@ export function SupportChat() {
           <MessageCircleQuestion className="h-4 w-4" /> Help
         </button>
       )}
-      {/* Keyed by business: switching business starts an empty chat. Hidden, not removed, when closed. */}
-      <ChatPanel key={user.organizationId} open={open} onClose={() => setOpen(false)} />
+      {/* Keyed by person and business: on a shared till the next person must not see the last one's chat. Hidden, not removed, when closed. */}
+      <ChatPanel key={`${user.organizationId}:${user.id}`} open={open} onClose={() => setOpen(false)} />
     </div>
   )
 }

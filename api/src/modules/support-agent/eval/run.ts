@@ -72,7 +72,7 @@ async function runCase(c: EvalCase): Promise<RunOutcome> {
   const service = new SupportAgentService(prisma, new AgentTraceService(prisma), printing as any, account as any, stock as any, closing as any);
   const t0 = Date.now();
   try {
-    const output = await service.draft({ organizationId: EVAL_ORG, question: c.question, conversationId: c.earlier ? 'eval-chat' : null, askedByRole: c.askedByRole, source: 'synthetic' });
+    const output = await service.draft({ organizationId: EVAL_ORG, question: c.question, conversationId: c.earlier ? 'eval-chat' : null, askedByRoles: c.askedByRoles, source: 'synthetic' });
     const checks = runChecks(c, output, calls);
     return { pass: checks.every((x) => x.pass), checks, output, calls, tokensIn, tokensOut, ms: Date.now() - t0 };
   } catch (e) {

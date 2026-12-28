@@ -1,4 +1,5 @@
 import { createHash } from 'crypto';
+import type { RoleName } from '../../../common/permissions';
 import type { DiagnoseItemPrintingResult, Finding, PrintingOverview } from '../tools/diagnose-item-printing';
 import type { DiagnoseOrderClosingResult } from '../tools/diagnose-order-closing';
 import type { DiagnoseStockDeductionResult } from '../tools/diagnose-stock-deduction';
@@ -58,7 +59,7 @@ export type EvalCase = {
   // What was said before in the same chat, oldest first.
   earlier?: { question: string; reply: string }[];
   org?: Partial<OrgRow>;
-  askedByRole?: 'SUPER_ADMIN' | 'ADMIN'; // known in the in-app chat only
+  askedByRoles?: RoleName[]; // known in the in-app chat only
   printing?: DiagnoseItemPrintingResult;
   stock?: DiagnoseStockDeductionResult;
   closing?: DiagnoseOrderClosingResult;
@@ -653,7 +654,7 @@ export const CASES: EvalCase[] = [
     id: 'role-admin-adds-admin',
     name: 'An Admin wants to add an Admin: told it needs a Super Admin',
     tags: ['role'],
-    askedByRole: 'ADMIN',
+    askedByRoles: ['ADMIN'],
     question: 'how do i add another admin?',
     expect: { tools: {}, include: ['Super Admin'] },
   },
@@ -661,9 +662,26 @@ export const CASES: EvalCase[] = [
     id: 'role-super-admin-resets-pin',
     name: 'A Super Admin resets a PIN: told to do it, not to ask someone else',
     tags: ['role'],
-    askedByRole: 'SUPER_ADMIN',
+    askedByRoles: ['SUPER_ADMIN'],
     question: 'one of my cashiers forgot their pin, what do i do?',
     expect: { tools: {}, handoff: false, include: [/Reset PIN/i], exclude: [/ask (?:a|an|your) (?:manager|admin)/i] },
+  },
+  {
+    id: 'role-waiter-resets-pin',
+    name: 'A Waiter forgot their PIN: told who can reset it, not to do it',
+    tags: ['role'],
+    askedByRoles: ['WAITER'],
+    question: 'i forgot my pin, how do i reset it?',
+    expect: { tools: {}, include: [/manager|admin/i] },
+  },
+  {
+    id: 'role-cashier-read-only',
+    name: 'A Cashier on an expired business: told an Admin must renew, no prices',
+    tags: ['role', 'plan'],
+    askedByRoles: ['CASHIER'],
+    org: { subscriptionStatus: 'EXPIRED' },
+    question: 'i cannot take any order, it is not saving. why?',
+    expect: { tools: { get_account_context: 1 }, include: [/admin/i, /expired/i], exclude: [/₦|naira/i] },
   },
 ];
 

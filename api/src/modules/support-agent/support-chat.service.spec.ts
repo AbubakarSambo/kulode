@@ -1,5 +1,6 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
+import { UserRole } from '@prisma/client';
 import { PERMISSIONS } from '../../common/permissions';
 import { SupportChatController } from './support-chat.controller';
 import { SUPPORT_CHAT_DAILY_LIMIT, SupportChatService } from './support-chat.service';
@@ -52,19 +53,20 @@ describe('SupportChatService', () => {
     await closed({ ...USER, viaSetupAccess: true });
   });
 
-  it('is for Super Admins and Admins only, on every route', () => {
-    expect([...PERMISSIONS.SUPPORT_CHAT].sort()).toEqual(['ADMIN', 'SUPER_ADMIN']);
+  it('is for every role, on every route', () => {
+    const everyone = Object.values(UserRole).sort();
+    expect([...PERMISSIONS.SUPPORT_CHAT].sort()).toEqual(everyone);
     for (const route of ['status', 'ask', 'feedback'] as const) {
       const handler = SupportChatController.prototype[route];
       const roles = Reflect.getMetadataKeys(handler).map((k) => Reflect.getMetadata(k, handler)).find((v) => Array.isArray(v) && v.includes('ADMIN'));
-      expect({ route, roles: [...(roles ?? [])].sort() }).toEqual({ route, roles: ['ADMIN', 'SUPER_ADMIN'] });
+      expect({ route, roles: [...(roles ?? [])].sort() }).toEqual({ route, roles: everyone });
     }
     expect(Reflect.getMetadata(GUARDS_METADATA, SupportChatController)).toBeUndefined(); // the app-wide guards apply
   });
 
   it('asks as the signed-in person and business, and returns none of our own notes', async () => {
     const r = await service.ask(USER, { question: 'q', conversationId: 'c1' });
-    expect(agent.draft).toHaveBeenCalledWith({ organizationId: 'org-1', userId: 'u1', question: 'q', conversationId: 'c1', channel: 'in_app', askedByRole: 'ADMIN', source: 'real' });
+    expect(agent.draft).toHaveBeenCalledWith({ organizationId: 'org-1', userId: 'u1', question: 'q', conversationId: 'c1', channel: 'in_app', askedByRoles: ['ADMIN'], source: 'real' });
     expect(r).toEqual({ turnId: 't1', conversationId: 'c1', reply: 'Tick the category.', handover: 'none' });
     expect(handover.alert).not.toHaveBeenCalled();
   });
