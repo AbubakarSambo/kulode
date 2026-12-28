@@ -500,7 +500,7 @@ export interface BillPreviewData {
   customerName?: string
   customerPhone?: string
   waiterName?: string
-  items: Array<{ name: string; quantity: number; unitPrice: number; notes?: string }>
+  items: Array<{ name: string; quantity: number; unitPrice: number; usdUnitPrice?: number; notes?: string }>
   subtotal: number
   total: number
   /** A tax or service charge is printed only when its amount is sent. */
@@ -524,7 +524,7 @@ export interface ReceiptData {
   /** Set for a loyalty member: spend to the next reward and rewards they can use now */
   loyalty?: { toNextReward: number | null; rewardsAvailable: number } | null
   waiter: { firstName: string; lastName: string } | null
-  items: Array<{ name: string; quantity: number; unitPrice: number; amount: number; notes?: string | null }>
+  items: Array<{ name: string; quantity: number; unitPrice: number; amount: number; usdUnitPrice?: number | null; notes?: string | null }>
   subtotal: number
   taxAmount: number
   total: number

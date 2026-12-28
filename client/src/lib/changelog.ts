@@ -13,6 +13,20 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.24.0': {
+    version: '1.24.0',
+    date: '2026-12-28',
+    title: 'Price Menu Items in US Dollars',
+    type: 'minor',
+    features: [
+      {
+        title: 'US Dollar Menu Items',
+        description:
+          'Charge a flat dollar fee for something, like a lounge pass? Set its price in US dollars. Bills show it in dollars beside the naira total, and the Sales Report counts and totals it on its own.',
+        tag: 'New Feature',
+      },
+    ],
+  },
   '1.23.0': {
     version: '1.23.0',
     date: '2026-12-28',

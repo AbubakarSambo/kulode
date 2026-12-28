@@ -6,7 +6,7 @@ Every error message the API sends back, grouped by area. Most are shown to the u
 
 Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 conflict.
 
-483 messages; 10 have a meaning and fix.
+484 messages; 10 have a meaning and fix.
 
 ## ai
 
@@ -267,6 +267,7 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | Menu item not found | 404 |  |  | `modules/menu/menu.service.ts` |
 | One or more inventory items not found | 404 |  |  | `modules/menu/menu.service.ts` |
 | One or more menu categories not found | 404 |  |  | `modules/menu/menu.service.ts` |
+| Price an item in naira or in US dollars, not both | 400 |  |  | `modules/menu/menu.service.ts` |
 | That takeout pack is not on your menu | 400 |  |  | `modules/menu/menu.service.ts` |
 
 ## moniepoint

@@ -1,5 +1,6 @@
 import type { ReceiptData } from '@/api/orders'
 import { formatCurrency, formatDate } from '@/lib/utils'
+import { formatItemPrice, formatLineAmount, formatUsd, usdTotal } from '@/lib/usd'
 import { printHtml } from '@/lib/printHtml'
 
 function escapeHtml(value: string): string {
@@ -56,13 +57,15 @@ export function printBill(receipt: ReceiptData) {
           <td class="item-no">${item.quantity}</td>
           <td>
             <div class="item-name">${escapeHtml(item.name)}</div>
-            ${item.quantity > 1 ? `<div class="item-sub">${formatCurrency(item.unitPrice)} / unit</div>` : ''}
+            ${item.quantity > 1 ? `<div class="item-sub">${formatItemPrice(item.unitPrice, item.usdUnitPrice)} / unit</div>` : ''}
             ${item.notes ? `<div class="item-sub">${escapeHtml(item.notes)}</div>` : ''}
           </td>
-          <td class="right">${formatCurrency(item.amount)}</td>
+          <td class="right">${formatLineAmount(item)}</td>
         </tr>`,
     )
     .join('')
+
+  const usd = usdTotal(receipt.items)
 
   const paymentRows = receipt.payments
     .map(
@@ -154,6 +157,7 @@ export function printBill(receipt: ReceiptData) {
               : ''
           }
           <tr class="bold"><td>Total</td><td></td><td class="right">${formatCurrency(receipt.total)}</td></tr>
+          ${usd > 0 ? `<tr class="bold"><td colspan="2">US dollar total</td><td class="right">${formatUsd(usd)}</td></tr>` : ''}
         </table>
         ${
           isPaid

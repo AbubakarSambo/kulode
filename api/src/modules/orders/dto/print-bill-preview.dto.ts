@@ -30,6 +30,12 @@ export class PrintBillPreviewItemDto {
   @Min(0)
   unitPrice: number;
 
+  @ApiPropertyOptional({ description: 'US dollar price of the line, for items priced in dollars' })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  usdUnitPrice?: number;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()

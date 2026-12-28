@@ -56,6 +56,7 @@ export async function printBillPreview(receipt: ReceiptData): Promise<void> {
         name: i.name,
         quantity: i.quantity,
         unitPrice: i.unitPrice,
+        ...(i.usdUnitPrice != null && { usdUnitPrice: i.usdUnitPrice }),
         notes: i.notes || undefined,
       })),
       subtotal: receipt.subtotal,

@@ -269,6 +269,18 @@ describe('ShiftsService', () => {
         expect(JSON.stringify(sections)).toContain('₦10,000.00');
       });
 
+      it('lists dollar items on their own in the email', async () => {
+        setup({ ownerWhatsappPhone: null, ownerReportEmail: 'boss@x.com' });
+        prisma.orderItem.findMany.mockResolvedValue([
+          { itemName: 'Lounge Pass', quantity: 2, usdUnitPrice: 20 },
+          { itemName: 'Lounge Pass', quantity: 1, usdUnitPrice: 20 },
+        ]);
+        await service.close(ORG_ID, SHIFT_ID, USER_ID, { countedCash: 10000 });
+        const sections = email.sendShiftReportEmail.mock.calls[0][4];
+        expect(sections).toContainEqual({ title: expect.stringContaining('US dollar'), rows: [{ label: 'Lounge Pass x 3', value: '$60.00' }] });
+        expect(sections[0].rows[0].value).toBe('₦10,000.00');
+      });
+
       it('sends both WhatsApp and email when both are set', async () => {
         setup({ ownerWhatsappPhone: '2348000000000', ownerReportEmail: 'boss@x.com' });
         await service.close(ORG_ID, SHIFT_ID, USER_ID, { countedCash: 10000 });

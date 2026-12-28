@@ -100,6 +100,8 @@ export interface ReportLine {
   department: DepartmentKey;
   quantity: number;
   amount: number;
+  /** Set for an item priced in US dollars. Reported on its own, never in any naira figure. */
+  usdAmount?: number;
 }
 
 export interface ReportOrder {
@@ -199,6 +201,7 @@ export function buildSalesReport({
     DepartmentKey,
     { categories: Map<string, ItemTotal>; items: Map<string, ItemTotal> }
   >();
+  const usdItems = new Map<string, { name: string; quantity: number; amount: number }>();
   const daypartTotals = dayparts.map(() => ({ orders: 0, sales: 0 }));
   const orderTypes = new Map<string, { orders: number; sales: number }>();
   const payments = new Map<string, number>();
@@ -248,6 +251,13 @@ export function buildSalesReport({
       item.quantity += line.quantity;
       item.revenue += line.amount;
       dept.items.set(line.itemKey, item);
+
+      if (line.usdAmount) {
+        const usd = usdItems.get(line.itemKey) ?? { name: line.itemName, quantity: 0, amount: 0 };
+        usd.quantity += line.quantity;
+        usd.amount += line.usdAmount;
+        usdItems.set(line.itemKey, usd);
+      }
 
       orderSales += line.amount;
       itemsSold += line.quantity;
@@ -410,6 +420,14 @@ export function buildSalesReport({
       areas: [...deliveryAreas.entries()]
         .map(([name, a]) => ({ name, orders: a.orders, amount: round2(a.amount) }))
         .sort((a, b) => b.amount - a.amount),
+    },
+    /** Items priced in US dollars, in dollars. Not part of any other figure in this report. */
+    usdItems: {
+      total: round2([...usdItems.values()].reduce((sum, i) => sum + i.amount, 0)),
+      quantity: round2([...usdItems.values()].reduce((sum, i) => sum + i.quantity, 0)),
+      items: [...usdItems.values()]
+        .map((i) => ({ name: i.name, quantity: round2(i.quantity), amount: round2(i.amount) }))
+        .sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name)),
     },
     departments: departmentRows,
     totals: {

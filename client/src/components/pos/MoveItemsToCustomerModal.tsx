@@ -7,6 +7,7 @@ import { Button, Input, Label, SearchableSelect } from '@/components/ui'
 import { ordersApi, walletApi } from '@/api'
 import { moveToCustomerAmount } from '@/lib/moveToCustomer'
 import { cn, formatCurrency } from '@/lib/utils'
+import { formatItemPrice } from '@/lib/usd'
 import type { Order } from '@/types'
 
 interface Props {
@@ -106,7 +107,7 @@ export function MoveItemsToCustomerModal({ order, isOpen, onClose, customerOptio
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-foreground">{item.itemName}</p>
                   <p className="text-xs text-muted-foreground">
-                    {full} × {formatCurrency(Number(item.unitPrice))}
+                    {full} × {formatItemPrice(Number(item.unitPrice), item.usdUnitPrice)}
                   </p>
                 </div>
                 {full > 1 && qty > 0 && Number.isInteger(full) ? (

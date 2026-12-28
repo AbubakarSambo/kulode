@@ -23,6 +23,7 @@ import { AutoAddedBadge } from '@/components/pos/AutoAddedBadge'
 import { ApproverPinField, APPROVER_PIN } from '@/components/pos/ApproverPinField'
 import { getQueuedActionsForLocalOrder, discardFailedAction, LOCAL_ORDER_PREFIX } from '@/lib/offlineOrderQueue'
 import { formatCurrency, formatPaymentMethod, normalizePhoneForWhatsApp, cn } from '@/lib/utils'
+import { formatBillTotal, formatItemPrice, formatLineAmount, formatUsd, usdTotal } from '@/lib/usd'
 import { moveLines } from '@/lib/moveLines'
 import { printOrderBill } from '@/lib/sendBill'
 import { previewDiscountToTotal } from '@/lib/discountToTotal'
@@ -90,6 +91,7 @@ function AddItemsModal({ isOpen, onClose, onSubmit, isSubmitting, offerDelivery 
 
   const lines = Object.values(cart)
   const total = lines.reduce((sum, l) => sum + l.menuItem.price * l.quantity, 0)
+  const usd = usdTotal(lines.map((l) => ({ quantity: l.quantity, usdUnitPrice: l.menuItem.usdPrice })))
 
   const addToCart = (menuItem: MenuItem) => {
     setCart((prev) => ({
@@ -189,7 +191,7 @@ function AddItemsModal({ isOpen, onClose, onSubmit, isSubmitting, offerDelivery 
                 >
                   <div className="truncate text-sm font-semibold text-foreground">{item.name}</div>
                   <div className="mt-0.5 flex items-center justify-between text-xs">
-                    <span className="font-bold text-primary">{formatCurrency(item.price)}</span>
+                    <span className="font-bold text-primary">{formatItemPrice(item.price, item.usdPrice)}</span>
                     {inCart && <span className="rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold text-primary-foreground">{inCart.quantity}</span>}
                   </div>
                 </button>
@@ -221,7 +223,7 @@ function AddItemsModal({ isOpen, onClose, onSubmit, isSubmitting, offerDelivery 
             ))}
             <div className="flex justify-between border-t border-border pt-2 text-sm font-bold text-foreground">
               <span>Total</span>
-              <span>{formatCurrency(total)}</span>
+              <span>{formatBillTotal(total, usd)}</span>
             </div>
           </div>
         )}
@@ -273,6 +275,8 @@ function PendingOrderView({ localOrderId }: { localOrderId: string }) {
   const queuedArea = createAction?.type === 'CREATE_ORDER' ? deliveryAreas?.find((x) => x.id === createAction.payload.deliveryAreaId) : undefined
   const estimatedTotal =
     allItems.reduce((sum, i) => sum + (menuItemById.get(i.menuItemId ?? '')?.price ?? 0) * i.quantity, 0) + (queuedArea?.price ?? 0)
+
+  const estimatedUsd = usdTotal(allItems.map((i) => ({ quantity: i.quantity, usdUnitPrice: menuItemById.get(i.menuItemId ?? '')?.usdPrice })))
 
   const addItems = useMutation({
     mutationFn: (items: CreateOrderItemData[]) => ordersApi.addItems(localOrderId, items),
@@ -331,7 +335,11 @@ function PendingOrderView({ localOrderId }: { localOrderId: string }) {
                   {item.quantity}x {menuItemById.get(item.menuItemId ?? '')?.name ?? 'Item'}
                 </div>
                 <div className="font-semibold text-foreground">
-                  {formatCurrency((menuItemById.get(item.menuItemId ?? '')?.price ?? 0) * item.quantity)}
+                  {formatLineAmount({
+                    amount: (menuItemById.get(item.menuItemId ?? '')?.price ?? 0) * item.quantity,
+                    quantity: item.quantity,
+                    usdUnitPrice: menuItemById.get(item.menuItemId ?? '')?.usdPrice,
+                  })}
                 </div>
               </CardContent>
             </Card>
@@ -341,7 +349,7 @@ function PendingOrderView({ localOrderId }: { localOrderId: string }) {
         <Card className="mt-6 p-4">
           <CardContent className="flex items-center justify-between p-0">
             <span className="font-semibold text-muted-foreground">Estimated Total</span>
-            <span className="text-xl font-bold text-foreground">{formatCurrency(estimatedTotal)}</span>
+            <span className="text-xl font-bold text-foreground">{formatBillTotal(estimatedTotal, estimatedUsd)}</span>
           </CardContent>
         </Card>
         <p className="mt-1 text-xs text-muted-foreground">Final total (with tax) is confirmed once this order syncs.</p>
@@ -970,7 +978,7 @@ function SyncedOrderView({ id }: { id: string }) {
     const lines = [
       `Thanks for placing an order with ${organization?.name ?? 'us'}. Here's your bill`,
       ``,
-      ...order.items.map((item) => `${item.quantity}x ${item.itemName} - ${formatCurrency(item.amount)}`),
+      ...order.items.map((item) => `${item.quantity}x ${item.itemName} - ${formatLineAmount(item)}`),
       ``,
       `Subtotal: ${formatCurrency(order.subtotal)}`,
       ...(order.discountAmount > 0
@@ -989,7 +997,7 @@ function SyncedOrderView({ id }: { id: string }) {
         ? [`Delivery${order.deliveryAreaName ? ` (${order.deliveryAreaName})` : ''}: ${formatCurrency(Number(order.deliveryFee))}`]
         : []),
       ``,
-      `Total Bill = ${formatCurrency(order.total)}`,
+      `Total Bill = ${formatBillTotal(order.total, usdTotal(order.items))}`,
       ...(organization?.receiptBankName
         ? [
             ``,
@@ -1629,7 +1637,7 @@ function SyncedOrderView({ id }: { id: string }) {
                       )}
                     </div>
                   </div>
-                  <div className="font-semibold text-foreground">{formatCurrency(item.amount)}</div>
+                  <div className="font-semibold text-foreground">{formatLineAmount(item)}</div>
                 </div>
                 {isOpenStatus && (
                   <div className="mt-3 flex flex-wrap gap-2">
@@ -1707,6 +1715,12 @@ function SyncedOrderView({ id }: { id: string }) {
               <span>Total</span>
               <span>{formatCurrency(order.total)}</span>
             </div>
+            {usdTotal(order.items) > 0 && (
+              <div className="flex justify-between text-lg font-bold text-foreground">
+                <span>US dollar total</span>
+                <span>{formatUsd(usdTotal(order.items))}</span>
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -2024,6 +2038,7 @@ function SyncedOrderView({ id }: { id: string }) {
           {nothingToPay && (
             <p className="text-sm text-muted-foreground">
               There is nothing to pay on this order. Closing it records the items as served; no payment is taken.
+              {usdTotal(order.items) > 0 && ` The ${formatUsd(usdTotal(order.items))} is recorded in your Sales Report.`}
             </p>
           )}
           {alreadyPaid && (

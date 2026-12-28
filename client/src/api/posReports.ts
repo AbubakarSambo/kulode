@@ -109,6 +109,8 @@ export interface SalesReport {
   }
   taxes: { vat: SalesTaxRow; entertainmentTax: SalesTaxRow; serviceCharge: SalesTaxRow; totalTax: number; vatReturned?: number; vatAfterReturns?: number }
   delivery?: { total: number; orders: number; areas: { name: string; orders: number; amount: number }[] }
+  /** Items priced in US dollars, in dollars and in no other figure. Absent on older responses. */
+  usdItems?: { total: number; quantity: number; items: { name: string; quantity: number; amount: number }[] }
   /** Balances are as of now; added/repaid cover the report's period. */
   customerDebt: {
     totalOwed: number

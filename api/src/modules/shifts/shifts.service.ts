@@ -1,3 +1,4 @@
+import { formatUsd, usdTotal } from '../orders/usd-amount';
 import { BadRequestException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { OrderStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -452,6 +453,7 @@ export class ShiftsService {
 
     // Same figures by email. Each address is tried on its own, and WhatsApp above is unaffected.
     if (emails.length > 0) {
+      const usdItems = await this.usdItemsBetween(organizationId, openedAt, closedAt);
       const sections = [
         {
           title: 'Sales',
@@ -482,6 +484,7 @@ export class ShiftsService {
             ...(returned.storeCreditIssued > 0 ? [{ label: 'Store credit issued', value: currency(returned.storeCreditIssued) }] : []),
           ],
         },
+        ...(usdItems.length > 0 ? [{ title: 'US dollar items (not in the figures above)', rows: usdItems }] : []),
         { title: 'Cash drawer', rows: [{ label: 'Variance', value: currency(variance) }] },
         ...(mtd
           ? [
@@ -505,6 +508,23 @@ export class ShiftsService {
       }
     }
   }
+  // Items priced in US dollars on orders closed between two moments, as rows for the shift email.
+  private async usdItemsBetween(organizationId: string, from: Date, to: Date) {
+    const lines = await this.prisma.orderItem.findMany({
+      where: {
+        usdUnitPrice: { not: null },
+        order: { organizationId, status: { in: [OrderStatus.CLOSED_PAID, OrderStatus.CLOSED_UNPAID] }, closedAt: { gte: from, lte: to } },
+      },
+      select: { itemName: true, quantity: true, usdUnitPrice: true },
+    });
+    const byItem = new Map<string, typeof lines>();
+    for (const line of lines) byItem.set(line.itemName, [...(byItem.get(line.itemName) ?? []), line]);
+    return [...byItem].map(([name, sold]) => ({
+      label: `${name} x ${sold.reduce((sum, l) => sum + toNumber(l.quantity), 0)}`,
+      value: formatUsd(usdTotal(sold)),
+    }));
+  }
+
   // Goods taken back between two moments: the total paid back, the part given back to a wallet that
   // had paid for the sale, and the part issued as store credit against a sale paid another way.
   private async returnsBetween(organizationId: string, from: Date, to: Date) {
