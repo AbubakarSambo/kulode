@@ -69,7 +69,8 @@ dayparts, order types, payments, staff, and a **controls** block with voids and 
 as CSV or printed (**Print / PDF**).
 
 - **US dollar items**: menu items priced in dollars get their own section (quantity and dollar total), shown only when
-  some were sold. They're in the CSV too, and in no other figure in the report.
+  some were sold. They're in the CSV too. They still count as orders and items sold, but add
+  nothing to naira sales.
 - Each sale counts once. If an item is in several categories, it's counted under the **most specific** one
   (the category with the fewest items).
 - The comparison: a month is compared with the same dates last month; a day or a week with the same

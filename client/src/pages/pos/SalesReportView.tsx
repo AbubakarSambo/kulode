@@ -546,7 +546,7 @@ function UsdItems({ report }: { report: SalesReport }) {
   if (!usd || usd.items.length === 0) return null
   return (
     <section>
-      <SectionTitle title="US dollar items" note="On closed, paid orders. In dollars, and not part of any other figure in this report" />
+      <SectionTitle title="US dollar items" note="On closed, paid orders. In dollars, and not part of the naira figures" />
       <Table>
         <thead className="bg-foreground [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
           <tr>

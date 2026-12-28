@@ -85,6 +85,8 @@ Moving items between orders or merging bills does not print new dockets.
 
 ## How bills print
 
+Items priced in US dollars print in dollars, with a **US dollar total** under the naira total.
+
 The closing line on bills and receipts can be changed under Settings → Organization → **Receipt Message**
 (see `organization-settings.md`).
 

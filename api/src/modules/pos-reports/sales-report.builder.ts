@@ -421,7 +421,7 @@ export function buildSalesReport({
         .map(([name, a]) => ({ name, orders: a.orders, amount: round2(a.amount) }))
         .sort((a, b) => b.amount - a.amount),
     },
-    /** Items priced in US dollars, in dollars. Not part of any other figure in this report. */
+    /** Items priced in US dollars, in dollars. Not part of any naira figure in this report. */
     usdItems: {
       total: round2([...usdItems.values()].reduce((sum, i) => sum + i.amount, 0)),
       quantity: round2([...usdItems.values()].reduce((sum, i) => sum + i.quantity, 0)),

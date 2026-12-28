@@ -29,7 +29,7 @@ export function salesReportToCsv(r: SalesReport): string {
     block('Returns', ['Returned (excl. VAT)', 'Net sales after returns', 'VAT returned'], [[h.returns, h.netSalesAfterReturns ?? '', r.taxes.vatReturned ?? '']])
   }
   if (r.usdItems?.items.length) {
-    block('US dollar items (USD, not in any other figure)', ['Item', 'Qty', 'Amount (USD)'], r.usdItems.items.map((i) => [i.name, i.quantity, i.amount]))
+    block('US dollar items (USD, not in the naira figures)', ['Item', 'Qty', 'Amount (USD)'], r.usdItems.items.map((i) => [i.name, i.quantity, i.amount]))
   }
   block(
     'Taxes',

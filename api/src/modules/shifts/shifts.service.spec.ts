@@ -22,6 +22,7 @@ function createMockPrisma() {
       aggregate: jest.fn().mockResolvedValue({ _sum: { amount: 0 } }),
     },
     order: { aggregate: jest.fn() },
+    orderItem: { findMany: jest.fn().mockResolvedValue([]) },
     // close() looks the org up to decide whether to send the WhatsApp shift summary; no org
     // means no summary, which keeps these tests focused on the shift itself.
     organization: { findUnique: jest.fn().mockResolvedValue(null) },
