@@ -15,12 +15,12 @@ describe('POS permission matrix', () => {
 
   it('keeps the kitchen track out of selling, money and set-up', () => {
     const kitchenCan = permissions.filter((p) => hasPermission(['KITCHEN'], p));
-    expect(kitchenCan).toEqual(['PRINT_RETRY']);
+    expect(kitchenCan).toEqual(['PRINT_RETRY', 'SUPPORT_CHAT']);
   });
 
-  it('lets a storekeeper run the stock room — count, receive and manage items — and nothing else', () => {
+  it('lets a storekeeper run the stock room — count, receive and manage items — and nothing else but the support chat', () => {
     const storekeeperCan = permissions.filter((p) => hasPermission(['STOREKEEPER'], p));
-    expect(storekeeperCan).toEqual(['INVENTORY_ADJUST', 'INVENTORY_MANAGE']);
+    expect(storekeeperCan).toEqual(['SUPPORT_CHAT', 'INVENTORY_ADJUST', 'INVENTORY_MANAGE']);
   });
 
   it('keeps item set-up (create, reprice, delete, import) away from the floor ladder', () => {

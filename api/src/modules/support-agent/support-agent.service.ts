@@ -1,8 +1,10 @@
 import { Injectable, Logger, NotFoundException, ServiceUnavailableException, BadRequestException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import OpenAI from 'openai';
+import type { RoleName } from '../../common/permissions';
 import { PrismaService } from '../prisma/prisma.service';
 import { AgentTraceService, EarlierTurn, StepSummary, TraceHandle } from './agent-trace.service';
+import { limitForAsker } from './asker-view';
 import { loadKnowledgeBase } from './kb-loader';
 import { businessBlock, INSTRUCTIONS, PROMPT_VERSION, TOOL_DEFINITIONS } from './prompt';
 import { maskForModel } from './redact';
@@ -17,8 +19,7 @@ const MAX_ROUNDS = 4;
 const MAX_QUESTION_LENGTH = 2000;
 const UNPARSED_TOPIC = 'Unknown'; // the model never gave the JSON answer; its raw text is for a person only
 
-export type AskerRole = 'SUPER_ADMIN' | 'ADMIN';
-export type DraftInput = { organizationId: string; question: string; channel?: 'draft' | 'in_app'; askedByRole?: AskerRole; conversationId?: string | null; userId?: string | null; source?: 'real' | 'synthetic' };
+export type DraftInput = { organizationId: string; question: string; channel?: 'draft' | 'in_app'; askedByRoles?: RoleName[]; conversationId?: string | null; userId?: string | null; source?: 'real' | 'synthetic' };
 
 export type DraftResult = {
   turnId: string | null;
@@ -177,9 +178,9 @@ export class SupportAgentService {
       // Instructions and knowledge base first and unchanging, so the provider's prefix cache serves them.
       const messages: Chat[] = [
         { role: 'system', content: `${INSTRUCTIONS}\n\n<knowledge_base>\n${kb.text}\n</knowledge_base>` },
-        { role: 'user', content: `${businessBlock(org, input.askedByRole)}\n\n${earlierBlock(earlier ?? [])}<customer_message>\n${maskForModel(question)}\n</customer_message>` },
+        { role: 'user', content: `${businessBlock(org, input.askedByRoles)}\n\n${earlierBlock(earlier ?? [])}<customer_message>\n${maskForModel(question)}\n</customer_message>` },
       ];
-      result = this.guarded(await this.loop(handle, org.id, model, messages, tokens, toolsUsed));
+      result = this.guarded(await this.loop(handle, org.id, model, messages, tokens, toolsUsed, input.askedByRoles));
       // Nobody reads an in-app reply first, so an unsure one also goes to a person.
       if (inApp && result.confidence === 'low' && !result.handoff) result = { ...result, handoff: true, handoffReason: 'The agent was not sure of its answer' };
     } catch (error) {
@@ -222,6 +223,7 @@ export class SupportAgentService {
     messages: Chat[],
     tokens: { in: number; out: number },
     toolsUsed: string[],
+    roles?: RoleName[],
   ): Promise<DraftResult> {
     let asked = false; // the format reminder is sent at most once per turn
     let forceJson = false; // set with the reminder: the next call must answer in JSON mode
@@ -289,7 +291,7 @@ export class SupportAgentService {
         let content = seen.get(key);
         if (content === undefined) {
           toolsUsed.push(call.function.name);
-          content = await this.runTool(handle, organizationId, call.function.name, call.function.arguments);
+          content = await this.runTool(handle, organizationId, call.function.name, call.function.arguments, roles);
           seen.set(key, content);
         }
         messages.push({ role: 'tool', tool_call_id: call.id, content });
@@ -307,7 +309,7 @@ export class SupportAgentService {
   }
 
   // The business comes from the request, never from the model's arguments.
-  private async runTool(handle: TraceHandle | null, organizationId: string, name: string, rawArgs: string): Promise<string> {
+  private async runTool(handle: TraceHandle | null, organizationId: string, name: string, rawArgs: string, roles?: RoleName[]): Promise<string> {
     let args: unknown;
     try {
       args = rawArgs ? JSON.parse(rawArgs) : {};
@@ -328,7 +330,7 @@ export class SupportAgentService {
     }
     try {
       const result = await this.trace.traceStep(handle, 'tool', name, args, tool.run, tool.summarize);
-      return JSON.stringify(result);
+      return JSON.stringify(limitForAsker(name, result, roles));
     } catch (error) {
       this.logger.warn(`Tool ${name} failed: ${(error as Error).message}`);
       return JSON.stringify({ error: 'The tool failed. Do not guess; hand off if this is needed to answer.' });

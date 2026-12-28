@@ -1,12 +1,12 @@
 {
-  "date": "2026-12-27",
+  "date": "2026-12-28",
   "model": "deepseek-flash",
-  "promptVersion": "support-agent-v11",
-  "kbVersion": "kb:b10b1bb98b5e",
-  "datasetHash": "0bed189c4e60",
-  "cases": 56,
+  "promptVersion": "support-agent-v12",
+  "kbVersion": "kb:72bb551949f4",
+  "datasetHash": "2348f0b4f3ef",
+  "cases": 59,
   "runsPerCase": 2,
-  "casesPassing": 56,
+  "casesPassing": 59,
   "flaky": [],
   "failing": [],
   "checkPassRates": {

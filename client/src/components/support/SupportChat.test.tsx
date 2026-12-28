@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -39,10 +39,18 @@ describe('SupportChat', () => {
     feedback.mockResolvedValue({ handover: 'passed_on' })
   })
 
-  it.each([['MANAGER'], ['CASHIER'], ['WAITER']])('is not there for a %s, and does not even ask', (role) => {
+  it.each([['MANAGER'], ['CASHIER'], ['WAITER'], ['KITCHEN'], ['STOREKEEPER'], ['STAFF']])('is there for a %s', async (role) => {
     show({ roles: [role] })
-    expect(status).not.toHaveBeenCalled()
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Open support chat' })).toBeInTheDocument()
+  })
+
+  it('starts empty for the next person on a shared till', async () => {
+    show({ roles: ['CASHIER'] })
+    await send('my private question')
+    expect(await screen.findByText(ANSWER.reply)).toBeInTheDocument()
+    act(() => useAuthStore.setState({ user: { id: 'u2', organizationId: 'org-1', roles: ['WAITER'] } as never }))
+    expect(screen.queryByText('my private question')).not.toBeInTheDocument()
+    expect(screen.queryByText(ANSWER.reply)).not.toBeInTheDocument()
   })
 
   it('is not there during "View as"', () => {
