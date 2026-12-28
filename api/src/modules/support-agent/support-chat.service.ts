@@ -1,6 +1,7 @@
-import { ForbiddenException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, HttpException, HttpStatus, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import type { CurrentUserData } from '../../common/decorators/current-user.decorator';
 import type { RoleName } from '../../common/permissions';
+import { AnalyticsService } from '../analytics/analytics.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SupportAgentService } from './support-agent.service';
 import { SupportHandoverService } from './support-handover.service';
@@ -28,6 +29,7 @@ export class SupportChatService {
     private prisma: PrismaService,
     private agent: SupportAgentService,
     private handover: SupportHandoverService,
+    @Optional() private analytics?: AnalyticsService,
   ) {}
 
   async status(user: CurrentUserData): Promise<{ available: boolean }> {
@@ -40,9 +42,11 @@ export class SupportChatService {
       where: { organizationId: user.organizationId, channel: 'in_app', createdAt: { gte: new Date(Date.now() - DAY_MS) } },
     });
     if (used >= SUPPORT_CHAT_DAILY_LIMIT) {
+      this.analytics?.capture(user.organizationId, 'support_chat_limit_reached', { roles: user.roles, limit: SUPPORT_CHAT_DAILY_LIMIT });
       throw new HttpException('You have reached the number of support questions for today. Please email support@tarione.com.', HttpStatus.TOO_MANY_REQUESTS);
     }
 
+    const startedAt = Date.now();
     const result = await this.agent.draft({
       organizationId: user.organizationId,
       userId: user.id,
@@ -52,11 +56,24 @@ export class SupportChatService {
       askedByRoles: user.roles as RoleName[],
       source: 'real',
     });
+    const answeredInMs = Date.now() - startedAt;
+    const handover = result.handoff ? await this.passOn(result.turnId) : 'none';
+    // Never the question or the answer: those stay in our own database, redacted.
+    this.analytics?.capture(user.organizationId, 'support_chat_answered', {
+      roles: user.roles,
+      needs_person: result.handoff,
+      handover,
+      reply_shown: result.safeToSend,
+      confidence: result.confidence,
+      tools_used: result.toolsUsed,
+      follow_up: !!input.conversationId,
+      latency_ms: answeredInMs,
+    });
     return {
       turnId: result.turnId,
       conversationId: result.conversationId ?? null,
       reply: result.safeToSend ? result.reply : COULD_NOT_ANSWER,
-      handover: result.handoff ? await this.passOn(result.turnId) : 'none',
+      handover,
     };
   }
 
@@ -66,6 +83,7 @@ export class SupportChatService {
     const mine = { id: turnId, organizationId: user.organizationId, userId: user.id, channel: 'in_app' };
     const { count } = await this.prisma.agentTurn.updateMany({ where: mine, data: { helped } });
     if (count === 0) throw new NotFoundException('Question not found');
+    this.analytics?.capture(user.organizationId, 'support_chat_feedback', { roles: user.roles, helped });
     if (helped) return { handover: 'none' };
     // Keeps the agent's own reason when it had already handed this one over.
     await this.prisma.agentTurn.updateMany({ where: { ...mine, handoff: false }, data: { handoff: true, handoffReason: 'The customer said the answer did not help' } });

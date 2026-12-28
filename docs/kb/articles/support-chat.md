@@ -54,3 +54,5 @@ Check the internet connection and try again. If it keeps happening, email suppor
 - The team is told through `support-handover.service.ts` (WhatsApp template `support_handover_v1`).
 - `SUPPORT_CHAT_DAILY_LIMIT` counts `agent_turns` with channel `in_app` in the last 24 hours. There is also a
   limit of 10 questions a minute.
+- PostHog events: `support_chat_opened` (app), `support_chat_answered`, `support_chat_feedback` and
+  `support_chat_limit_reached` (API), with the person's roles and never the question or answer.
