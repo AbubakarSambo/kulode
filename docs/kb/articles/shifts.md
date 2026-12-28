@@ -93,6 +93,9 @@ store credit, the email shows **Store credit issued**, unless the sale was paid 
 comes off **Paid from wallet** instead. The WhatsApp message has no spare line, so it only shows the lower
 total sales.
 
+If any menu items priced in US dollars were sold, the shift email lists them under **US dollar items (not in the
+figures above)**. The WhatsApp message and the shift report show naira only.
+
 ## Troubleshooting
 
 **"A shift is already open for this organization"**

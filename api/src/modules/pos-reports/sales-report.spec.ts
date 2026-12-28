@@ -21,6 +21,16 @@ const order = (hour: number, lines: ReportLine[], extra: Partial<ReportOrder> = 
 });
 
 describe('buildSalesReport', () => {
+  it('reports dollar items on their own and in no naira figure', () => {
+    const pass = { ...line('pass', 'Lounge', 'OTHER', 2, 0), usdAmount: 40 };
+    const input = { voids: [], catalog: [], staffNames: new Map() };
+    const r = buildSalesReport({ ...input, orders: [order(8, [pass, line('rice', 'Mains', 'FOOD', 1, 3000)]), order(9, [pass])] });
+    expect(r.usdItems).toEqual({ total: 80, quantity: 4, items: [{ name: 'PASS', quantity: 4, amount: 80 }] });
+    expect(r.headline.grossSales).toBe(3000);
+    expect(r.payments.total).toBe(3000);
+    expect(buildSalesReport({ ...input, orders: [order(8, [line('rice', 'Mains', 'FOOD', 1, 3000)])] }).usdItems.items).toEqual([]);
+  });
+
   const orders = [
     order(8, [line('rice', 'Mains', 'FOOD', 2, 6000), line('coke', 'Cold Drinks', 'DRINK', 1, 1000)]),
     order(13, [line('rice', 'Mains', 'FOOD', 1, 3000)], { discountAmount: 500, staffId: 'u2', orderType: 'Takeaway' }),

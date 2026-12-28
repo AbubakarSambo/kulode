@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import * as PDFDocument from 'pdfkit';
+import { formatUsd, usdLineAmount, usdTotal } from './usd-amount';
 
 interface OrderReceiptData {
   receiptNumber: string;
@@ -8,7 +9,7 @@ interface OrderReceiptData {
   source: string;
   table?: { name: string } | null;
   customer?: { name: string; phone?: string | null } | null;
-  items: Array<{ name: string; quantity: number; unitPrice: number; amount: number; notes?: string | null }>;
+  items: Array<{ name: string; quantity: number; unitPrice: number; amount: number; usdUnitPrice?: number | null; notes?: string | null }>;
   subtotal: number;
   taxAmount: number;
   total: number;
@@ -105,7 +106,7 @@ export class OrderReceiptPdfService {
       const nameH = doc.heightOfString(item.name, { width: nameW });
       doc.text(item.name, MARGIN, y, { width: nameW });
       doc.text(String(item.quantity), qtyX, y, { width: qtyW, align: 'right' });
-      doc.text(this.formatNumber(item.amount), amtX, y, { width: amtW, align: 'right' });
+      doc.text(item.usdUnitPrice != null ? formatUsd(usdLineAmount(item)) : this.formatNumber(item.amount), amtX, y, { width: amtW, align: 'right' });
       doc.y = y + Math.max(nameH, doc.currentLineHeight()) + 2;
       if (item.notes) {
         doc.fontSize(7).fillColor('#555').text(item.notes, MARGIN + 6, doc.y, { width: nameW - 6 });
@@ -134,6 +135,8 @@ export class OrderReceiptPdfService {
     doc.moveDown(0.3);
     doc.font('Helvetica-Bold').fontSize(10);
     this.row(doc, width, 'TOTAL', money(receipt.total));
+    const usd = usdTotal(receipt.items);
+    if (usd > 0) this.row(doc, width, 'US DOLLAR TOTAL', formatUsd(usd));
     doc.font('Helvetica').fontSize(8);
     this.divider(doc, width);
 

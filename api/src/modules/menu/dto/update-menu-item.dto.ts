@@ -19,6 +19,12 @@ export class UpdateMenuItemDto {
   @Min(0)
   price?: number;
 
+  @ApiPropertyOptional({ example: 20, description: 'Price in US dollars, for an item not charged in naira (price must then be 0). Null clears it.' })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  usdPrice?: number | null;
+
   @ApiPropertyOptional({ type: [String] })
   @IsOptional()
   @IsArray()

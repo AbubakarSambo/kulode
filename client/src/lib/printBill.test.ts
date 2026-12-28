@@ -31,13 +31,13 @@ describe('printBill closing message', () => {
     document.body.innerHTML = ''
   })
 
-  const html = (receiptFooterMessage?: string) => {
+  const html = (receiptFooterMessage?: string, items: unknown[] = []) => {
     document.body.innerHTML = ''
     printBill({
       receiptNumber: 'ORD-1',
       createdAt: '2026-11-11T12:00:00.000Z',
       source: 'DINE_IN',
-      items: [],
+      items,
       payments: [],
       subtotal: 0,
       total: 0,
@@ -57,5 +57,10 @@ describe('printBill closing message', () => {
     const out = html('See you <soon>')
     expect(out).toContain('See you &lt;soon&gt;')
     expect(out).not.toContain('Thank you for dining with us!')
+  })
+
+  it('prints a dollar total only when something is priced in dollars', () => {
+    expect(html(undefined, [{ name: 'Lounge Pass', quantity: 2, unitPrice: 0, amount: 0, usdUnitPrice: 20 }])).toMatch(/US dollar total.*\$40/)
+    expect(html(undefined, [{ name: 'Juice', quantity: 1, unitPrice: 0, amount: 0 }])).not.toContain('US dollar')
   })
 })

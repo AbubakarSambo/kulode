@@ -41,6 +41,19 @@ const textLines = (escpos: string) =>
     .filter((line) => line.length > 0);
 
 describe('formatBillEscPos', () => {
+  it('prints a dollar item in dollars, with its own total beside the naira one', () => {
+    const items = [
+      { name: 'Lounge Pass', quantity: 2, unitPrice: 0, amount: 0, usdUnitPrice: 20 },
+      { name: 'Juice', quantity: 1, unitPrice: 5000, amount: 5000 },
+    ];
+    const lines = textLines(formatBillEscPos(receipt({ items, subtotal: 5000, total: 5000, vatApplied: false })));
+    expect(lines.find((l) => l.startsWith('2 x Lounge Pass'))).toMatch(/ \$40\.00$/);
+    expect(lines).toContain('    $20.00 each');
+    expect(lines.find((l) => l.startsWith('TOTAL'))).toMatch(/NGN 5,000\.00$/);
+    expect(lines.find((l) => l.startsWith('US DOLLAR TOTAL'))).toMatch(/ \$40\.00$/);
+    expect(textLines(formatBillEscPos(receipt())).join()).not.toContain('US DOLLAR');
+  });
+
   it('prints an unpaid order as a pro forma receipt with the bank details', () => {
     const lines = textLines(formatBillEscPos(receipt()));
 

@@ -1308,6 +1308,25 @@ screen's category tabs, and its tag no longer shows on items. But:
   automatically for each portion of a dish.
 - **Deleting an item** removes it for good. Past orders and receipts keep its name and price.
 
+### Items priced in US dollars
+
+For something charged at a flat dollar fee that someone else pays you for later, such as an airport lounge pass:
+edit the item, change the currency beside **Price** from **₦ Naira** to **$ US dollars** and enter the amount.
+
+- An item is priced in naira **or** in dollars, not both. TariOne doesn't convert between them; there's no exchange
+  rate.
+- The Sell screen, bill and receipt show it in dollars. If the bill also has naira items, it shows two totals: the
+  naira **Total** and a **US dollar total**.
+- **Nothing is collected for it at the till.** Only the naira total is paid. A bill with only dollar items closes with
+  no payment taken. TariOne doesn't record a guest paying in dollars, or whether the pass company has paid you.
+- VAT, service charge and discounts don't apply to it.
+- The **Sales report** counts and totals dollar items on their own (see `reports-dashboard-business-day.md`), and so
+  does the shift email. They're in no naira figure. The Dashboard, the WhatsApp shift report and the Orders list show
+  naira only.
+- Each sale keeps the dollar price it was sold at. Sales made before the dollar price was set aren't counted in
+  dollars.
+- It can't be ordered online.
+
 ### Item detail page
 
 Opening an item shows how it's selling (times ordered, revenue, last ordered, recent orders) and its price
@@ -1331,7 +1350,7 @@ Quantities are in the stock item's own unit; there's no conversion between units
 **Menu** → **Import CSV**. Columns: **Name** (required), **Description**, **Price** (required),
 **Categories**.
 
-- Prices can be written as "1,200.00" or "₦1,200".
+- Prices can be written as "1,200.00" or "₦1,200". Write a US dollar price as "$20".
 - Several categories go in one cell separated by `;` or `/` (for example `Starters;Mains`).
 - Categories that don't exist yet are created.
 - Import only adds items. It doesn't update existing ones; a row whose name already exists fails.
@@ -1938,6 +1957,9 @@ closed while offline. The point is that a card or transfer isn't recorded as cas
 
 If the order has nothing to pay, or is already paid, closing it just records it as served.
 
+**US dollar items** (such as a lounge pass, see `menu-and-categories.md`) show in dollars with their own **US dollar
+total**. Only the naira total is paid here; a bill with only dollar items has nothing to pay, so it just closes.
+
 **Moniepoint payment waiting.** On a business connected to Moniepoint, Close & Pay also shows any Moniepoint
 card payment or transfer from the last **12 hours** that Tarione couldn't match to an order and that is
 within **₦50** of the amount about to be paid (and not more than ₦50 above what the order still owes). Each
@@ -2185,6 +2207,8 @@ Moving items between orders or merging bills does not print new dockets.
 
 ## How bills print
 
+Items priced in US dollars print in dollars, with a **US dollar total** under the naira total.
+
 The closing line on bills and receipts can be changed under Settings → Organization → **Receipt Message**
 (see `organization-settings.md`).
 
@@ -2356,6 +2380,9 @@ Gross and net sales with a comparison, a breakdown by department, category and i
 dayparts, order types, payments, staff, and a **controls** block with voids and discounts (and, for retail, returns: goods taken back that period, counted on the day they came back and taken off net sales and VAT). Can be downloaded
 as CSV or printed (**Print / PDF**).
 
+- **US dollar items**: menu items priced in dollars get their own section (quantity and dollar total), shown only when
+  some were sold. They're in the CSV too. They still count as orders and items sold, but add
+  nothing to naira sales.
 - Each sale counts once. If an item is in several categories, it's counted under the **most specific** one
   (the category with the fewest items).
 - The comparison: a month is compared with the same dates last month; a day or a week with the same
@@ -2572,6 +2599,9 @@ or by transfer lowers that method's expected amount, so the cash count still bal
 store credit, the email shows **Store credit issued**, unless the sale was paid from the wallet, in which case it
 comes off **Paid from wallet** instead. The WhatsApp message has no spare line, so it only shows the lower
 total sales.
+
+If any menu items priced in US dollars were sold, the shift email lists them under **US dollar items (not in the
+figures above)**. The WhatsApp message and the shift report show naira only.
 
 ## Troubleshooting
 
@@ -3188,6 +3218,7 @@ Status: 400 bad request, 401 not signed in, 403 not allowed, 404 not found, 409 
 | Menu item not found | 404 |  |  |
 | One or more inventory items not found | 404 |  |  |
 | One or more menu categories not found | 404 |  |  |
+| Price an item in naira or in US dollars, not both | 400 |  |  |
 | That takeout pack is not on your menu | 400 |  |  |
 
 ## moniepoint

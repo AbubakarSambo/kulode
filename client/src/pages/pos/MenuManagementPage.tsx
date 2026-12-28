@@ -16,6 +16,7 @@ import { menuCategoriesApi, menuItemsApi, printersApi } from '@/api'
 import { UnprintedItemsNotice } from '@/components/pos/UnprintedItemsNotice'
 import { unprintedMenuItems } from '@/lib/printRouting'
 import { formatCurrency, cn } from '@/lib/utils'
+import { formatItemPrice, parseMenuPrice } from '@/lib/usd'
 import type { MenuItem } from '@/types'
 import { InventoryIcon } from '@/components/ui/CustomIcons'
 import { useAuthStore } from '@/stores/auth'
@@ -25,14 +26,19 @@ import { can } from '@/lib/permissions'
 const itemSchema = z.object({
   name: z.string().min(1, 'Name is required'),
   description: z.string().optional(),
-  price: z.number().min(0, 'Price must be 0 or greater'),
+  price: z.number({ error: 'Enter a price' }).min(0, 'Price must be 0 or greater'),
+  currency: z.enum(['NGN', 'USD']),
   categoryIds: z.array(z.string()),
   durationMinutes: z.number().min(0, 'Duration must be 0 or greater').optional(),
   // Empty = no pack; otherwise the id of the pack menu item
   packChoice: z.string().optional(),
-})
+}).refine((d) => d.currency === 'NGN' || d.price > 0, { path: ['price'], message: 'Enter the price in US dollars' })
 
 type ItemFormData = z.infer<typeof itemSchema>
+
+// A dollar item has no naira price, so its dollars never land in a naira total
+const priceFields = (price: number, currency: 'NGN' | 'USD') =>
+  currency === 'USD' ? { price: 0, usdPrice: price } : { price, usdPrice: null }
 
 const packFields = (choice: string | undefined) => ({ takeoutPackId: choice || null })
 
@@ -115,12 +121,12 @@ export function MenuManagementPage() {
   const selectedCategoryIds = itemForm.watch('categoryIds') ?? []
 
   const saveItem = useMutation({
-    mutationFn: ({ packChoice, ...data }: ItemFormData) => {
-      const body = { ...data, ...packFields(packChoice) }
+    mutationFn: ({ packChoice, price, currency, ...data }: ItemFormData) => {
+      const body = { ...data, ...priceFields(price, currency), ...packFields(packChoice) }
       return editingItem ? menuItemsApi.update(editingItem.id, body) : menuItemsApi.create(body)
     },
     onSuccess: (_saved, data) => {
-      posthog.capture(editingItem ? 'pos_menu_item_updated' : 'pos_menu_item_created', { zero_price: Number(data.price) === 0 })
+      posthog.capture(editingItem ? 'pos_menu_item_updated' : 'pos_menu_item_created', { zero_price: Number(data.price) === 0, currency: data.currency })
       queryClient.invalidateQueries({ queryKey: ['menu-items'] })
       toast.success(editingItem ? 'Item updated' : 'Item created')
       setItemModalOpen(false)
@@ -210,7 +216,7 @@ export function MenuManagementPage() {
 
   const openNewItem = () => {
     setEditingItem(null)
-    itemForm.reset({ name: '', description: '', price: undefined, categoryIds: [], durationMinutes: undefined, packChoice: '' })
+    itemForm.reset({ name: '', description: '', price: undefined, currency: 'NGN', categoryIds: [], durationMinutes: undefined, packChoice: '' })
     setItemModalOpen(true)
   }
 
@@ -219,7 +225,8 @@ export function MenuManagementPage() {
     itemForm.reset({
       name: item.name,
       description: item.description ?? '',
-      price: item.price,
+      price: Number(item.usdPrice ?? item.price),
+      currency: item.usdPrice != null ? 'USD' : 'NGN',
       categoryIds: item.categories.map((c) => c.id),
       durationMinutes: item.durationMinutes,
       packChoice: item.takeoutPackId ?? '',
@@ -373,7 +380,7 @@ export function MenuManagementPage() {
                       <p className="mt-0.5 truncate text-sm text-muted-foreground">{item.description}</p>
                     )}
                   </div>
-                  <span className="shrink-0 font-semibold text-foreground">{formatCurrency(item.price)}</span>
+                  <span className="shrink-0 font-semibold text-foreground">{formatItemPrice(item.price, item.usdPrice)}</span>
                   <Badge variant={item.ingredients.length > 0 ? 'secondary' : 'warning'} className="shrink-0 gap-1">
                     <CookingPot className="h-3 w-3" />
                     {item.ingredients.length > 0
@@ -489,7 +496,7 @@ export function MenuManagementPage() {
                     {canManage && <FoodCostBadge item={item} />}
                   </div>
                   <div className="mt-auto flex items-center justify-between pt-3">
-                    <span className="text-lg font-bold text-foreground">{formatCurrency(item.price)}</span>
+                    <span className="text-lg font-bold text-foreground">{formatItemPrice(item.price, item.usdPrice)}</span>
                     {canManage ? (
                       <button
                         onClick={(e) => {
@@ -529,8 +536,33 @@ export function MenuManagementPage() {
             <Textarea {...itemForm.register('description')} placeholder="Optional" />
           </div>
           <div>
-            <Label>Price (NGN)</Label>
-            <Input type="number" step="0.01" placeholder="0.00" {...itemForm.register('price', { valueAsNumber: true })} />
+            <Label htmlFor="menu-item-price">Price</Label>
+            <div className="flex gap-2">
+              <select
+                aria-label="Currency"
+                className="h-11 shrink-0 rounded-md border border-border bg-card px-3 text-sm text-foreground"
+                {...itemForm.register('currency')}
+              >
+                <option value="NGN">₦ Naira</option>
+                <option value="USD">$ US dollars</option>
+              </select>
+              <div className="min-w-0 flex-1">
+                <Input
+                  id="menu-item-price"
+                  type="number"
+                  step="0.01"
+                  placeholder="0.00"
+                  error={itemForm.formState.errors.price?.message}
+                  {...itemForm.register('price', { valueAsNumber: true })}
+                />
+              </div>
+            </div>
+            {itemForm.watch('currency') === 'USD' && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                For items someone else pays you for later, like a lounge pass. Shown in dollars on bills and in the Sales
+                Report, kept out of naira totals, and never sold online.
+              </p>
+            )}
           </div>
           <div>
             <Label>Prep time (minutes, optional)</Label>
@@ -629,10 +661,8 @@ export function MenuManagementPage() {
         sampleFilename="menu-items-sample.csv"
         sampleRows={CSV_SAMPLE_ROWS}
         onImportRow={async (row) => {
-          // Accept price formats like "1,200.00" or "₦1,200" — strip everything but digits/dot/minus.
-          const cleanedPrice = row.price.replace(/[^0-9.-]/g, '')
-          const price = Number(cleanedPrice)
-          if (cleanedPrice === '' || Number.isNaN(price)) throw new Error(`Invalid price "${row.price}"`)
+          // Accepts "1,200.00", "₦1,200" and, for a dollar item, "$20"
+          const price = parseMenuPrice(row.price)
 
           // Categories may be semicolon- or slash-separated (e.g. a flattened "Bar / Cold Drinks" path).
           const categoryNames = row.categories
@@ -655,7 +685,7 @@ export function MenuManagementPage() {
           await menuItemsApi.create({
             name: row.name,
             description: row.description || undefined,
-            price,
+            ...price,
             categoryIds,
           })
         }}

@@ -1,6 +1,8 @@
 // Builds a customer bill / receipt as raw ESC/POS text for a thermal printer — the print-agent
 // counterpart of the browser-printed bill in client/src/lib/printBill.ts, laid out the same way.
 
+import { formatUsd, usdLineAmount, usdTotal } from '../orders/usd-amount';
+
 export interface BillReceipt {
   receiptNumber: string;
   createdAt: Date | string;
@@ -10,7 +12,7 @@ export interface BillReceipt {
   customer?: { name: string; phone?: string | null } | null;
   loyalty?: { toNextReward: number | null; rewardsAvailable: number } | null;
   waiter?: { firstName: string; lastName: string } | null;
-  items: Array<{ name: string; quantity: number; unitPrice: number; amount: number; notes?: string | null }>;
+  items: Array<{ name: string; quantity: number; unitPrice: number; amount: number; usdUnitPrice?: number | null; notes?: string | null }>;
   subtotal: number;
   total: number;
   deliveryFee?: number;
@@ -185,8 +187,9 @@ export function formatBillEscPos(receipt: BillReceipt, paperWidthMm = 80): strin
   out.push(CENTER, BOLD_ON, `${title}\n`, BOLD_OFF, LEFT, '\n');
 
   for (const item of receipt.items) {
-    out.push(BOLD_ON, row(`${item.quantity} x ${item.name}`, money(item.amount), width), BOLD_OFF);
-    if (item.quantity > 1) out.push(`    ${money(item.unitPrice)} each\n`);
+    const usd = item.usdUnitPrice != null;
+    out.push(BOLD_ON, row(`${item.quantity} x ${item.name}`, usd ? formatUsd(usdLineAmount(item)) : money(item.amount), width), BOLD_OFF);
+    if (item.quantity > 1) out.push(`    ${usd ? formatUsd(item.usdUnitPrice!) : money(item.unitPrice)} each\n`);
     if (item.notes) out.push(...wrap(ascii(item.notes), width - 4).map((line) => `    ${line}\n`));
   }
 
@@ -221,6 +224,8 @@ export function formatBillEscPos(receipt: BillReceipt, paperWidthMm = 80): strin
     out.push(row(receipt.deliveryAreaName ? `Delivery - ${receipt.deliveryAreaName}`.slice(0, width - 12) : 'Delivery', money(receipt.deliveryFee), width));
   }
   out.push(BOLD_ON, DOUBLE_HEIGHT_ON, row('TOTAL', `${currency} ${money(receipt.total)}`, width), DOUBLE_HEIGHT_OFF, BOLD_OFF);
+  const usdDue = usdTotal(receipt.items);
+  if (usdDue > 0) out.push(BOLD_ON, row('US DOLLAR TOTAL', formatUsd(usdDue), width), BOLD_OFF);
 
   const hasBankDetails = !!(org.receiptBankName || org.receiptBankAccountNumber || org.receiptBankAccountName);
   if (isPaid) {
