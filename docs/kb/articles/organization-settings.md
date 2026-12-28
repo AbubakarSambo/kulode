@@ -33,7 +33,7 @@ These numbers also get late online-order alerts if no other number is set.
 ## Taxes and charges (POS and invoices)
 
 - **Enable VAT** with **VAT Rate (%)**: applies to invoices and POS orders. It can be turned off for a single
-  order on the order screen.
+  order on the order screen, or for a single sale on a shop's **Sell** page.
 - **Enable Entertainment Tax** with its rate: a second tax on POS orders (for example a state consumption
   tax). Waiters can turn it off for a single order.
 - **Enable Service Charge** with its rate: a service fee on POS orders, shown separately from taxes on

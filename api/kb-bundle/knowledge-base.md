@@ -575,8 +575,8 @@ These explain most "I can't find X" questions, so the bot needs them before anyt
 ## 2. Selling (POS)
 
 - **Sell screen** (`Sell`): build an order, pick table, order type, customer, waiter. Restaurant mode.
-- **Retail checkout** (`Sell`, retail mode): scan or search, checkout, per-product VAT (standard, zero-rated,
-  exempt).
+- **Retail checkout** (`Sell`, retail mode): scan or search, checkout. VAT can be left off a whole sale;
+  there's no per-product VAT.
 - **Return items** (retail): on a paid retail sale, take goods back with no time limit. Cashier and up, a
   Cashier needs a supervisor PIN. Items go back on the shelf or are written off; money goes back as cash, the
   original method or store credit. See `orders-and-bills.md`.
@@ -2042,7 +2042,7 @@ These numbers also get late online-order alerts if no other number is set.
 ## Taxes and charges (POS and invoices)
 
 - **Enable VAT** with **VAT Rate (%)**: applies to invoices and POS orders. It can be turned off for a single
-  order on the order screen.
+  order on the order screen, or for a single sale on a shop's **Sell** page.
 - **Enable Entertainment Tax** with its rate: a second tax on POS orders (for example a state consumption
   tax). Waiters can turn it off for a single order.
 - **Enable Service Charge** with its rate: a service fee on POS orders, shown separately from taxes on
@@ -2413,7 +2413,8 @@ Everyone who can sell (Cashier, Waiter, Supervisor and up, Staff). Products come
 
 1. **Scan a barcode, or type an item name**. Each product shows its code and how many are in stock.
 2. Adjust quantities in the cart. Subtotal and Total update as you go (VAT and service charge follow the
-   business's settings).
+   business's settings). If the business charges VAT, there's a **VAT** tick box above the total: untick it to
+   leave VAT off this sale.
 3. Choose a payment method and charge. **One method per sale** (no split payment at the retail till).
 4. "Sale complete", and the receipt prints.
 
@@ -2426,6 +2427,17 @@ Messages while scanning:
 | "(item) has no sell price set — add one in Catalog before selling it" | Add a Sell Price in Catalog |
 
 Out-of-stock products can still be sold; stock goes below zero (see `inventory.md`).
+
+## Leaving VAT off a sale
+
+- Untick **VAT** above the total. It shows once there's something in the cart, and only if **Enable VAT** is on in
+  Settings → Organization. Anyone who can sell can untick it.
+- It covers the **whole sale**, not one product. For a mix of products with and without VAT, ring them up as two
+  sales. There's no per-product VAT setting.
+- It's for that sale only: the next sale has VAT on again.
+- A held sale remembers it: recalled at any till, VAT is still off.
+- It can't be changed after charging.
+- To stop charging VAT on every sale, an admin turns off **Enable VAT** in Settings → Organization.
 
 ## Paying from a customer's wallet
 
@@ -2467,7 +2479,8 @@ The sale went through. Check the receipt printer (see `printing.md`) and reprint
 It may have expired (older than 16 hours), been recalled at another till, or discarded.
 
 **The total is higher than the shelf prices**
-VAT or service charge is switched on for the business; they apply to every sale.
+VAT or service charge is switched on for the business. VAT can be unticked for one sale; service charge applies to
+every sale in a shop.
 </article>
 
 <article path="articles/shifts.md">

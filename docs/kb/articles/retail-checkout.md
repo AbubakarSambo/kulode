@@ -25,7 +25,8 @@ Everyone who can sell (Cashier, Waiter, Supervisor and up, Staff). Products come
 
 1. **Scan a barcode, or type an item name**. Each product shows its code and how many are in stock.
 2. Adjust quantities in the cart. Subtotal and Total update as you go (VAT and service charge follow the
-   business's settings).
+   business's settings). If the business charges VAT, there's a **VAT** tick box above the total: untick it to
+   leave VAT off this sale.
 3. Choose a payment method and charge. **One method per sale** (no split payment at the retail till).
 4. "Sale complete", and the receipt prints.
 
@@ -38,6 +39,17 @@ Messages while scanning:
 | "(item) has no sell price set — add one in Catalog before selling it" | Add a Sell Price in Catalog |
 
 Out-of-stock products can still be sold; stock goes below zero (see `inventory.md`).
+
+## Leaving VAT off a sale
+
+- Untick **VAT** above the total. It shows once there's something in the cart, and only if **Enable VAT** is on in
+  Settings → Organization. Anyone who can sell can untick it.
+- It covers the **whole sale**, not one product. For a mix of products with and without VAT, ring them up as two
+  sales. There's no per-product VAT setting.
+- It's for that sale only: the next sale has VAT on again.
+- A held sale remembers it: recalled at any till, VAT is still off.
+- It can't be changed after charging.
+- To stop charging VAT on every sale, an admin turns off **Enable VAT** in Settings → Organization.
 
 ## Paying from a customer's wallet
 
@@ -79,7 +91,8 @@ The sale went through. Check the receipt printer (see `printing.md`) and reprint
 It may have expired (older than 16 hours), been recalled at another till, or discarded.
 
 **The total is higher than the shelf prices**
-VAT or service charge is switched on for the business; they apply to every sale.
+VAT or service charge is switched on for the business. VAT can be unticked for one sale; service charge applies to
+every sale in a shop.
 
 ## Internal notes (not for customers)
 
@@ -87,4 +100,5 @@ VAT or service charge is switched on for the business; they apply to every sale.
   order with source "Retail Sale" then closes it with one payment method.
 - `api/src/modules/held-sales/held-sales.service.ts`: `HELD_SALE_TTL_HOURS` 16 (swept when the list is
   opened), `MAX_HELD_PER_ORG` 50, HELD → RECALLED conditional update.
-- VAT is org-wide: there's no per-product VAT exemption.
+- VAT is per sale (`applyVat` on the order and on `held_sales`). `InventoryItem.vatCategory` exists but nothing reads it
+  at checkout, and no screen sets it (the inventory API and the demo data do).

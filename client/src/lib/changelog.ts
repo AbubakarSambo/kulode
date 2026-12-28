@@ -13,6 +13,20 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.23.0': {
+    version: '1.23.0',
+    date: '2026-12-28',
+    title: 'Leave VAT Off a Shop Sale',
+    type: 'minor',
+    features: [
+      {
+        title: 'VAT Tick Box for Shops and Pharmacies',
+        description:
+          'Selling something that should not carry VAT? Untick VAT above the total to leave it off that sale. The next sale has VAT on again, and a held sale remembers your choice.',
+        tag: 'New Feature',
+      },
+    ],
+  },
   '1.22.1': {
     version: '1.22.1',
     date: '2026-12-27',
