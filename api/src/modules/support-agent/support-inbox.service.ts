@@ -48,7 +48,7 @@ export class SupportInboxService {
     });
     const users = await this.prisma.user.findMany({
       where: { id: { in: [...new Set(turns.flatMap((t) => t.userId ?? []))] } },
-      select: { id: true, organizationId: true, firstName: true, lastName: true, phone: true },
+      select: { id: true, organizationId: true, firstName: true, lastName: true, phone: true, roles: true },
     });
 
     const chats = ids.map((conversationId) => {
@@ -58,7 +58,7 @@ export class SupportInboxService {
         conversationId,
         organizationId: own[0].organizationId,
         business: own[0].organization?.name ?? 'Unknown business',
-        askedBy: user ? { name: `${user.firstName} ${user.lastName}`.trim(), phone: user.phone } : null,
+        askedBy: user ? { name: `${user.firstName} ${user.lastName}`.trim(), phone: user.phone, roles: user.roles } : null,
         turns: own.map((t) => ({
           id: t.id,
           reference: t.id.slice(0, 8),

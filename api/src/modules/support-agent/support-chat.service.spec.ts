@@ -12,7 +12,8 @@ describe('SupportChatService', () => {
   const prisma = { organization: { findUnique: jest.fn() }, agentTurn: { count: jest.fn(), updateMany: jest.fn() } };
   const agent = { draft: jest.fn() };
   const handover = { alert: jest.fn() };
-  const service = new SupportChatService(prisma as any, agent as any, handover as any);
+  const analytics = { capture: jest.fn() };
+  const service = new SupportChatService(prisma as any, agent as any, handover as any, analytics as any);
   const saved = { ...process.env };
 
   beforeEach(() => {
@@ -110,5 +111,20 @@ describe('SupportChatService', () => {
     prisma.agentTurn.updateMany.mockResolvedValue({ count: 0 });
     await expect(service.feedback(USER, 'someone-elses', false)).rejects.toBeInstanceOf(NotFoundException);
     expect(handover.alert).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts answers, feedback and the limit by role, without the question or the answer', async () => {
+    const secret = 'my private question';
+    await service.ask(USER, { question: secret, conversationId: 'c1' });
+    expect(analytics.capture).toHaveBeenLastCalledWith('org-1', 'support_chat_answered', {
+      roles: ['ADMIN'], needs_person: false, handover: 'none', reply_shown: true, confidence: 'high', tools_used: ['x'], follow_up: true, latency_ms: expect.any(Number),
+    });
+    await service.feedback(USER, 't1', false);
+    expect(analytics.capture).toHaveBeenLastCalledWith('org-1', 'support_chat_feedback', { roles: ['ADMIN'], helped: false });
+    prisma.agentTurn.count.mockResolvedValue(SUPPORT_CHAT_DAILY_LIMIT);
+    await expect(service.ask(USER, { question: secret })).rejects.toMatchObject({ status: 429 });
+    expect(analytics.capture).toHaveBeenLastCalledWith('org-1', 'support_chat_limit_reached', { roles: ['ADMIN'], limit: SUPPORT_CHAT_DAILY_LIMIT });
+    expect(analytics.capture).toHaveBeenCalledTimes(3);
+    expect(JSON.stringify(analytics.capture.mock.calls)).not.toMatch(/private question|Tick the category|secret/);
   });
 });

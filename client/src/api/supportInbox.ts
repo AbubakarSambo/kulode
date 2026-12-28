@@ -23,7 +23,7 @@ export interface SupportChatThread {
   conversationId: string
   organizationId: string | null
   business: string
-  askedBy: { name: string; phone: string | null } | null
+  askedBy: { name: string; phone: string | null; roles?: string[] } | null
   turns: SupportChatTurn[]
 }
 

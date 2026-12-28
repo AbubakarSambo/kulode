@@ -4,6 +4,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { Loader2, MessageCircleQuestion, Send, X } from 'lucide-react'
 import { useAuthStore } from '@/stores/auth'
 import { can } from '@/lib/permissions'
+import { posthog } from '@/lib/posthog'
 import { supportChatApi, type SupportChatReply, type SupportHandover } from '@/api/supportChat'
 
 const MAX_QUESTION = 2000
@@ -43,7 +44,10 @@ export function SupportChat() {
       {!open && !selling && (
         <button
           type="button"
-          onClick={() => setOpen(true)}
+          onClick={() => {
+            setOpen(true)
+            posthog.capture('support_chat_opened', { page: pathname })
+          }}
           aria-label="Open support chat"
           className="fixed bottom-[calc(7rem+env(safe-area-inset-bottom))] right-4 z-40 flex h-12 items-center gap-2 rounded-full bg-gradient-to-br from-[#0037b0] to-[#1d4ed8] px-5 text-sm font-semibold text-white shadow-[0px_12px_32px_rgba(0,55,176,0.08)] hover:brightness-110 lg:bottom-6 lg:right-6"
         >
