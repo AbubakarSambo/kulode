@@ -26,6 +26,8 @@ export interface RecalledSale {
   id: string
   label: string | null
   customerId: string | null
+  // Missing from an API that predates the VAT tick box; treat as true
+  applyVat?: boolean
   lines: RecalledLine[]
 }
 
@@ -33,6 +35,7 @@ export interface HoldSaleData {
   items: { inventoryItemId: string; quantity: number }[]
   label?: string
   customerId?: string
+  applyVat?: boolean
 }
 
 export const heldSalesApi = {

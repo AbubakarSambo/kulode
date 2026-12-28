@@ -223,8 +223,17 @@ export function RetailCheckoutPage() {
     setCart((prev) => prev.filter((line) => line.inventoryItemId !== inventoryItemId))
   }
 
+  // VAT can be left off one sale, as on the restaurant order screen. An empty cart is a new sale, so
+  // VAT comes back on: one sale without VAT must never carry over to the next customer.
+  const [applyVat, setApplyVat] = useState(true)
+  const cartIsEmpty = cart.length === 0
+  useEffect(() => {
+    if (cartIsEmpty) setApplyVat(true)
+  }, [cartIsEmpty])
+  const canToggleVat = !!organization?.vatEnabled && !cartIsEmpty
+
   const subtotal = cart.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0)
-  const { vatAmount, entertainmentTaxAmount, serviceChargeAmount, total } = computeOrderCharges(subtotal, organization)
+  const { vatAmount, entertainmentTaxAmount, serviceChargeAmount, total } = computeOrderCharges(subtotal, organization, applyVat)
 
   const pickWalletCustomer = (customerId: string) => {
     setWalletCustomer(customersPage?.data.find((c) => c.id === customerId) ?? null)
@@ -272,6 +281,7 @@ export function RetailCheckoutPage() {
       await heldSalesApi.hold({
         items: cart.map((line) => ({ inventoryItemId: line.inventoryItemId, quantity: line.quantity })),
         ...(walletCustomer && { customerId: walletCustomer.id }),
+        ...(!applyVat && { applyVat: false }),
       })
       posthog.capture('pos_retail_sale_held', { item_count: cart.reduce((n, l) => n + l.quantity, 0) })
       setCart([])
@@ -307,6 +317,8 @@ export function RetailCheckoutPage() {
           unitPrice: line.unitPrice,
         })),
       )
+      // Nothing left to sell means the cart is still empty, so the next sale starts fresh
+      if (sellable.length > 0) setApplyVat(recalled.applyVat ?? true)
       const repriced = sellable.filter((line) => line.priceChanged)
       if (dropped.length > 0) {
         toast.error(`No longer sellable, left out: ${dropped.map((l) => l.name).join(', ')}`)
@@ -373,6 +385,7 @@ export function RetailCheckoutPage() {
         source: 'Retail Sale',
         items: cart.map((line) => ({ inventoryItemId: line.inventoryItemId, quantity: line.quantity })),
         ...(isWallet && walletCustomer && { customerId: walletCustomer.id }),
+        ...(!applyVat && { applyVat: false }),
       })
       if ('__offlinePending' in order) {
         toast.success('No connection — sale queued and will sync automatically')
@@ -591,17 +604,28 @@ export function RetailCheckoutPage() {
       </div>
 
       <div className="border-t border-outline-variant/20 bg-surface-container-lowest p-4 sm:p-6 space-y-3">
-        {total !== subtotal && (
+        {(total !== subtotal || canToggleVat) && (
           <div className="space-y-1 text-sm text-muted-foreground">
             <div className="flex justify-between">
               <span>Subtotal</span>
               <span>{formatCurrency(subtotal)}</span>
             </div>
-            {vatAmount > 0 && (
-              <div className="flex justify-between">
-                <span>VAT ({Number(organization?.taxRate)}%)</span>
+            {canToggleVat && (
+              <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-2">
+                <span className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={applyVat}
+                    onChange={(e) => {
+                      setApplyVat(e.target.checked)
+                      refocusScanInput()
+                    }}
+                    className="h-5 w-5 cursor-pointer rounded border-gray-300 accent-[#0037b0]"
+                  />
+                  VAT ({Number(organization?.taxRate)}%)
+                </span>
                 <span>{formatCurrency(vatAmount)}</span>
-              </div>
+              </label>
             )}
             {entertainmentTaxAmount > 0 && (
               <div className="flex justify-between">

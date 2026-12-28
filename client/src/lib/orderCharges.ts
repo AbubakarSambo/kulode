@@ -17,9 +17,9 @@ type ChargeSettings = Pick<
 
 const percentOf = (subtotal: number, rate: number) => Math.round(subtotal * (rate / 100) * 100) / 100
 
-export function computeOrderCharges(subtotal: number, org: ChargeSettings | undefined): OrderCharges {
+export function computeOrderCharges(subtotal: number, org: ChargeSettings | undefined, applyVat = true): OrderCharges {
   // Rates arrive as numeric strings (Prisma Decimal over JSON) — coerce before doing maths on them
-  const vatAmount = org?.vatEnabled ? percentOf(subtotal, Number(org.taxRate)) : 0
+  const vatAmount = org?.vatEnabled && applyVat ? percentOf(subtotal, Number(org.taxRate)) : 0
   const entertainmentTaxAmount = org?.entertainmentTaxEnabled ? percentOf(subtotal, Number(org.entertainmentTaxRate)) : 0
   const serviceChargeAmount = org?.serviceChargeEnabled ? percentOf(subtotal, Number(org.serviceChargeRate)) : 0
   return {

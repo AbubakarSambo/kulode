@@ -90,6 +90,7 @@ export class HeldSalesService {
         label: dto.label?.trim() || null,
         items: lines as unknown as Prisma.InputJsonValue,
         customerId: dto.customerId ?? null,
+        applyVat: dto.applyVat ?? true,
       },
     });
     return { id: created.id };
@@ -139,7 +140,7 @@ export class HeldSalesService {
       };
     });
 
-    return { id: row.id, label: row.label, customerId: row.customerId, lines };
+    return { id: row.id, label: row.label, customerId: row.customerId, applyVat: row.applyVat, lines };
   }
 
   /** Throws a held cart away (customer left, wrong cart). Kept as a DISCARDED row for the audit trail. */

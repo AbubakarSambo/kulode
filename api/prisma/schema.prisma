@@ -1752,6 +1752,8 @@ model HeldSale {
   items          Json
   // The wallet customer attached to the cart, if any.
   customerId     String?        @map("customer_id")
+  // false when the cashier had turned VAT off for this sale, so recalling it does not add VAT back.
+  applyVat       Boolean        @default(true) @map("apply_vat")
   status         HeldSaleStatus @default(HELD)
   recalledById   String?        @map("recalled_by")
   settledAt      DateTime?      @map("settled_at")
