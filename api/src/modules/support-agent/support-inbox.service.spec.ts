@@ -17,13 +17,13 @@ describe('SupportInboxService', () => {
     jest.resetAllMocks();
     prisma.agentTurn.groupBy.mockResolvedValue([{ conversationId: 'c1' }]);
     prisma.agentTurn.findMany.mockResolvedValue([turn()]);
-    prisma.user.findMany.mockResolvedValue([{ id: 'u1', firstName: 'Ada', lastName: 'Test', phone: null }]);
+    prisma.user.findMany.mockResolvedValue([{ id: 'u1', firstName: 'Ada', lastName: 'Test', phone: null, roles: ['WAITER'] }]);
   });
 
   it('returns whole chats with who asked and what was checked in plain words', async () => {
     const r = await service.list({});
     expect(r.hasMore).toBe(false);
-    expect(r.chats[0]).toMatchObject({ business: 'Test Kitchen', askedBy: { name: 'Ada Test' }, turns: [{ reference: 'abcd1234', question: 'q', answer: 'a', checks: ['Printing: agent offline'] }] });
+    expect(r.chats[0]).toMatchObject({ business: 'Test Kitchen', askedBy: { name: 'Ada Test', roles: ['WAITER'] }, turns: [{ reference: 'abcd1234', question: 'q', answer: 'a', checks: ['Printing: agent offline'] }] });
   });
 
   it('only ever reads in-app chats, whatever the filter', async () => {

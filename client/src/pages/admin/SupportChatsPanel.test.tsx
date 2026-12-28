@@ -12,7 +12,7 @@ const turn = (over: Partial<SupportChatTurn> = {}): SupportChatTurn => ({
   withheld: false, handoff: false, handoffReason: null, alertedAt: null, helped: null, verdict: null, checks: ['Printing: agent offline'], ...over,
 })
 const page = (turns: SupportChatTurn[], hasMore = false) => ({
-  chats: [{ conversationId: 'c1', organizationId: 'o1', business: 'Test Kitchen', askedBy: { name: 'Ada Test', phone: null }, turns }],
+  chats: [{ conversationId: 'c1', organizationId: 'o1', business: 'Test Kitchen', askedBy: { name: 'Ada Test', phone: null, roles: ['CASHIER', 'SUPER_ADMIN'] }, turns }],
   hasMore,
 })
 const onOpen = vi.fn()
@@ -34,7 +34,7 @@ describe('SupportChatsPanel', () => {
     show()
     expect(await screen.findByText('jollof not printing')).toBeInTheDocument()
     expect(screen.getByText('Tick the category.')).toBeInTheDocument()
-    expect(screen.getByText('Ada Test')).toBeInTheDocument()
+    expect(screen.getByText('Ada Test, Cashier and Super Admin')).toBeInTheDocument()
     expect(screen.getByText(/28 Dec.*12:30/)).toBeInTheDocument()
     expect(screen.getByText('Checked: Printing: agent offline')).toBeInTheDocument()
     expect(screen.queryByText(/alerted/i)).not.toBeInTheDocument()

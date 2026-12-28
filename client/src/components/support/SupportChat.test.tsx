@@ -7,6 +7,8 @@ import { useAuthStore } from '@/stores/auth'
 import { SupportChat } from './SupportChat'
 
 const { status, ask, feedback } = vi.hoisted(() => ({ status: vi.fn(), ask: vi.fn(), feedback: vi.fn() }))
+const { capture } = vi.hoisted(() => ({ capture: vi.fn() }))
+vi.mock('@/lib/posthog', () => ({ posthog: { capture } }))
 vi.mock('@/api/supportChat', () => ({ supportChatApi: { status, ask, feedback } }))
 
 const ANSWER = { turnId: 't1', conversationId: 'c1', reply: 'Tick the Rice category.', handover: 'none' as const }
@@ -42,6 +44,14 @@ describe('SupportChat', () => {
   it.each([['MANAGER'], ['CASHIER'], ['WAITER'], ['KITCHEN'], ['STOREKEEPER'], ['STAFF']])('is there for a %s', async (role) => {
     show({ roles: [role] })
     expect(await screen.findByRole('button', { name: 'Open support chat' })).toBeInTheDocument()
+  })
+
+  it('counts an opening, not just being on the page', async () => {
+    show({ path: '/pos/orders' })
+    const button = await screen.findByRole('button', { name: 'Open support chat' })
+    expect(capture).not.toHaveBeenCalled()
+    await userEvent.click(button)
+    expect(capture).toHaveBeenCalledExactlyOnceWith('support_chat_opened', { page: '/pos/orders' })
   })
 
   it('starts empty for the next person on a shared till', async () => {

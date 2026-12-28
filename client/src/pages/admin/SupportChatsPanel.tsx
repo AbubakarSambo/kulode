@@ -107,6 +107,9 @@ export function SupportChatsPanel({ onOpenOrganization }: { onOpenOrganization: 
   )
 }
 
+// STOREKEEPER -> Storekeeper, SUPER_ADMIN -> Super Admin.
+const roleLabel = (role: string) => role.toLowerCase().split('_').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ')
+
 function Chat({ chat, onOpenOrganization }: { chat: SupportChatThread; onOpenOrganization: (id: string) => void }) {
   const { organizationId, askedBy } = chat
   return (
@@ -120,7 +123,7 @@ function Chat({ chat, onOpenOrganization }: { chat: SupportChatThread; onOpenOrg
         >
           {chat.business}
         </button>
-        <span>{askedBy ? [askedBy.name, askedBy.phone].filter(Boolean).join(', ') : 'Person not known'}</span>
+        <span>{askedBy ? [askedBy.name, (askedBy.roles ?? []).map(roleLabel).join(' and '), askedBy.phone].filter(Boolean).join(', ') : 'Person not known'}</span>
       </div>
       <div className="space-y-5">
         {chat.turns.map((turn) => (
