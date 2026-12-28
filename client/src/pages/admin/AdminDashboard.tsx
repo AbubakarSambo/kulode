@@ -383,13 +383,13 @@ export function AdminDashboardPage() {
       />
 
       {/* Tabs Navigation */}
-      <div className="px-6 border-b border-slate-200/50 bg-white">
-        <div className="flex gap-6">
+      <div className="shrink-0 overflow-x-auto border-b border-slate-200/50 bg-white">
+        <div className="flex w-max gap-6 px-6">
           {(['warRoom', 'admins', 'supportChats', 'pos', 'invoicing', 'organizations', 'revenue', 'vendorPayouts', 'userAccess', 'managers', 'wrapped'] as const).map((tab) => (
             <button
               key={tab}
               onClick={() => handleTabChange(tab)}
-              className={`py-4 text-xs font-bold uppercase tracking-wider transition-all relative cursor-pointer min-h-[44px] ${
+              className={`shrink-0 whitespace-nowrap py-4 text-xs font-bold uppercase tracking-wider transition-all relative cursor-pointer min-h-[44px] ${
                 activeTab === tab
                   ? 'text-[#0037b0]'
                   : 'text-slate-400 hover:text-slate-600'
