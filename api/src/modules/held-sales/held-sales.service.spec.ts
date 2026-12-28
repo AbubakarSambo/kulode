@@ -183,4 +183,17 @@ describe('HeldSalesService', () => {
       await expect(service.discard(ORG, 'h1')).rejects.toThrow(ConflictException);
     });
   });
+
+  it('keeps VAT off through hold and recall, and defaults to on', async () => {
+    prisma.heldSale.count.mockResolvedValue(0);
+    prisma.inventoryItem.findMany.mockResolvedValue([{ id: 'i1', name: 'Milk', sellPrice: 100, isActive: true }]);
+    prisma.heldSale.create.mockResolvedValue({ id: 'h1' });
+    await service.hold(ORG, USER, { items: [{ inventoryItemId: 'i1', quantity: 1 }], applyVat: false });
+    await service.hold(ORG, USER, { items: [{ inventoryItemId: 'i1', quantity: 1 }] });
+    expect(prisma.heldSale.create.mock.calls.slice(-2).map((c: any) => c[0].data.applyVat)).toEqual([false, true]);
+
+    prisma.heldSale.updateMany.mockResolvedValue({ count: 1 });
+    prisma.heldSale.findUniqueOrThrow.mockResolvedValue({ id: 'h1', label: null, customerId: null, applyVat: false, items: [] });
+    expect(await service.recall(ORG, USER, 'h1')).toMatchObject({ applyVat: false });
+  });
 });

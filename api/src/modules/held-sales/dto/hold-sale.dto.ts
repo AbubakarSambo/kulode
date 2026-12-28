@@ -4,6 +4,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsInt,
   IsOptional,
   IsString,
@@ -43,4 +44,9 @@ export class HoldSaleDto {
   @IsOptional()
   @IsUUID()
   customerId?: string;
+
+  @ApiPropertyOptional({ default: true, description: 'false when the cashier turned VAT off for this sale' })
+  @IsOptional()
+  @IsBoolean()
+  applyVat?: boolean;
 }

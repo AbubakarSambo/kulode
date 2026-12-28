@@ -30,8 +30,8 @@ These explain most "I can't find X" questions, so the bot needs them before anyt
 ## 2. Selling (POS)
 
 - **Sell screen** (`Sell`): build an order, pick table, order type, customer, waiter. Restaurant mode.
-- **Retail checkout** (`Sell`, retail mode): scan or search, checkout, per-product VAT (standard, zero-rated,
-  exempt).
+- **Retail checkout** (`Sell`, retail mode): scan or search, checkout. VAT can be left off a whole sale;
+  there's no per-product VAT.
 - **Return items** (retail): on a paid retail sale, take goods back with no time limit. Cashier and up, a
   Cashier needs a supervisor PIN. Items go back on the shelf or are written off; money goes back as cash, the
   original method or store credit. See `orders-and-bills.md`.

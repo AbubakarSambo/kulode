@@ -181,7 +181,7 @@ account. It escalates to the owner on WhatsApp when it can't answer safely.
    invoicing only), so it answers for that kind only and says plainly when a feature is not for them. The
    account tool also says whether online ordering is switched on and Paystack is set up. The prompt
    (`support-agent-v8`) lists the topics the account tool is for and says not to use it on how-to, printing,
-   loyalty or payment questions. A regression set (56 invented cases,
+   loyalty or payment questions. A regression set (57 invented cases,
    exact checks, no judge model; `npm run support:eval`, see `api/src/modules/support-agent/eval/README.md`) is
    built: run it before merging a prompt, tool or KB change, and add a case when the practice chat gets
    something wrong. Draft mode is switched on in production (the owner confirmed 2026-12-20, using the

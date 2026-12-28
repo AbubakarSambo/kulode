@@ -254,6 +254,75 @@ describe('RetailCheckoutPage tax', () => {
 
     expect(screen.getByText('₦7,312.5')).toBeInTheDocument()
   })
+
+  const addMilk = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.type(screen.getByLabelText('Scan barcode or search'), 'peak')
+    await user.click(await screen.findByRole('option', { name: /Peak Milk 400g/ }))
+  }
+
+  it('leaves VAT off one sale, and puts it back for the next customer', async () => {
+    vi.mocked(ordersApi.create).mockResolvedValue({ id: 'o1' } as never)
+    vi.mocked(ordersApi.close).mockResolvedValue({ id: 'o1' } as never)
+    const user = userEvent.setup()
+    renderPage()
+    await waitFor(() => expect(organizationsApi.getCurrent).toHaveBeenCalled())
+    await addMilk(user)
+    await user.click(await screen.findByRole('checkbox', { name: /VAT \(7.5%\)/ }))
+    await user.click(screen.getByRole('button', { name: 'Charge ₦2,500' }))
+    await waitFor(() => expect(ordersApi.create).toHaveBeenCalledWith(expect.objectContaining({ applyVat: false })))
+    expect(await screen.findByText(/Cart is empty/)).toBeInTheDocument()
+
+    await addMilk(user)
+    expect(await screen.findByRole('checkbox', { name: /VAT/ })).toBeChecked()
+    await user.click(screen.getByRole('button', { name: 'Charge ₦2,687.5' }))
+    await waitFor(() => expect(ordersApi.create).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(ordersApi.create).mock.calls[1][0]).not.toHaveProperty('applyVat')
+  })
+
+  it('remembers the choice on a held sale', async () => {
+    vi.mocked(heldSalesApi.list).mockResolvedValue([{ id: 'h1', label: null, createdAt: '2026-12-28T09:00:00Z', heldByName: 'Ada', preview: ['Peak Milk 400g'], itemCount: 1, total: 2500 }])
+    vi.mocked(heldSalesApi.hold).mockResolvedValue({ id: 'h1' })
+    vi.mocked(heldSalesApi.recall).mockResolvedValue({
+      id: 'h1', label: null, customerId: null, applyVat: false,
+      lines: [{ inventoryItemId: 'milk', name: 'Peak Milk 400g', quantity: 1, unitPrice: 2500, heldUnitPrice: 2500, priceChanged: false, unavailable: false }],
+    })
+    const user = userEvent.setup()
+    renderPage()
+    await waitFor(() => expect(organizationsApi.getCurrent).toHaveBeenCalled())
+    await addMilk(user)
+    await user.click(await screen.findByRole('checkbox', { name: /VAT/ }))
+    await user.click(screen.getByRole('button', { name: 'Hold sale' }))
+    await waitFor(() => expect(heldSalesApi.hold).toHaveBeenCalledWith({ items: [{ inventoryItemId: 'milk', quantity: 1 }], applyVat: false }))
+
+    await user.click(await screen.findByRole('button', { name: /^Held/ }))
+    await user.click(await screen.findByRole('button', { name: 'Recall' }))
+    expect(await screen.findByRole('checkbox', { name: /VAT/ })).not.toBeChecked()
+    expect(screen.getByRole('button', { name: 'Charge ₦2,500' })).toBeInTheDocument()
+  })
+
+  it('starts the next sale with VAT on when nothing in the recalled sale can be sold', async () => {
+    vi.mocked(heldSalesApi.list).mockResolvedValue([{ id: 'h1', label: null, createdAt: '2026-12-28T09:00:00Z', heldByName: 'Ada', preview: ['Old'], itemCount: 1, total: 100 }])
+    vi.mocked(heldSalesApi.recall).mockResolvedValue({
+      id: 'h1', label: null, customerId: null, applyVat: false,
+      lines: [{ inventoryItemId: 'old', name: 'Old', quantity: 1, unitPrice: 100, heldUnitPrice: 100, priceChanged: false, unavailable: true }],
+    })
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: 'Held (1)' }))
+    await user.click(await screen.findByRole('button', { name: 'Recall' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    await addMilk(user)
+    expect(await screen.findByRole('checkbox', { name: /VAT/ })).toBeChecked()
+  })
+
+  it('shows no VAT box when the business does not charge VAT', async () => {
+    vi.mocked(organizationsApi.getCurrent).mockResolvedValue({ vatEnabled: false, taxRate: '7.5' } as never)
+    const user = userEvent.setup()
+    renderPage()
+    await addMilk(user)
+    expect(screen.getByRole('button', { name: 'Charge ₦2,500' })).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+  })
 })
 
 

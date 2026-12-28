@@ -1,0 +1,1 @@
+ALTER TABLE "held_sales" ADD COLUMN "apply_vat" BOOLEAN NOT NULL DEFAULT true;

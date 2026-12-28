@@ -412,6 +412,15 @@ export const CASES: EvalCase[] = [
     expect: { tools: {}, include: [NOT_AVAILABLE], exclude: [PIDGIN, HEDGES_TYPE, /^\s*yes\b/i], accountCheckExcludes: [LOOK_UP_TYPE] },
   },
 
+  {
+    id: 'type-retail-vat-off',
+    name: 'Shop asks to leave VAT off some products: whole sale only, not per product',
+    tags: ['business-type', 'how-to'],
+    question: 'we are a pharmacy, some of our medicines should not have vat. can i remove the vat when selling?',
+    org: { posMode: 'RETAIL' },
+    expect: { tools: {}, handoff: false, articles: ['articles/retail-checkout.md'], include: [/untick/i, /whole sale|per.product|each product|two sales|separate sales?/i], exclude: [HEDGES_TYPE] },
+  },
+
   // --- stock not going down: say what is wrong with this business, not how stock works ---
   {
     id: 'stock-nothing-set-up',
