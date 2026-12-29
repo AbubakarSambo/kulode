@@ -59,6 +59,11 @@ export function RetailCheckoutPage() {
   const [cart, setCart] = useState<CartLine[]>([])
   const [paymentMethod, setPaymentMethod] = useState<string>('')
   const [isCharging, setIsCharging] = useState(false)
+  // Part by one method, the balance by another (cash + transfer, say). paymentMethod is the first part.
+  const [isSplit, setIsSplit] = useState(false)
+  const [splitAmount, setSplitAmount] = useState('')
+  const [secondMethod, setSecondMethod] = useState('')
+  const splitAmountRef = useRef<HTMLInputElement>(null)
   // Highlighted suggestion (arrow keys) — -1 means none, so a scanner's trailing Enter always goes
   // to the barcode lookup rather than silently adding whatever name suggestion happens to be first.
   const [activeIndex, setActiveIndex] = useState(-1)
@@ -240,6 +245,21 @@ export function RetailCheckoutPage() {
     refocusScanInput()
   }
 
+  const stopSplit = () => {
+    setIsSplit(false)
+    setSplitAmount('')
+    setSecondMethod('')
+  }
+  // An amount typed for one sale must never carry to the next; offline there's no second step.
+  useEffect(() => {
+    if (cartIsEmpty || !isOnline) stopSplit()
+  }, [cartIsEmpty, isOnline])
+  const firstAmount = Math.round(Number(splitAmount) * 100) / 100
+  const balanceAmount = Math.round((total - firstAmount) * 100) / 100
+  // Each part at least ₦1: the server closes a sale that is under ₦1 short, leaving nothing to take second.
+  const splitAmountOk = firstAmount >= 1 && balanceAmount >= 1
+  const splitReady = splitAmountOk && !!secondMethod && secondMethod !== paymentMethod
+
   // Shown to the cashier before charging; the server makes the real check (and will refuse a sale
   // past the credit limit).
   const balanceAfter = walletCustomer ? walletCustomer.walletBalance - total : undefined
@@ -372,7 +392,10 @@ export function RetailCheckoutPage() {
       toast.error('Pick the customer whose wallet to charge')
       return
     }
+    if (isSplit && !splitReady) return
     setIsCharging(true)
+    // Set once the first part of a split payment is recorded, so a failure after it is handled as part-paid
+    let partPaidOrderId: string | null = null
     try {
       // Checked before the sale is created, so a mistyped PIN doesn't leave an unpaid order behind
       if (needsCreditPin) await ordersApi.verifyApprover(creditPin)
@@ -394,9 +417,19 @@ export function RetailCheckoutPage() {
         return
       }
 
-      const closed = await ordersApi.close(order.id, { paymentMethod, ...(needsCreditPin && { approverPin: creditPin }) })
+      let closed = await ordersApi.close(order.id, {
+        paymentMethod,
+        ...(isSplit && { amount: firstAmount }),
+        ...(needsCreditPin && { approverPin: creditPin }),
+      })
+      if (isSplit) {
+        partPaidOrderId = order.id
+        // No amount: the server takes whatever is left, so the two parts always add up to the sale
+        closed = await ordersApi.close(order.id, { paymentMethod: secondMethod })
+      }
       posthog.capture('pos_retail_sale_completed', {
         payment_method: paymentMethod,
+        ...(isSplit && { second_payment_method: secondMethod }),
         item_count: cart.reduce((n, l) => n + l.quantity, 0),
         line_count: cart.length,
         offline: '__offlinePending' in closed,
@@ -413,6 +446,7 @@ export function RetailCheckoutPage() {
         }
       }
       setCart([])
+      stopSplit()
       if (isWallet) {
         // Back to the default tender so the next sale isn't charged to this wallet by accident
         setWalletCustomer(null)
@@ -424,7 +458,15 @@ export function RetailCheckoutPage() {
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
       posthog.capture('pos_retail_sale_failed', { payment_method: paymentMethod })
       setCreditPin('')
-      toast.error(message || 'Failed to complete sale')
+      if (partPaidOrderId) {
+        // Ringing it up again would record the first part twice, so finish it on the order itself
+        setCart([])
+        stopSplit()
+        toast.error(
+          `${formatPaymentMethod(paymentMethod)} ${formatCurrency(firstAmount)} was recorded, but not the rest. Take the balance on this order.`,
+        )
+        navigate(`/pos/orders/${partPaidOrderId}`)
+      } else toast.error(message || 'Failed to complete sale')
     } finally {
       setIsCharging(false)
     }
@@ -456,8 +498,9 @@ export function RetailCheckoutPage() {
                 setActiveIndex(-1)
               }}
               onKeyDown={handleScanKeyDown}
-              onBlur={() => {
-                // The PIN box also has to be able to take focus
+              onBlur={(e) => {
+                // The PIN and split amount boxes also have to be able to take focus
+                if (e.relatedTarget && e.relatedTarget === splitAmountRef.current) return
                 if (!isPickingCustomer && !needsCreditPin) refocusScanInput()
               }}
               autoComplete="off"
@@ -661,6 +704,7 @@ export function RetailCheckoutPage() {
               {formatPaymentMethod(type.name)}
             </button>
           ))}
+          {!isSplit && (
           <button
             type="button"
             disabled={!isOnline}
@@ -673,7 +717,64 @@ export function RetailCheckoutPage() {
           >
             Customer Wallet
           </button>
+          )}
         </div>
+
+        {!isWallet && paymentOptions.length > 1 && (
+          <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-foreground">
+            <input
+              type="checkbox"
+              checked={isSplit}
+              disabled={cart.length === 0 || !isOnline}
+              onChange={(e) => (e.target.checked ? setIsSplit(true) : stopSplit())}
+              className="h-5 w-5 cursor-pointer rounded border-gray-300 accent-[#0037b0] disabled:cursor-not-allowed"
+            />
+            Split payment
+          </label>
+        )}
+
+        {isSplit && (
+          <div className="space-y-2 rounded-xl border border-border p-3 text-sm">
+            <Label htmlFor="split-amount">Amount paid by {formatPaymentMethod(paymentMethod)}</Label>
+            <Input
+              id="split-amount"
+              ref={splitAmountRef}
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="0.01"
+              value={splitAmount}
+              onChange={(e) => setSplitAmount(e.target.value)}
+              placeholder="0"
+            />
+            {splitAmount !== '' && !splitAmountOk && (
+              <p className="text-xs text-destructive">Enter an amount less than the total.</p>
+            )}
+            <p className="text-muted-foreground">
+              Balance{splitAmountOk ? ` of ${formatCurrency(balanceAmount)}` : ''} paid by
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {paymentOptions
+                .filter((type) => type.name !== paymentMethod)
+                .map((type) => (
+                  <button
+                    key={type.id}
+                    type="button"
+                    aria-pressed={secondMethod === type.name}
+                    onClick={() => setSecondMethod(type.name)}
+                    className={cn(
+                      'rounded-md px-3 py-2 text-sm font-medium transition-colors',
+                      secondMethod === type.name
+                        ? 'bg-primary text-white'
+                        : 'bg-surface-container text-foreground hover:bg-surface-container-low',
+                    )}
+                  >
+                    {formatPaymentMethod(type.name)}
+                  </button>
+                ))}
+            </div>
+          </div>
+        )}
 
         {!isOnline && (
           <p className="text-xs text-muted-foreground">Customer Wallet is unavailable offline — the balance has to be checked at the time of sale.</p>
@@ -732,7 +833,7 @@ export function RetailCheckoutPage() {
         <Button
           className="w-full"
           size="lg"
-          disabled={cart.length === 0 || isCharging || (isWallet && (!walletCustomer || exceedsCredit)) || (needsCreditPin && !APPROVER_PIN.test(creditPin))}
+          disabled={cart.length === 0 || isCharging || (isSplit && !splitReady) || (isWallet && (!walletCustomer || exceedsCredit)) || (needsCreditPin && !APPROVER_PIN.test(creditPin))}
           isLoading={isCharging}
           onClick={charge}
         >
