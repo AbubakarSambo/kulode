@@ -74,6 +74,24 @@ describe('PosReportsService — item sales report aggregation', () => {
     ]);
   });
 
+  it('totals dollar items on their own, leaving naira sales alone', async () => {
+    prisma.order.findMany.mockResolvedValue([
+      {
+        id: 'order-1',
+        items: [
+          { itemName: 'Lounge Pass', quantity: 2, amount: 0, usdUnitPrice: 20, menuItem: null },
+          { itemName: 'Coke', quantity: 1, amount: 1000, menuItem: null },
+        ],
+        payments: [],
+      },
+    ]);
+
+    const report = await service.getItemSalesReport(ORG_ID, '2026-08-12');
+
+    expect(report.totalSales).toBe(1000);
+    expect(report.usdItems).toEqual({ total: 40, quantity: 2, items: [{ name: 'Lounge Pass', quantity: 2, amount: 40 }] });
+  });
+
   it('falls back to "Uncategorized" for items with no menu category, and returns zeroes for an empty range', async () => {
     prisma.order.findMany.mockResolvedValue([
       {

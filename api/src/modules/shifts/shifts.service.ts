@@ -80,9 +80,10 @@ export class ShiftsService {
     });
     if (!shift) throw new NotFoundException('Shift not found');
 
-    const [categoryTotals, taxTotals] = await Promise.all([
+    const [categoryTotals, taxTotals, usdItems] = await Promise.all([
       this.categorySalesDuringShift(organizationId, shift.openedAt, shift.closedAt ?? new Date()),
       this.taxSummaryDuringShift(organizationId, shift.openedAt, shift.closedAt ?? new Date()),
+      this.usdItemsBetween(organizationId, shift.openedAt, shift.closedAt ?? new Date()),
     ]);
 
     return {
@@ -98,6 +99,7 @@ export class ShiftsService {
         variance: toNumber(b.variance),
       })),
       categoryTotals,
+      usdItems,
       discountAmount: taxTotals.discountAmount,
       taxTotals: {
         vatAmount: taxTotals.vatAmount,
@@ -508,7 +510,7 @@ export class ShiftsService {
       }
     }
   }
-  // Items priced in US dollars on orders closed between two moments, as rows for the shift email.
+  // Items priced in US dollars on orders closed between two moments, as rows for the shift email and PDF.
   private async usdItemsBetween(organizationId: string, from: Date, to: Date) {
     const lines = await this.prisma.orderItem.findMany({
       where: {

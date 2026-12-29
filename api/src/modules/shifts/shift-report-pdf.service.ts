@@ -16,6 +16,7 @@ interface ShiftReportData {
   closedBy?: { firstName: string; lastName: string } | null;
   breakdowns: Array<{ paymentMethod: string; expectedAmount: number; countedAmount: number; variance: number }>;
   categoryTotals: Array<{ category: string; amount: number }>;
+  usdItems?: Array<{ label: string; value: string }>;
   discountAmount: number;
   taxTotals: {
     vatAmount: number;
@@ -116,6 +117,15 @@ export class ShiftReportPdfService {
         this.divider(doc, width);
       }
 
+      // Priced and settled in dollars, so never part of any naira figure on this report.
+      if (shift.usdItems?.length) {
+        doc.font('Helvetica-Bold').fontSize(8).text('US Dollar Items', 12, doc.y, { width });
+        doc.font('Helvetica').fontSize(7).text('Not in the naira figures', { width });
+        doc.fontSize(8);
+        for (const { label, value } of shift.usdItems) this.row(doc, width, label, value);
+        this.divider(doc, width);
+      }
+
       let totalExpected = 0;
       let totalCounted = 0;
       for (const [index, row] of shift.breakdowns.entries()) {
@@ -169,8 +179,9 @@ export class ShiftReportPdfService {
     const y = doc.y;
     const labelWidth = width * 0.45;
     doc.text(label, 12, y, { width: labelWidth });
+    const labelBottom = doc.y;
     doc.text(value, 12 + labelWidth, y, { width: width - labelWidth, align: 'right' });
-    doc.y = y + doc.currentLineHeight();
+    doc.y = Math.max(labelBottom, y + doc.currentLineHeight());
   }
 
   private formatDate(date: Date): string {
