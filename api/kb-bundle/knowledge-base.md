@@ -2445,7 +2445,7 @@ Everyone who can sell (Cashier, Waiter, Supervisor and up, Staff). Products come
 2. Adjust quantities in the cart. Subtotal and Total update as you go (VAT and service charge follow the
    business's settings). If the business charges VAT, there's a **VAT** tick box above the total: untick it to
    leave VAT off this sale.
-3. Choose a payment method and charge. **One method per sale** (no split payment at the retail till).
+3. Choose a payment method and charge. To take two methods on one sale, see "Splitting a payment" below.
 4. "Sale complete", and the receipt prints.
 
 Messages while scanning:
@@ -2457,6 +2457,20 @@ Messages while scanning:
 | "(item) has no sell price set — add one in Catalog before selling it" | Add a Sell Price in Catalog |
 
 Out-of-stock products can still be sold; stock goes below zero (see `inventory.md`).
+
+## Splitting a payment
+
+For a customer who pays part in one way and the balance in another, such as cash and then transfer or card:
+
+1. Choose the first payment method.
+2. Tick **Split payment**.
+3. Enter the amount paid by that method, then choose the method for the **Balance**.
+4. Charge. The sale is recorded with both payments.
+
+- Two methods per sale. **Customer Wallet** can't be one of them.
+- Needs a connection.
+- If the first part saves but the second fails, the order opens so the balance can be taken there. Don't ring
+  the sale up again.
 
 ## Leaving VAT off a sale
 

@@ -13,6 +13,20 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.25.0': {
+    version: '1.25.0',
+    date: '2026-12-29',
+    title: 'Split Payments at the Retail Till',
+    type: 'minor',
+    features: [
+      {
+        title: 'Pay Two Ways on One Sale',
+        description:
+          'A customer can pay part in cash and the balance by transfer or card. Tick Split payment at checkout, enter the first amount and pick how the rest is paid.',
+        tag: 'New Feature',
+      },
+    ],
+  },
   '1.24.2': {
     version: '1.24.2',
     date: '2026-12-29',
