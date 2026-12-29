@@ -11,6 +11,7 @@ import { posDashboardApi, organizationsApi } from '@/api'
 import { YearInReviewBanner } from '@/components/YearInReviewBanner'
 import type { ReportPeriod } from '@/api/reports'
 import { REPORT_PERIOD_OPTIONS as periodOptions } from '@/lib/reportPeriods'
+import { formatBillTotal, formatUsd } from '@/lib/usd'
 import { formatCurrency, formatPaymentMethod, normalizePhoneForWhatsApp, cn } from '@/lib/utils'
 
 export function PosDashboardPage() {
@@ -60,6 +61,10 @@ export function PosDashboardPage() {
   const closedValue = (breakdown?.closedPaid.amount ?? 0) + (breakdown?.closedUnpaid.amount ?? 0)
   const totalOrders = showOpen ? (breakdown?.total ?? 0) : closedCount
   const totalValue = showOpen ? closedValue + (breakdown?.open.amount ?? 0) : closedValue
+  // Optional so the page still renders against an API that hasn't been updated yet.
+  const usdClosed = summary?.usd?.total ?? 0
+  const usdOpen = showOpen ? (summary?.usd?.openTotal ?? 0) : 0
+  const usdOrders = summary?.usd?.orderCount ?? 0
   const salesBarSegments = [
     { label: 'Paid', amount: pay?.paid.amount ?? 0, color: 'bg-success' },
     { label: 'Other', amount: pay?.other.amount ?? 0, color: 'bg-sky-500' },
@@ -95,6 +100,7 @@ export function PosDashboardPage() {
       `Paid: ${formatCurrency((pay?.paid.amount ?? 0) + (pay?.other.amount ?? 0))}`,
       `On credit: ${formatCurrency(owedAmount)}`,
       ...(complimentaryAmount > 0 ? [`Complimentary: ${formatCurrency(complimentaryAmount)}`] : []),
+      ...(usdClosed > 0 ? [`US dollar items: ${formatUsd(usdClosed)}`] : []),
       ``,
       `${totalOrders} orders total`,
     ]
@@ -196,6 +202,11 @@ export function PosDashboardPage() {
               <p className="mt-1 sm:mt-2 text-lg sm:text-3xl font-semibold text-foreground tabular-nums">
                 {formatCurrency(summary?.sales.total ?? 0)}
               </p>
+              {usdClosed > 0 && (
+                <p className="text-xs sm:text-base font-semibold text-foreground tabular-nums">
+                  + {formatUsd(usdClosed)} <span className="text-[9px] sm:text-[10px] font-medium text-muted-foreground">US dollar items</span>
+                </p>
+              )}
               <div className="mt-1.5 sm:mt-2 flex items-center gap-1.5">
                 <span className="text-[9px] sm:text-[10px] font-medium text-muted-foreground bg-muted px-1.5 sm:px-2 py-0.5 rounded-full">
                   {summary?.sales.paymentCount ?? 0} payments
@@ -267,13 +278,13 @@ export function PosDashboardPage() {
                       <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400" />
                       Open ({breakdown?.open.count ?? 0})
                     </span>
-                    <span className="tabular-nums text-foreground">{formatCurrency(breakdown?.open.amount ?? 0)}</span>
+                    <span className="tabular-nums text-foreground">{formatBillTotal(breakdown?.open.amount ?? 0, usdOpen)}</span>
                   </div>
                 )}
               </div>
               <div className="mt-2 flex items-center justify-between border-t border-border pt-2 text-[9px] sm:text-[10px] font-bold text-foreground">
                 <span>{totalOrders} orders total</span>
-                <span className="tabular-nums">{formatCurrency(totalValue)}</span>
+                <span className="tabular-nums">{formatBillTotal(totalValue, usdClosed + usdOpen)}</span>
               </div>
               {(summary?.outstandingNow.total ?? 0) > 0 && (
                 <div
@@ -328,6 +339,11 @@ export function PosDashboardPage() {
               <p className="mt-1 sm:mt-2 text-lg sm:text-3xl font-semibold text-foreground tabular-nums">
                 {formatCurrency(summary?.avgOrderValue ?? 0)}
               </p>
+              {usdOrders > 0 && (
+                <p className="mt-1 text-[9px] sm:text-[10px] font-medium text-muted-foreground tabular-nums">
+                  <span className="font-semibold text-foreground">{formatUsd(usdClosed / usdOrders)}</span> avg on {usdOrders} dollar {usdOrders === 1 ? 'order' : 'orders'}
+                </p>
+              )}
             </CardContent>
           </Card>
           <Card>

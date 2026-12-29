@@ -5,6 +5,7 @@ import { applyShiftHours, businessDateFor, periodDates, SHIFT_HOURS_SELECT, Shif
 import { ReportFilterDto, ReportPeriod } from '../reports/dto';
 import { splitWalletDebit } from '../shifts/shift-report-figures';
 import { classifyPaymentMethod } from '../../common/payment-method-kind';
+import { usdTotal } from './usd-amount';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -103,6 +104,37 @@ export class PosDashboardService {
     return debits
       .filter((d) => !reversed.has(d.id))
       .reduce((sum, d) => sum + splitWalletDebit(Number(d.amount), Number(d.balanceBefore)).onCredit, 0);
+  }
+
+  // Items priced in US dollars carry a naira price of 0, so no naira sum includes them. They are
+  // totalled here to be shown beside the naira figures, never converted or added to them.
+  private async usdFigures(organizationId: string, startDate: Date, endDate: Date) {
+    const select = { orderId: true, quantity: true, usdUnitPrice: true, order: { select: { total: true } } };
+    const [closed, open] = await Promise.all([
+      this.prisma.orderItem.findMany({
+        where: {
+          usdUnitPrice: { not: null },
+          order: { organizationId, status: { in: [OrderStatus.CLOSED_PAID, OrderStatus.CLOSED_UNPAID] }, closedAt: { gte: startDate, lte: endDate } },
+        },
+        select,
+      }),
+      // A live snapshot, like the naira total of open orders.
+      this.prisma.orderItem.findMany({
+        where: {
+          usdUnitPrice: { not: null },
+          order: { organizationId, status: { in: [OrderStatus.OPEN, OrderStatus.IN_KITCHEN, OrderStatus.READY] } },
+        },
+        select,
+      }),
+    ]);
+    const orderIds = (lines: typeof closed) => new Set(lines.map((l) => l.orderId)).size;
+    return {
+      total: usdTotal(closed),
+      orderCount: orderIds(closed),
+      // Orders with nothing charged in naira. They are left out of the naira average.
+      dollarOnlyOrderCount: orderIds(closed.filter((l) => Number(l.order.total) === 0)),
+      openTotal: usdTotal(open),
+    };
   }
 
   /**
@@ -287,8 +319,11 @@ export class PosDashboardService {
     const unpaidNow = Number(unpaidNowAgg._sum.total || 0) - Number(unpaidNowAgg._sum.amountPaid || 0);
     const walletDebtNow = -Number(walletDebtAgg._sum.walletBalance || 0);
 
+    const usd = await this.usdFigures(organizationId, startDate, endDate);
+
     return {
       period: { startDate, endDate },
+      usd,
       sales: {
         total: totalSales,
         change: percentageChange(totalSales, prevTotalSales),
@@ -383,9 +418,11 @@ export class PosDashboardService {
       `,
     ]);
 
+    const nairaOrderCount = box.orderCount - box.usd.dollarOnlyOrderCount;
+
     return {
       ...box,
-      avgOrderValue: box.orderCount > 0 ? box.sales.total / box.orderCount : 0,
+      avgOrderValue: nairaOrderCount > 0 ? box.sales.total / nairaOrderCount : 0,
       byOrderType: bySource.map((s) => ({
         type: s.source,
         total: Number(s._sum.total || 0),

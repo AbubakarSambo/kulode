@@ -2375,6 +2375,11 @@ What the numbers mean:
   bills not yet settled plus what customers owe on their wallets (active customers), after repayments. It is the
   same whichever period is chosen.
 - **Open orders** are a live count of what's open now, whatever period is chosen.
+- **US dollar items** (menu items priced in dollars) are never added to a naira figure. The **Sales** card shows
+  their total on its own line under the naira sales, and the total at the bottom of the card shows naira and
+  dollars side by side. The WhatsApp summary lists them too.
+- **Average order value** is naira sales divided by closed orders, leaving out orders charged only in dollars.
+  The dollar average, over orders with dollar items, is shown under it.
 
 ## Sales report (Manager and up)
 

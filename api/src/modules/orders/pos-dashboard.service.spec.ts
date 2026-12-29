@@ -137,6 +137,7 @@ describe('outstandingNow on the sales card', () => {
       },
       customer: { aggregate: jest.fn().mockResolvedValue({ _count: 3, _sum: { walletBalance: -4000 } }) },
       walletTransaction: { findMany: jest.fn().mockResolvedValue([]) },
+      orderItem: { findMany: jest.fn().mockResolvedValue([]) },
     };
     const service = new PosDashboardService(prisma as never);
     jest
@@ -154,5 +155,40 @@ describe('outstandingNow on the sales card', () => {
     expect(prisma.customer.aggregate).toHaveBeenCalledWith(
       expect.objectContaining({ where: { organizationId: 'org-1', isActive: true, walletBalance: { lt: 0 } } }),
     );
+  });
+});
+
+describe('US dollar items on the dashboard', () => {
+  it('totals dollars beside naira and leaves dollar-only orders out of the naira average', async () => {
+    const zero = { _count: 0, _sum: { total: null, amountPaid: null, amount: null } };
+    const line = (orderId: string, quantity: number, total: number) => ({ orderId, quantity, usdUnitPrice: 20, order: { total } });
+    const prisma = {
+      organization: { findUnique: jest.fn().mockResolvedValue({}) },
+      paymentType: { findMany: jest.fn().mockResolvedValue([]) },
+      payment: {
+        aggregate: jest.fn().mockResolvedValueOnce({ _count: 6, _sum: { amount: 60000 } }).mockResolvedValue(zero),
+        groupBy: jest.fn().mockResolvedValue([]),
+      },
+      order: {
+        aggregate: jest.fn().mockResolvedValueOnce({ _count: 8, _sum: { total: 60000 } }).mockResolvedValue(zero),
+        groupBy: jest.fn().mockResolvedValue([]),
+      },
+      orderItem: {
+        findMany: jest
+          .fn()
+          // a: two dollar-only lines. b: one dollar-only. c: dollars on a bill that also has naira.
+          .mockResolvedValueOnce([line('a', 1, 0), line('a', 2, 0), line('b', 1, 0), line('c', 1, 5000)])
+          .mockResolvedValueOnce([line('d', 1, 0)]),
+      },
+      customer: { aggregate: jest.fn().mockResolvedValue({ _count: 0, _sum: { walletBalance: null } }) },
+      walletTransaction: { findMany: jest.fn().mockResolvedValue([]) },
+      $queryRaw: jest.fn().mockResolvedValue([]),
+    };
+    const service = new PosDashboardService(prisma as never);
+
+    const summary = await service.getSummary('org-1', { period: 'TODAY' } as never);
+
+    expect(summary.usd).toEqual({ total: 100, orderCount: 3, dollarOnlyOrderCount: 2, openTotal: 20 });
+    expect(summary.avgOrderValue).toBe(10000); // 60,000 over the 6 orders charged in naira
   });
 });

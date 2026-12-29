@@ -13,6 +13,20 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.25.1': {
+    version: '1.25.1',
+    date: '2026-12-29',
+    title: 'Dollar Sales on the Dashboard',
+    type: 'patch',
+    features: [
+      {
+        title: 'US Dollar Items on the Dashboard',
+        description:
+          'The dashboard now shows your US dollar items beside the naira totals. The naira average order value no longer counts orders that were charged only in dollars.',
+        tag: 'Stability',
+      },
+    ],
+  },
   '1.25.0': {
     version: '1.25.0',
     date: '2026-12-29',
