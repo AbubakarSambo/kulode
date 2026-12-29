@@ -414,7 +414,7 @@ function PendingOrderView({ localOrderId }: { localOrderId: string }) {
           )}
           <div className="rounded-xl bg-muted p-4 text-center">
             <div className="text-sm text-muted-foreground">Estimated Amount Due</div>
-            <div className="text-2xl font-bold text-foreground">{formatCurrency(estimatedTotal)}</div>
+            <div className="text-2xl font-bold text-foreground">{formatBillTotal(estimatedTotal, estimatedUsd)}</div>
           </div>
           <Button
             className="w-full"
@@ -2037,8 +2037,9 @@ function SyncedOrderView({ id }: { id: string }) {
 
           {nothingToPay && (
             <p className="text-sm text-muted-foreground">
-              There is nothing to pay on this order. Closing it records the items as served; no payment is taken.
-              {usdTotal(order.items) > 0 && ` The ${formatUsd(usdTotal(order.items))} is recorded in your Sales Report.`}
+              {usdTotal(order.items) > 0
+                ? `There is no naira to pay on this order. Tarione takes no payment for the ${formatUsd(usdTotal(order.items))}; closing records it in your Sales Report.`
+                : 'There is nothing to pay on this order. Closing it records the items as served; no payment is taken.'}
             </p>
           )}
           {alreadyPaid && (
@@ -2056,7 +2057,10 @@ function SyncedOrderView({ id }: { id: string }) {
             <div className="text-sm text-muted-foreground">
               {splitMode === 'full' ? 'Amount Due' : 'Amount Due Now'}
             </div>
-            <div className="text-2xl font-bold text-foreground">{formatCurrency(paymentAmount)}</div>
+            <div className="text-2xl font-bold text-foreground">
+              {/* Dollars are owed on the whole bill, so a part payment shows naira only. */}
+              {formatBillTotal(paymentAmount, splitMode === 'full' && !alreadyPaid ? usdTotal(order.items) : 0)}
+            </div>
             {splitMode !== 'full' && paymentAmount < remainingBalance - 0.01 && (
               <div className="mt-1 text-xs text-muted-foreground">
                 {formatCurrency(remainingBalance - paymentAmount)} will remain after this
@@ -2080,7 +2084,9 @@ function SyncedOrderView({ id }: { id: string }) {
             onClick={() => closeOrder.mutate()}
           >
             {nothingToPay
-              ? 'Close Order (No Charge)'
+              ? usdTotal(order.items) > 0
+                ? 'Close Order'
+                : 'Close Order (No Charge)'
               : alreadyPaid
               ? 'Close Order (Paid)'
               : paymentMethod === 'PAYSTACK'
