@@ -443,3 +443,60 @@ describe('RetailCheckoutPage hold and recall', () => {
     expect(vi.mocked(heldSalesApi.list).mock.calls.length).toBeGreaterThan(1)
   })
 })
+
+describe('RetailCheckoutPage split payment', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(inventoryApi.list).mockResolvedValue(catalog)
+    vi.mocked(paymentTypesApi.list).mockResolvedValue([
+      { id: 'p1', name: 'CASH', sortOrder: 0 },
+      { id: 'p2', name: 'BANK_TRANSFER', sortOrder: 1 },
+    ] as never)
+    vi.mocked(organizationsApi.getCurrent).mockResolvedValue({} as never)
+    vi.mocked(ordersApi.create).mockResolvedValue({ id: 'o1' } as never)
+    vi.mocked(ordersApi.close).mockResolvedValue({ id: 'o1' } as never)
+  })
+
+  async function startSplit(user: ReturnType<typeof userEvent.setup>) {
+    renderPage()
+    await waitFor(() => expect(inventoryApi.list).toHaveBeenCalled())
+    await user.type(screen.getByLabelText('Scan barcode or search'), 'rice{ArrowDown}{Enter}')
+    await user.click(await screen.findByRole('checkbox', { name: 'Split payment' }))
+  }
+
+  it('records the first part with its amount and leaves the balance to the second method', async () => {
+    const user = userEvent.setup()
+    await startSplit(user)
+    const charge = screen.getByRole('button', { name: /^Charge/ })
+    expect(charge).toBeDisabled()
+
+    await user.type(screen.getByRole('spinbutton'), '4000')
+    await user.click(screen.getByRole('button', { name: /transfer/i, pressed: false }))
+    await user.click(charge)
+
+    await waitFor(() => expect(ordersApi.close).toHaveBeenCalledTimes(2))
+    expect(ordersApi.close).toHaveBeenNthCalledWith(1, 'o1', { paymentMethod: 'CASH', amount: 4000 })
+    expect(ordersApi.close).toHaveBeenNthCalledWith(2, 'o1', { paymentMethod: 'BANK_TRANSFER' })
+  })
+
+  it('will not charge when the first part covers the whole total', async () => {
+    const user = userEvent.setup()
+    await startSplit(user)
+    await user.type(screen.getByRole('spinbutton'), '9000')
+    await user.click(screen.getByRole('button', { name: /transfer/i, pressed: false }))
+
+    expect(screen.getByRole('button', { name: /^Charge/ })).toBeDisabled()
+  })
+
+  it('does not leave the sale in the cart when only the first part was recorded', async () => {
+    const user = userEvent.setup()
+    vi.mocked(ordersApi.close).mockResolvedValueOnce({ id: 'o1' } as never).mockRejectedValueOnce(new Error('boom'))
+    await startSplit(user)
+    await user.type(screen.getByRole('spinbutton'), '4000')
+    await user.click(screen.getByRole('button', { name: /transfer/i, pressed: false }))
+    await user.click(screen.getByRole('button', { name: /^Charge/ }))
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('was recorded, but not the rest')))
+    expect(screen.queryByText('Mama Gold Rice 5kg')).not.toBeInTheDocument()
+  })
+})
