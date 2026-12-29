@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.24.2': {
+    version: '1.24.2',
+    date: '2026-12-29',
+    title: 'Dollar Amounts When Closing a Bill',
+    type: 'patch',
+    features: [
+      {
+        title: 'Amount Due Shows Dollars',
+        description: 'When a bill has dollar-priced items, Amount Due now shows the dollar amount instead of only naira.',
+        tag: 'UI Polish',
+      },
+    ],
+  },
   '1.24.1': {
     version: '1.24.1',
     date: '2026-12-29',
