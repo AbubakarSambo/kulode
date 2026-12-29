@@ -6,7 +6,10 @@ export interface PosDashboardSummary {
   period: { startDate: string; endDate: string }
   sales: { total: number; change: number; paymentCount: number }
   orderCount: number
+  // Naira sales over the orders charged in naira: dollar-only orders are left out.
   avgOrderValue: number
+  // Items priced in US dollars, outside every naira figure.
+  usd: { total: number; orderCount: number; dollarOnlyOrderCount: number; openTotal: number }
   orderBreakdown: {
     total: number
     closedPaid: { count: number; amount: number }
