@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { OrderStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { usdLineAmount } from '../orders/usd-amount';
 import { applyShiftHours, dateAtTime, SHIFT_HOURS_SELECT, ShiftHours, shiftHoursOf } from '../../common';
 
 function toNumber(val: Prisma.Decimal | number): number {
@@ -55,6 +56,7 @@ export class PosReportsService {
             itemName: true,
             quantity: true,
             amount: true,
+            usdUnitPrice: true,
             menuItem: {
               select: {
                 categories: { take: 1, select: { category: { select: { name: true } } } },
@@ -69,6 +71,7 @@ export class PosReportsService {
     const categoryAmount = new Map<string, number>();
     const categoryQuantity = new Map<string, number>();
     const products = new Map<string, { quantity: number; amount: number }>();
+    const usdItems = new Map<string, { quantity: number; amount: number }>();
     const cashiers = new Set<string>();
     let totalSales = 0;
     let totalQuantity = 0;
@@ -86,6 +89,14 @@ export class PosReportsService {
         product.quantity += quantity;
         product.amount += amount;
         products.set(item.itemName, product);
+
+        const usdAmount = usdLineAmount(item);
+        if (usdAmount) {
+          const usd = usdItems.get(item.itemName) ?? { quantity: 0, amount: 0 };
+          usd.quantity += quantity;
+          usd.amount += usdAmount;
+          usdItems.set(item.itemName, usd);
+        }
 
         totalSales += amount;
         totalQuantity += quantity;
@@ -105,6 +116,14 @@ export class PosReportsService {
       totalSales: round2(totalSales),
       totalQuantity,
       orders: orders.length,
+      // In dollars, and not part of totalSales or any other naira figure.
+      usdItems: {
+        total: round2([...usdItems.values()].reduce((sum, i) => sum + i.amount, 0)),
+        quantity: [...usdItems.values()].reduce((sum, i) => sum + i.quantity, 0),
+        items: [...usdItems.entries()]
+          .map(([name, { quantity, amount }]) => ({ name, quantity, amount: round2(amount) }))
+          .sort((a, b) => b.amount - a.amount),
+      },
       cashiers: [...cashiers],
       salesByCategory: [...categoryAmount.entries()]
         .map(([category, amount]) => ({
