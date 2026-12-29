@@ -1958,7 +1958,9 @@ closed while offline. The point is that a card or transfer isn't recorded as cas
 If the order has nothing to pay, or is already paid, closing it just records it as served.
 
 **US dollar items** (such as a lounge pass, see `menu-and-categories.md`) show in dollars with their own **US dollar
-total**. Only the naira total is paid here; a bill with only dollar items has nothing to pay, so it just closes.
+total**. **Amount Due** in the Close & Pay window shows the dollars too ("$14", or "₦5,000 + $14"). Only the
+naira total is paid here: for a bill with only dollar items, Tarione takes no payment and **Close Order** just closes
+it.
 
 **Moniepoint payment waiting.** On a business connected to Moniepoint, Close & Pay also shows any Moniepoint
 card payment or transfer from the last **12 hours** that Tarione couldn't match to an order and that is
