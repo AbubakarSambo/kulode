@@ -1,6 +1,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui'
 import type { ItemSalesReport } from '@/api'
 import { formatCurrency } from '@/lib/utils'
+import { formatUsd } from '@/lib/usd'
 
 function formatDateTime(iso: string) {
   return new Date(iso).toLocaleString(undefined, {
@@ -121,6 +122,42 @@ export function ItemSalesReportView({ report }: { report: ItemSalesReport }) {
           </table>
         </CardContent>
       </Card>
+
+      {report.usdItems && report.usdItems.items.length > 0 && (
+        <Card>
+          <CardHeader className="p-6 pb-2">
+            <CardTitle className="text-base font-bold text-foreground">US Dollar Items</CardTitle>
+            <p className="text-xs text-muted-foreground">In dollars, and not part of the naira figures</p>
+          </CardHeader>
+          <CardContent className="p-6 pt-2">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
+                  <th className="py-2">Product</th>
+                  <th className="py-2 text-right">Quantity</th>
+                  <th className="py-2 text-right">Amount</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/60">
+                {report.usdItems.items.map((row) => (
+                  <tr key={row.name} className="font-semibold">
+                    <td className="py-2.5">{row.name}</td>
+                    <td className="py-2.5 text-right tabular-nums">{row.quantity}</td>
+                    <td className="py-2.5 text-right tabular-nums">{formatUsd(row.amount)}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="font-bold border-t border-border">
+                  <td className="py-2.5">Total</td>
+                  <td className="py-2.5 text-right tabular-nums">{report.usdItems.quantity}</td>
+                  <td className="py-2.5 text-right tabular-nums">{formatUsd(report.usdItems.total)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader className="p-6 pb-2">

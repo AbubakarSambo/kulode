@@ -13,6 +13,20 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.24.1': {
+    version: '1.24.1',
+    date: '2026-12-29',
+    title: 'Dollar Items in Shift and Item Reports',
+    type: 'patch',
+    features: [
+      {
+        title: 'US Dollar Items in More Reports',
+        description:
+          'Dollar-priced items now appear in their own section on the downloaded shift report and on the Item Sales report, next to your naira figures.',
+        tag: 'Stability',
+      },
+    ],
+  },
   '1.24.0': {
     version: '1.24.0',
     date: '2026-12-28',

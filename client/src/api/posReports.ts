@@ -26,6 +26,8 @@ export interface ItemSalesReport {
   totalSales: number
   totalQuantity: number
   orders: number
+  /** Items priced in US dollars, kept out of the naira figures. Absent on older responses. */
+  usdItems?: { total: number; quantity: number; items: ItemSalesProductRow[] }
   cashiers: string[]
   salesByCategory: ItemSalesCategoryRow[]
   quantitiesByCategory: ItemSalesQuantityRow[]

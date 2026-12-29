@@ -2390,7 +2390,8 @@ as CSV or printed (**Print / PDF**).
 
 ## Item sales report
 
-How many of each item sold over a date range, optionally between two times of day. Waiters see only their
+How many of each item sold over a date range, optionally between two times of day. Menu items priced in US
+dollars also get their own **US Dollar Items** section, in dollars; they add nothing to the naira amounts. Waiters see only their
 own orders; Cashiers and up see everyone's, and can filter by waiter.
 
 ## Why two numbers don't match
@@ -2601,7 +2602,8 @@ comes off **Paid from wallet** instead. The WhatsApp message has no spare line, 
 total sales.
 
 If any menu items priced in US dollars were sold, the shift email lists them under **US dollar items (not in the
-figures above)**. The WhatsApp message and the shift report show naira only.
+figures above)**. The downloaded shift report (PDF) lists them under **US Dollar Items**. The WhatsApp message
+shows naira only.
 
 ## Troubleshooting
 
