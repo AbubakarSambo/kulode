@@ -2362,6 +2362,8 @@ items and top staff, and compares with the previous period.
 
 What the numbers mean:
 
+- **Top Selling Items** are the ten that brought in the most money in the period: menu items in a restaurant,
+  products in a shop. For the full list use the item sales report.
 - **Sales is money actually received**, counted by when the order was **closed**. Part payments on orders
   that are still open aren't in sales yet. In a retail business, money **paid back on a return** comes off
   sales on the day it was paid back, even for an older sale. The shift report also takes returns off its sales.

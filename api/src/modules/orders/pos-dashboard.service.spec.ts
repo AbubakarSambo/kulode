@@ -192,3 +192,23 @@ describe('US dollar items on the dashboard', () => {
     expect(summary.avgOrderValue).toBe(10000); // 60,000 over the 6 orders charged in naira
   });
 });
+
+describe('getSummary top items', () => {
+  it('counts retail lines, which have a product and no menu item', async () => {
+    const row = { id: 'inv-1', menuItemId: null, name: 'Panadol', quantity: '4', revenue: '2000', orders: 3 };
+    const prisma = {
+      organization: { findUnique: jest.fn().mockResolvedValue(null) },
+      order: { groupBy: jest.fn().mockResolvedValue([]) },
+      $queryRaw: jest.fn().mockResolvedValueOnce([row]).mockResolvedValue([]),
+    };
+    const service = new PosDashboardService(prisma as never);
+    jest.spyOn(service as never, 'getSalesBox' as never).mockResolvedValue({ period: { startDate: new Date(), endDate: new Date() }, orderCount: 3, sales: { total: 2000 }, usd: { dollarOnlyOrderCount: 0 } } as never);
+
+    const result = await service.getSummary('org-1', {} as never);
+
+    expect(result.topItems).toEqual([{ id: 'inv-1', menuItemId: null, name: 'Panadol', quantity: 4, revenue: 2000, orders: 3 }]);
+    const sql = prisma.$queryRaw.mock.calls[0][0].join('?');
+    expect(sql).toContain('LEFT JOIN inventory_items');
+    expect(sql).not.toMatch(/\n\s+JOIN menu_items/);
+  });
+});

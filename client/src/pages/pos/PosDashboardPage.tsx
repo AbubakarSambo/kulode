@@ -411,7 +411,7 @@ export function PosDashboardPage() {
                   {summary.topItems.map((item) => (
                     <Link
                       key={item.id}
-                      to={`/pos/menu/${item.id}`}
+                      to={item.menuItemId ? `/pos/menu/${item.menuItemId}` : '/inventory'}
                       className="flex items-center justify-between p-3 rounded-2xl bg-muted/50 hover:bg-muted"
                     >
                       <div>
