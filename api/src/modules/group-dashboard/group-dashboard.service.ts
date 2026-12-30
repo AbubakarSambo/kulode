@@ -61,6 +61,8 @@ export class GroupDashboardService {
         other: sum((b) => b.paymentBreakdown.other.amount),
         complimentary: sum((b) => b.paymentBreakdown.complimentary.amount),
         owed: sum((b) => b.paymentBreakdown.owed.amount),
+        // US dollar items, never added to the naira figures above.
+        usd: { total: sum((b) => b.usd.total), openTotal: sum((b) => b.usd.openTotal) },
         // Businesses left out of the figures above because they couldn't be loaded.
         failedCount: results.length - loaded.length,
       },
@@ -78,6 +80,7 @@ export class GroupDashboardService {
             other: box.paymentBreakdown.other.amount,
             complimentary: box.paymentBreakdown.complimentary.amount,
             owed: box.paymentBreakdown.owed.amount,
+            usd: { total: box.usd.total, openTotal: box.usd.openTotal },
           },
         })),
     };

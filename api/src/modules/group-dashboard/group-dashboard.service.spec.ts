@@ -1,8 +1,9 @@
 import { GroupDashboardService } from './group-dashboard.service';
 
-const box = (total: number, previous: number, extra: { open?: number; owed?: number } = {}) => ({
+const box = (total: number, previous: number, extra: { open?: number; owed?: number; usd?: number; usdOpen?: number } = {}) => ({
   sales: { total, change: 0, paymentCount: 2 },
   previousSalesTotal: previous,
+  usd: { total: extra.usd ?? 0, openTotal: extra.usdOpen ?? 0 },
   orderCount: 3,
   orderBreakdown: { open: { count: 1, amount: extra.open ?? 0 } },
   paymentBreakdown: {
@@ -46,6 +47,17 @@ describe('GroupDashboardService', () => {
     expect(totals.sales).toEqual({ total: 600, change: 50, paymentCount: 4 });
     expect(totals).toMatchObject({ closedOrders: 6, open: { count: 2, amount: 12 }, paid: 600, owed: 11, failedCount: 0 });
     expect(businesses.map((b) => b.organizationId)).toEqual(['b', 'a']);
+  });
+
+  it('totals US dollar items apart from naira', async () => {
+    const { service } = setup([org('a'), org('b')], {
+      a: box(100, 100, { usd: 20, usdOpen: 5 }),
+      b: box(500, 500, { usd: 40.5 }),
+    });
+    const { totals, businesses } = await service.getSummary('user-1', {});
+    expect(totals.usd).toEqual({ total: 60.5, openTotal: 5 });
+    expect(totals.sales.total).toBe(600);
+    expect(businesses[0].summary?.usd).toEqual({ total: 40.5, openTotal: 0 });
   });
 
   it('still shows the rest when one business fails, and says the total is short', async () => {

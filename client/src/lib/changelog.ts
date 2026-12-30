@@ -13,6 +13,20 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.25.3': {
+    version: '1.25.3',
+    date: '2026-12-30',
+    title: 'Dollar Sales Across All Businesses',
+    type: 'patch',
+    features: [
+      {
+        title: 'US Dollar Items in All Businesses',
+        description:
+          'The All Businesses page now shows your US dollar items, for the group total and for each business, beside the naira figures.',
+        tag: 'Stability',
+      },
+    ],
+  },
   '1.25.2': {
     version: '1.25.2',
     date: '2026-12-30',
