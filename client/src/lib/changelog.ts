@@ -13,6 +13,20 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.25.4': {
+    version: '1.25.4',
+    date: '2026-12-30',
+    title: 'A Better Help Chat',
+    type: 'patch',
+    features: [
+      {
+        title: 'Clearer Help With Tables',
+        description:
+          'The Help chat gives better steps for adding and editing tables, and gives you a few minutes to try them before it calls in our team. Money problems still reach us straight away.',
+        tag: 'Stability',
+      },
+    ],
+  },
   '1.25.3': {
     version: '1.25.3',
     date: '2026-12-30',

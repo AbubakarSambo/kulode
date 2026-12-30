@@ -17,8 +17,9 @@ export type SupportChatReply = {
   turnId: string | null;
   conversationId: string | null;
   reply: string;
-  // passed_on: the team really was told. not_passed_on: it needs a person but nobody could be told.
-  handover: 'none' | 'passed_on' | 'not_passed_on';
+  // passed_on: the team really was told. pending: they will be in a few minutes, unless the chat sorts
+  // it out first. not_passed_on: it needs a person but nobody could be told.
+  handover: 'none' | 'pending' | 'passed_on' | 'not_passed_on';
 };
 
 // The support chat inside the app, for everyone who works at the business. Needs both
@@ -57,7 +58,7 @@ export class SupportChatService {
       source: 'real',
     });
     const answeredInMs = Date.now() - startedAt;
-    const handover = result.handoff ? await this.passOn(result.turnId) : 'none';
+    const handover = !result.handoff ? 'none' : result.urgent ? await this.passOn(result.turnId) : await this.passOnLater(result.turnId, user.organizationId);
     // Never the question or the answer: those stay in our own database, redacted.
     this.analytics?.capture(user.organizationId, 'support_chat_answered', {
       roles: user.roles,
@@ -97,6 +98,15 @@ export class SupportChatService {
       return sent || reason === 'already_sent' ? 'passed_on' : 'not_passed_on';
     } catch {
       return 'not_passed_on';
+    }
+  }
+
+  private async passOnLater(turnId: string | null, organizationId: string): Promise<SupportChatReply['handover']> {
+    if (!turnId) return 'not_passed_on';
+    try {
+      return (await this.handover.schedule(turnId, organizationId)) ? 'pending' : 'not_passed_on';
+    } catch {
+      return this.passOn(turnId);
     }
   }
 
