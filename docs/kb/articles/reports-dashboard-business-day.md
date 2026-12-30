@@ -4,6 +4,8 @@ sources:
   - api/src/modules/orders/pos-dashboard.service.ts
   - api/src/modules/pos-reports/**
   - client/src/pages/pos/PosDashboardPage.tsx
+  - api/src/modules/group-dashboard/**
+  - client/src/pages/group/**
   - client/src/pages/pos/PosReportsPage.tsx
   - client/src/pages/pos/SalesReportView.tsx
   - client/src/pages/pos/ItemSalesReportView.tsx
@@ -65,7 +67,8 @@ What the numbers mean:
 - **Open orders** are a live count of what's open now, whatever period is chosen.
 - **US dollar items** (menu items priced in dollars) are never added to a naira figure. The **Sales** card shows
   their total on its own line under the naira sales, and the total at the bottom of the card shows naira and
-  dollars side by side. The WhatsApp summary lists them too.
+  dollars side by side. The WhatsApp summary lists them too. The **All businesses** page does the same, for the group total and
+  for each business.
 - **Average order value** is naira sales divided by closed orders, leaving out orders charged only in dollars.
   The dollar average, over orders with dollar items, is shown under it.
 
