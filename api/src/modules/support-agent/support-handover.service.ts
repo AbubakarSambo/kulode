@@ -9,6 +9,11 @@ export const HANDOVER_TEMPLATE = 'support_handover_v1';
 // Meta limits a template message to 1,024 characters, wording included, so each value is capped.
 const LIMITS = { business: 60, askedBy: 80, question: 290, checked: 170, reason: 130 };
 
+// How long a hand-off that can wait is held, so the customer can sort it out in the chat first.
+export const HANDOVER_DELAY_MS = 5 * 60_000;
+// An alert that keeps failing to send is given up on after this.
+const GIVE_UP_AFTER_MS = 2 * 60 * 60_000;
+
 export type HandoverResult = { sent: boolean; reason?: 'off' | 'no_number' | 'not_a_handoff' | 'already_sent' | 'failed' };
 
 function fit(text: string | null | undefined, max: number, fallback: string): string {
@@ -58,9 +63,56 @@ export class SupportHandoverService {
     private whatsapp: WhatsappService,
   ) {}
 
+  // False when nobody could be told anyway, so the customer is not promised a call.
+  async schedule(turnId: string, organizationId: string, now = new Date()): Promise<boolean> {
+    if (process.env.SUPPORT_HANDOVER_ENABLED !== 'true' || this.phones().length === 0) return false;
+    const { count } = await this.prisma.agentTurn.updateMany({
+      where: { id: turnId, organizationId, handoff: true },
+      data: { handoverDueAt: new Date(now.getTime() + HANDOVER_DELAY_MS) },
+    });
+    return count > 0;
+  }
+
+  // Sends the held alerts whose time has come, unless the chat has moved on without needing a person.
+  async sendDue(now = new Date()): Promise<void> {
+    if (process.env.SUPPORT_HANDOVER_ENABLED !== 'true' || this.phones().length === 0) return;
+    // Across all businesses on purpose: this is the platform's own queue.
+    const due = await this.prisma.agentTurn.findMany({
+      where: { handoverDueAt: { lte: now, gte: new Date(now.getTime() - GIVE_UP_AFTER_MS) }, handoverAlertedAt: null },
+      select: { id: true, organizationId: true, conversationId: true, createdAt: true, helped: true },
+      orderBy: { handoverDueAt: 'asc' },
+      take: 20,
+    });
+    for (const turn of due) {
+      try {
+        const later = turn.conversationId
+          ? await this.prisma.agentTurn.findFirst({
+              where: { conversationId: turn.conversationId, organizationId: turn.organizationId, createdAt: { gt: turn.createdAt } },
+              orderBy: { createdAt: 'desc' },
+              select: { createdAt: true, latencyMs: true },
+            })
+          : null;
+        // The next answer is still being written: decide once it is in.
+        if (later && later.latencyMs === null && now.getTime() - later.createdAt.getTime() < HANDOVER_DELAY_MS) continue;
+        // A later answer either sorted it out, or needs a person itself and carries its own alert.
+        if (turn.helped === true || (later && later.latencyMs !== null)) {
+          await this.prisma.agentTurn.updateMany({ where: { id: turn.id, organizationId: turn.organizationId }, data: { handoverDueAt: null } });
+          continue;
+        }
+        await this.alert(turn.id);
+      } catch (error) {
+        this.logger.warn(`Held handover alert for turn ${turn.id} failed: ${(error as Error).message}`);
+      }
+    }
+  }
+
+  private phones(): string[] {
+    return [...new Set((process.env.SUPPORT_HANDOVER_PHONES ?? '').split(/[,;\n]/).map((p) => p.trim()).filter(Boolean))];
+  }
+
   async alert(turnId: string): Promise<HandoverResult> {
     if (process.env.SUPPORT_HANDOVER_ENABLED !== 'true') return { sent: false, reason: 'off' };
-    const phones = [...new Set((process.env.SUPPORT_HANDOVER_PHONES ?? '').split(/[,;\n]/).map((p) => p.trim()).filter(Boolean))];
+    const phones = this.phones();
     if (phones.length === 0) return { sent: false, reason: 'no_number' };
 
     const turn = await this.prisma.agentTurn.findUnique({

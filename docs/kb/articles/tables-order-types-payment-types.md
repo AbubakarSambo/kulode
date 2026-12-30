@@ -50,6 +50,17 @@ The floor shows every table with its status:
 the floor grid, so it can match the room). Each table can have a default **order type**, so tapping it
 skips the order type question. Several tables can be given an order type at once.
 
+**Adding and editing**: **Add Table** on the Tables page. To change one, press the **pencil icon** on its card
+(tapping the card itself starts or opens an order).
+
+**Sections** group the tables on the Tables page. When adding or editing, tap one of the section buttons above
+the **Section** box, or type a new name. Capital letters and spaces at the ends don't matter; a different
+spelling makes a separate section. A table with no section shows under **Unassigned**, at the bottom. **Sort
+order** only sets the position inside a section, never which section a table is in.
+
+**A new table isn't under its section**: look under **Unassigned**, press its pencil icon, tap the section,
+then **Save Changes**.
+
 **Deleting a table** hides it; past orders keep it. A table with an open order can't be deleted: "Cannot
 delete a table with an open order".
 

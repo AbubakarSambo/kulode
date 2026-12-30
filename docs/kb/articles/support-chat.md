@@ -30,6 +30,9 @@ example why a dish isn't printing, and it can pass the question to the Tarione t
 
 - **"Passed to the Tarione team. They will contact you."**: the team has been told, with the question and who
   asked. This always happens for missing or wrong payments and refunds.
+- **"If this doesn't sort it, the Tarione team will contact you."**: it is something you may be able to fix
+  from the steps given. The team is told after 5 minutes, unless a later answer in the chat sorts it out or
+  you say it helped.
 - **Did this help?** Press **No, ask the team** to pass the question on.
 - **"This needs our team, but we couldn't alert them."**: email support@tarione.com.
 

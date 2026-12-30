@@ -31,6 +31,8 @@ export type DraftResult = {
   accountCheck: string;
   handoff: boolean;
   handoffReason: string;
+  // False only when a hand-off can wait a few minutes; see SupportHandoverService.schedule.
+  urgent: boolean;
   confidence: 'high' | 'medium' | 'low';
   toolsUsed: string[];
   // False when the reply failed the code check in reply-guard.ts. A person may read it, but nothing may
@@ -47,6 +49,7 @@ type ModelAnswer = {
   account_check: string;
   handoff: boolean;
   handoff_reason: string;
+  urgent?: unknown;
   confidence: 'high' | 'medium' | 'low';
 };
 
@@ -263,6 +266,7 @@ export class SupportAgentService {
             accountCheck: parsed.account_check,
             handoff: parsed.handoff,
             handoffReason: parsed.handoff_reason,
+            urgent: parsed.urgent !== false,
             confidence: parsed.confidence,
             toolsUsed,
             safeToSend: true, // decided by guarded()
@@ -305,7 +309,7 @@ export class SupportAgentService {
     const why = whyNotSafeToSend(result.reply);
     if (!why) return { ...result, safeToSend: result.reply !== '' && result.topic !== UNPARSED_TOPIC };
     this.logger.warn(`A draft was held back: ${why}`);
-    return { ...result, safeToSend: false, handoff: true, handoffReason: [`The reply was held back because ${why}`, result.handoffReason].filter(Boolean).join('. '), confidence: 'low' };
+    return { ...result, safeToSend: false, handoff: true, urgent: true, handoffReason: [`The reply was held back because ${why}`, result.handoffReason].filter(Boolean).join('. '), confidence: 'low' };
   }
 
   // The business comes from the request, never from the model's arguments.
@@ -346,6 +350,7 @@ export class SupportAgentService {
       accountCheck: '',
       handoff: true,
       handoffReason: reason,
+      urgent: true,
       confidence: 'low',
       toolsUsed,
       safeToSend: false,

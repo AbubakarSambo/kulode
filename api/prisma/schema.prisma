@@ -2023,6 +2023,8 @@ model AgentTurn {
   handoffReason       String?  @map("handoff_reason")
   // When the TariOne team was told on WhatsApp that this question needs a person. Null = not told.
   handoverAlertedAt   DateTime? @map("handover_alerted_at")
+  // Set when the alert is held back to give the customer time to sort it out in the chat.
+  handoverDueAt       DateTime? @map("handover_due_at")
   verdict             String? // right | edited | wrong
   helped              Boolean? // what the customer said in the in-app chat; null = did not say
   withheld            Boolean  @default(false) // the reply was not fit to show, so the customer never saw it
