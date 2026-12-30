@@ -1597,6 +1597,7 @@ model WhatsappMessage {
 
   @@index([organizationId])
   @@index([invoiceId])
+  @@index([toPhone, createdAt])
   @@map("whatsapp_messages")
 }
 
@@ -2694,10 +2695,13 @@ model InboundWhatsappMessage {
   body              String   @default("")
   intent            String?
   promisedDate      DateTime? @map("promised_date")
+  /// WhatsApp's id of the message this one replies to; null when the customer just typed a message.
+  replyToProviderMessageId String? @map("reply_to_provider_message_id")
   createdAt         DateTime @default(now()) @map("created_at")
 
   @@index([invoiceId, createdAt])
   @@index([organizationId])
+  @@index([createdAt])
   @@map("inbound_whatsapp_messages")
 }
 
