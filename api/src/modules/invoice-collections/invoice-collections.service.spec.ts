@@ -735,7 +735,7 @@ describe('InvoiceCollectionsService', () => {
       ctx.prisma.whatsappMessage.findUnique.mockResolvedValue(null);
       await ctx.service.handleInboundMessage(msg('I will pay tomorrow'), NOW);
       expect(ctx.prisma.inboundWhatsappMessage.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({ organizationId: null, invoiceId: null }),
+        data: expect.objectContaining({ organizationId: null, invoiceId: null, replyToProviderMessageId: 'wamid.out-1' }),
       });
       expect(ctx.prisma.invoiceCollection.update).not.toHaveBeenCalled();
     });

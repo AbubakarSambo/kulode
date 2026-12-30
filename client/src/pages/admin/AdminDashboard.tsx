@@ -33,6 +33,7 @@ import { formatCurrency } from '@/lib/utils'
 import { GoLivePanel } from './GoLivePanel'
 import { PlatformManagersPanel } from './PlatformManagersPanel'
 import { WrappedAnalyticsPanel } from './WrappedAnalyticsPanel'
+import { WhatsappRepliesPanel } from './WhatsappRepliesPanel'
 import { DailyOrdersPanel } from './DailyOrdersPanel'
 import { WarRoomPanel } from './WarRoomPanel'
 import { AdminActivityPanel } from './AdminActivityPanel'
@@ -219,6 +220,7 @@ type AdminTab =
   | 'userAccess'
   | 'managers'
   | 'wrapped'
+  | 'whatsappReplies'
 
 export function AdminDashboardPage() {
   const navigate = useNavigate()
@@ -361,8 +363,8 @@ export function AdminDashboardPage() {
         title="Platform Admin"
         description="Overview of all organizations, revenue growth, and tenant control parameters."
         action={
-          // The war room, admin activity and support chats are about now, so a period has nothing to do there.
-          !['warRoom', 'admins', 'supportChats'].includes(activeTab) && (
+          // The war room, admin activity, support chats and WhatsApp replies are about now, so a period has nothing to do there.
+          !['warRoom', 'admins', 'supportChats', 'whatsappReplies'].includes(activeTab) && (
           <div className="flex items-center gap-2">
             <span className="text-[10px] font-bold text-[#434655] uppercase tracking-wider">Period:</span>
             <div className="w-44">
@@ -385,7 +387,7 @@ export function AdminDashboardPage() {
       {/* Tabs Navigation */}
       <div className="shrink-0 overflow-x-auto border-b border-slate-200/50 bg-white">
         <div className="flex w-max gap-6 px-6">
-          {(['warRoom', 'admins', 'supportChats', 'pos', 'invoicing', 'organizations', 'revenue', 'vendorPayouts', 'userAccess', 'managers', 'wrapped'] as const).map((tab) => (
+          {(['warRoom', 'admins', 'supportChats', 'whatsappReplies', 'pos', 'invoicing', 'organizations', 'revenue', 'vendorPayouts', 'userAccess', 'managers', 'wrapped'] as const).map((tab) => (
             <button
               key={tab}
               onClick={() => handleTabChange(tab)}
@@ -398,6 +400,7 @@ export function AdminDashboardPage() {
               {tab === 'warRoom' && 'War Room'}
               {tab === 'admins' && 'Admins'}
               {tab === 'supportChats' && 'Support chats'}
+              {tab === 'whatsappReplies' && 'WhatsApp replies'}
               {tab === 'pos' && 'POS'}
               {tab === 'invoicing' && 'Invoicing'}
               {tab === 'organizations' && 'Organizations'}
@@ -419,6 +422,7 @@ export function AdminDashboardPage() {
 
         {activeTab === 'admins' && <AdminActivityPanel onOpenOrganization={setEditingOrgId} />}
         {activeTab === 'supportChats' && <SupportChatsPanel onOpenOrganization={setEditingOrgId} />}
+        {activeTab === 'whatsappReplies' && <WhatsappRepliesPanel onOpenOrganization={setEditingOrgId} />}
 
         {/* INVOICING TAB */}
         {activeTab === 'invoicing' && (
