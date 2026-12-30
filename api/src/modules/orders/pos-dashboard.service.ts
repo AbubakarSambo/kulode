@@ -379,21 +379,25 @@ export class PosDashboardService {
         _count: true,
         orderBy: { _sum: { total: 'desc' } },
       }),
-      this.prisma.$queryRaw<{ id: string; name: string; quantity: number; revenue: number; orders: number }[]>`
+      // A retail line has no menu item: it points at the inventory item that was sold.
+      this.prisma.$queryRaw<{ id: string; menuItemId: string | null; name: string; quantity: number; revenue: number; orders: number }[]>`
         SELECT
-          oi.menu_item_id as id,
-          mi.name as name,
+          COALESCE(oi.menu_item_id, oi.inventory_item_id) as id,
+          oi.menu_item_id as "menuItemId",
+          COALESCE(mi.name, ii.name) as name,
           SUM(oi.quantity)::numeric as quantity,
           SUM(oi.amount)::numeric as revenue,
           COUNT(DISTINCT oi.order_id)::integer as orders
         FROM order_items oi
         JOIN orders o ON oi.order_id = o.id
-        JOIN menu_items mi ON oi.menu_item_id = mi.id
+        LEFT JOIN menu_items mi ON oi.menu_item_id = mi.id
+        LEFT JOIN inventory_items ii ON oi.inventory_item_id = ii.id
         WHERE o.organization_id = ${organizationId}
           AND o.status IN ('CLOSED_PAID', 'CLOSED_UNPAID')
           AND o.closed_at >= ${startDate}
           AND o.closed_at <= ${endDate}
-        GROUP BY oi.menu_item_id, mi.name
+          AND COALESCE(mi.id, ii.id) IS NOT NULL
+        GROUP BY oi.menu_item_id, oi.inventory_item_id, mi.name, ii.name
         ORDER BY revenue DESC
         LIMIT 10
       `,
@@ -430,6 +434,7 @@ export class PosDashboardService {
       })),
       topItems: topItems.map((i) => ({
         id: i.id,
+        menuItemId: i.menuItemId,
         name: i.name,
         quantity: Number(i.quantity),
         revenue: Number(i.revenue),

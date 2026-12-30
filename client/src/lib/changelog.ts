@@ -13,6 +13,20 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.25.2': {
+    version: '1.25.2',
+    date: '2026-12-30',
+    title: 'Top Items for Shops',
+    type: 'patch',
+    features: [
+      {
+        title: 'Your Best Sellers on the Dashboard',
+        description:
+          'Shops and pharmacies now see their best-selling products in Top Items on the dashboard.',
+        tag: 'Stability',
+      },
+    ],
+  },
   '1.25.1': {
     version: '1.25.1',
     date: '2026-12-29',
