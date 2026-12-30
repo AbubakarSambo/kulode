@@ -11,6 +11,8 @@ export interface GroupSalesFigures {
   other: number
   complimentary: number
   owed: number
+  // US dollar items, not part of any naira figure above. Missing from an older API.
+  usd?: { total: number; openTotal: number }
 }
 
 export interface GroupDashboardSummary {

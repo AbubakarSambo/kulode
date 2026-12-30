@@ -71,6 +71,17 @@ describe('AllBusinessesPage', () => {
     expect(screen.queryByText('Open')).not.toBeInTheDocument()
   })
 
+  it('shows US dollar items beside the naira totals', async () => {
+    vi.mocked(groupDashboardApi.getSummary).mockResolvedValue({
+      totals: { ...figures(9000, { usd: { total: 60, openTotal: 5 } }), failedCount: 0 },
+      businesses: [{ organizationId: 'o1', organizationName: 'Cafe One', summary: figures(9000, { usd: { total: 60, openTotal: 5 } }) }],
+    })
+    renderPage()
+    await screen.findByText('Cafe One')
+    expect(screen.getAllByText('+ $60', { exact: false })).toHaveLength(2)
+    expect(screen.getAllByText(/700.* \+ \$5$/)).toHaveLength(2)
+  })
+
   it('switches into another business and opens its dashboard on the same period', async () => {
     const user = userEvent.setup()
     renderPage()

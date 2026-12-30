@@ -9,6 +9,7 @@ import type { ReportPeriod } from '@/api/reports'
 import { useSwitchOrganization } from '@/hooks'
 import { useAuthStore } from '@/stores/auth'
 import { REPORT_PERIOD_OPTIONS } from '@/lib/reportPeriods'
+import { formatBillTotal, formatUsd } from '@/lib/usd'
 import { cn, formatCurrency } from '@/lib/utils'
 
 // Same lines, colours and meanings as the Sales card on the POS dashboard
@@ -29,6 +30,8 @@ function SalesFigures({ figures, period, large }: { figures: GroupSalesFigures; 
   const barTotal = lines.reduce((sum, l) => sum + l.amount, 0) || 1
   const orders = figures.closedOrders + (showOpen ? figures.open.count : 0)
   const { change } = figures.sales
+  const usdClosed = figures.usd?.total ?? 0
+  const usdOpen = showOpen ? (figures.usd?.openTotal ?? 0) : 0
 
   return (
     <>
@@ -48,21 +51,28 @@ function SalesFigures({ figures, period, large }: { figures: GroupSalesFigures; 
           </span>
         )}
       </div>
+      {usdClosed > 0 && (
+        <p className={cn('font-semibold text-foreground tabular-nums', large ? 'text-base' : 'text-sm')}>
+          + {formatUsd(usdClosed)} <span className="text-[10px] font-medium text-muted-foreground">US dollar items</span>
+        </p>
+      )}
       <div className="mt-3 flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-muted">
         {lines.map(
           (l) => l.amount > 0 && <div key={l.label} className={cn('h-full', l.color)} style={{ width: `${(l.amount / barTotal) * 100}%` }} />,
         )}
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium text-muted-foreground">
-        {lines.map(
-          (l) =>
-            l.amount > 0 && (
+        {lines.map((l) => {
+          const usd = l.label === 'Open' ? usdOpen : 0
+          return (
+            (l.amount > 0 || usd > 0) && (
               <span key={l.label} className="flex items-center gap-1">
                 <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', l.color)} />
-                {l.label} <span className="tabular-nums text-foreground">{formatCurrency(l.amount)}</span>
+                {l.label} <span className="tabular-nums text-foreground">{formatBillTotal(l.amount, usd)}</span>
               </span>
-            ),
-        )}
+            )
+          )
+        })}
         <span>
           {orders} {orders === 1 ? 'order' : 'orders'}
         </span>
