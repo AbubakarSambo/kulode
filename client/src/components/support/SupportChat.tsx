@@ -188,12 +188,17 @@ function Answer({ answer }: { answer: SupportChatReply }) {
           Passed to the Tarione team. They will contact you.
         </p>
       )}
+      {handover === 'pending' && (
+        <p role="status" className="rounded-xl bg-[#ffddb8] px-3 py-2 text-xs font-semibold text-[#121c28]">
+          If this doesn&apos;t sort it, the Tarione team will contact you.
+        </p>
+      )}
       {handover === 'not_passed_on' && (
         <p role="status" className="rounded-xl bg-[#ffddb8] px-3 py-2 text-xs font-semibold text-[#121c28]">
           This needs our team, but we couldn't alert them. Please email support@tarione.com.
         </p>
       )}
-      {handover === 'none' && answer.turnId && !thanked && (
+      {(handover === 'none' || handover === 'pending') && answer.turnId && !thanked && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-[#434655]">
           Did this help?
           <button

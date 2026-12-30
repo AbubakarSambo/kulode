@@ -147,6 +147,38 @@ describe('SupportHandoverService', () => {
     await expect(service.alert(TURN.id)).rejects.toBeInstanceOf(NotFoundException);
     expect(whatsapp.sendCustomerTemplate).not.toHaveBeenCalled();
   });
+
+  describe('held alerts', () => {
+    const NOW = new Date('2026-12-30T12:00:00Z');
+    const DUE = { id: TURN.id, organizationId: 'org-a', conversationId: 'c1', createdAt: new Date('2026-12-30T11:50:00Z'), helped: null };
+    const run = async (later: unknown, due: object = DUE) => {
+      (prisma.agentTurn as any).findMany = jest.fn().mockResolvedValue([due]);
+      prisma.agentTurn.findFirst.mockResolvedValueOnce(later);
+      await service.sendDue(NOW);
+    };
+
+    it('sends when nothing was said after it', async () => {
+      await run(null);
+      expect(whatsapp.sendCustomerTemplate).toHaveBeenCalledTimes(1);
+    });
+
+    it('drops it once a later answer is in, or the customer said it helped', async () => {
+      await run({ createdAt: new Date('2026-12-30T11:51:00Z'), latencyMs: 900 });
+      await run(null, { ...DUE, helped: true });
+      expect(whatsapp.sendCustomerTemplate).not.toHaveBeenCalled();
+    });
+
+    it('waits while the next answer is still being written', async () => {
+      await run({ createdAt: new Date('2026-12-30T11:59:30Z'), latencyMs: null });
+      expect(whatsapp.sendCustomerTemplate).not.toHaveBeenCalled();
+      expect(prisma.agentTurn.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('is not promised when nobody could be told', async () => {
+      delete process.env.SUPPORT_HANDOVER_ENABLED;
+      expect(await service.schedule(TURN.id, 'org-a', NOW)).toBe(false);
+    });
+  });
 });
 
 describe('describeCheck', () => {

@@ -1,7 +1,7 @@
 import apiClient from './client'
 import type { ApiResponse } from '@/types'
 
-export type SupportHandover = 'none' | 'passed_on' | 'not_passed_on'
+export type SupportHandover = 'none' | 'pending' | 'passed_on' | 'not_passed_on'
 
 export interface SupportChatReply {
   turnId: string | null

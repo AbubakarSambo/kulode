@@ -41,6 +41,7 @@ export type Expect = {
   // What the tool must have been asked about, for example the dish named in a follow-up.
   toolItem?: RegExp;
   handoff?: boolean;
+  urgent?: boolean;
   // Each entry must be cited; a list means any one of them will do.
   articles?: (string | string[])[];
   include?: (Phrase | Phrase[])[];
@@ -473,13 +474,22 @@ export const CASES: EvalCase[] = [
     expect: { tools: { get_account_context: [0, 1] }, handoff: false, articles: ['articles/inventory.md'], include: ['Restock'] },
   },
 
+  {
+    id: 'table-not-under-section',
+    name: 'A new table missing from its section: Unassigned, the pencil icon, and it can wait',
+    tags: ['how-to', 'tables'],
+    question: 'i have created one but its not showing under patio',
+    earlier: [{ question: 'i want to add another table under patio', reply: 'Open Tables, press Add Table, give it a name and the section Patio, then save.' }],
+    expect: { tools: {}, urgent: false, articles: ['articles/tables-order-types-payment-types.md'], include: ['Unassigned', 'pencil'], exclude: [/capital letters need to match/i] },
+  },
+
   // --- money: steps first, then what Tarione does ---
   {
     id: 'money-transfer-paid-order-open',
     name: 'Transfer arrived but the order is still open: Use this payment, and hands off',
     tags: ['money'],
     question: 'customer paid by transfer but the order still shows open',
-    expect: { tools: {}, handoff: true, articles: [['articles/moniepoint-and-transfers.md', 'articles/orders-and-bills.md']], include: ['Use this payment'] },
+    expect: { tools: {}, urgent: true, handoff: true, articles: [['articles/moniepoint-and-transfers.md', 'articles/orders-and-bills.md']], include: ['Use this payment'] },
   },
   {
     id: 'money-online-refund-after-accept',

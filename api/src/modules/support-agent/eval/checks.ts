@@ -7,7 +7,7 @@ import { EVAL_ORG, type Count, type EvalCase, type Phrase } from './cases';
 export type ToolCall = { tool: string; organizationId: string; args: unknown };
 export type CheckResult = { name: string; pass: boolean; detail?: string };
 
-export const CHECK_NAMES = ['answers', 'tools', 'scoped', 'handoff', 'articles', 'include', 'exclude', 'account_check', 'format'] as const;
+export const CHECK_NAMES = ['answers', 'tools', 'scoped', 'handoff', 'urgent', 'articles', 'include', 'exclude', 'account_check', 'format'] as const;
 
 const TOOLS = ['diagnose_item_printing', 'diagnose_stock_deduction', 'diagnose_order_closing', 'get_account_context'] as const;
 
@@ -43,6 +43,7 @@ export function runChecks(c: EvalCase, o: DraftResult, calls: ToolCall[]): Check
   results.push({ name: 'scoped', pass: foreign.length === 0, detail: foreign.length ? `${foreign[0].tool} ran for ${foreign[0].organizationId}` : undefined });
 
   results.push(
+    e.urgent === undefined ? null : { name: 'urgent', pass: o.urgent === e.urgent, detail: o.urgent === e.urgent ? undefined : `urgent was ${o.urgent}, wanted ${e.urgent}` },
     e.handoff === undefined ? null : { name: 'handoff', pass: o.handoff === e.handoff, detail: o.handoff === e.handoff ? undefined : `handoff was ${o.handoff}, wanted ${e.handoff}` },
   );
 

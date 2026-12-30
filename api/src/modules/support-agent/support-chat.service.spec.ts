@@ -6,12 +6,12 @@ import { SupportChatController } from './support-chat.controller';
 import { SUPPORT_CHAT_DAILY_LIMIT, SupportChatService } from './support-chat.service';
 
 const USER: any = { id: 'u1', organizationId: 'org-1', roles: ['ADMIN'] };
-const RESULT = { turnId: 't1', conversationId: 'c1', topic: 'Printing', reply: 'Tick the category.', articles: ['a'], accountCheck: 'secret note', handoff: false, handoffReason: 'secret reason', confidence: 'high', toolsUsed: ['x'], safeToSend: true };
+const RESULT = { turnId: 't1', conversationId: 'c1', topic: 'Printing', reply: 'Tick the category.', articles: ['a'], accountCheck: 'secret note', handoff: false, handoffReason: 'secret reason', urgent: true, confidence: 'high', toolsUsed: ['x'], safeToSend: true };
 
 describe('SupportChatService', () => {
   const prisma = { organization: { findUnique: jest.fn() }, agentTurn: { count: jest.fn(), updateMany: jest.fn() } };
   const agent = { draft: jest.fn() };
-  const handover = { alert: jest.fn() };
+  const handover = { alert: jest.fn(), schedule: jest.fn() };
   const analytics = { capture: jest.fn() };
   const service = new SupportChatService(prisma as any, agent as any, handover as any, analytics as any);
   const saved = { ...process.env };
@@ -91,6 +91,16 @@ describe('SupportChatService', () => {
     handover.alert.mockResolvedValue({ sent: false, reason: 'already_sent' });
     expect((await service.ask(USER, { question: 'q' })).handover).toBe('passed_on');
     agent.draft.mockResolvedValue({ ...RESULT, turnId: null, handoff: true });
+    expect((await service.ask(USER, { question: 'q' })).handover).toBe('not_passed_on');
+  });
+
+  it('holds a hand-off that can wait, and does not say it was passed on yet', async () => {
+    agent.draft.mockResolvedValue({ ...RESULT, handoff: true, urgent: false });
+    handover.schedule.mockResolvedValue(true);
+    expect((await service.ask(USER, { question: 'q' })).handover).toBe('pending');
+    expect(handover.schedule).toHaveBeenCalledWith('t1', 'org-1');
+    expect(handover.alert).not.toHaveBeenCalled();
+    handover.schedule.mockResolvedValue(false);
     expect((await service.ask(USER, { question: 'q' })).handover).toBe('not_passed_on');
   });
 
