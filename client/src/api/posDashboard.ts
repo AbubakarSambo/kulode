@@ -33,7 +33,7 @@ export interface PosDashboardSummary {
   }
   byPaymentMethod: { method: string; total: number; count: number }[]
   byOrderType: { type: string; total: number; count: number }[]
-  topItems: { id: string; name: string; quantity: number; revenue: number; orders: number }[]
+  topItems: { id: string; menuItemId: string | null; name: string; quantity: number; revenue: number; orders: number }[]
   topStaff: { id: string; name: string; revenue: number; orders: number }[]
 }
 
