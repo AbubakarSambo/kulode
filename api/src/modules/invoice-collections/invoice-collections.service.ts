@@ -503,6 +503,7 @@ export class InvoiceCollectionsService implements OnModuleInit {
               body: message.text.slice(0, 1000),
               intent: reply.intent,
               promisedDate: reply.promisedDate ?? null,
+              replyToProviderMessageId: message.contextId,
             },
           });
         } catch (error) {

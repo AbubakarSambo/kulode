@@ -705,6 +705,12 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 | POST | `/customers/:customerId/wallet/topup` | `WALLET_TOPUP` |  |
 | POST | `/customers/:customerId/wallet/adjust` | `WALLET_ADJUST` |  |
 
+### `api/src/modules/whatsapp/whatsapp-replies.controller.ts`
+
+| Method | Path | Who | Other gates |
+|---|---|---|---|
+| GET | `/platform/whatsapp/replies` | `PlatformAdminGuard` |  |
+
 ### `api/src/modules/whatsapp/whatsapp.controller.ts`
 
 | Method | Path | Who | Other gates |
