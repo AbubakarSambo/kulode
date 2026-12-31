@@ -149,7 +149,8 @@ describe('CustomersListPage coming back, and the download', () => {
 
     useAuthStore.setState({ user: { id: 'u', organizationId: 'o', roles: ['MANAGER'] } as never })
     at('/pos/customers')
-    await userEvent.click(await screen.findByRole('button', { name: /Download CSV/ }))
+    // The header puts its actions on the page twice, for wide and narrow screens
+    await userEvent.click((await screen.findAllByRole('button', { name: /Download CSV/ }))[0])
     await waitFor(() => expect(csv).toHaveBeenCalled())
     const rows = csv.mock.calls[0][1]
     expect(rows.slice(1).map((r) => r.slice(0, 3))).toEqual([
