@@ -1,18 +1,19 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { posthog } from '@/lib/posthog'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { toast } from 'sonner'
-import { Plus, Users, Search, Upload, AlertTriangle, UserPlus } from 'lucide-react'
+import { Plus, Users, Search, Upload, Download, AlertTriangle, UserPlus } from 'lucide-react'
 import { UserGroupIcon } from '@hugeicons/core-free-icons'
 import { Header } from '@/components/layout'
 import { Button, Input, Label, Card, CardContent, EmptyState } from '@/components/ui'
 import { Modal } from '@/components/shared/Modal'
 import { CsvImportModal, type CsvColumn } from '@/components/shared/CsvImportModal'
 import { customersApi } from '@/api'
+import { downloadCustomersCsv } from './customerExport'
 import { AutoAddedBadge } from '@/components/pos/AutoAddedBadge'
 import { useAuthStore } from '@/stores/auth'
 import { can } from '@/lib/permissions'
@@ -62,12 +63,33 @@ function WalletBalance({ customer, compact = false }: { customer: Customer; comp
   )
 }
 
+// Which customer was opened from which view of the list, so coming back lands on the same name.
+const LAST_OPENED = 'customers:last-opened'
+
+function lastOpenedFor(view: string): string | null {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(LAST_OPENED) ?? 'null') as { view: string; id: string } | null
+    return saved?.view === view ? saved.id : null
+  } catch {
+    return null
+  }
+}
+
 export function CustomersListPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const [search, setSearch] = useState('')
-  const [page, setPage] = useState(1)
-  const [owingOnly, setOwingOnly] = useState(false)
+  // Search, page and filter live in the address, so Back returns to the same view.
+  const [params, setParams] = useSearchParams()
+  const { search: view } = useLocation()
+  const search = params.get('q') ?? ''
+  const page = Math.max(1, Number(params.get('page')) || 1)
+  const owingOnly = params.get('owing') === '1'
+  const show = (next: { q?: string; page?: number; owing?: boolean }) => {
+    const { q, page: p, owing } = { q: search, page, owing: owingOnly, ...next }
+    setParams({ ...(q && { q }), ...(p > 1 && { page: String(p) }), ...(owing && { owing: '1' }) }, { replace: true })
+  }
+  const [lastOpened] = useState(() => lastOpenedFor(view))
+  const [downloading, setDownloading] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const limit = 100
@@ -83,9 +105,31 @@ export function CustomersListPage() {
     queryFn: () => customersApi.getWalletSummary(),
   })
 
-  const showOwing = (value: boolean) => {
-    setOwingOnly(value)
-    setPage(1)
+  const showOwing = (value: boolean) => show({ owing: value, page: 1 })
+
+  const openCustomer = (id: string) => {
+    sessionStorage.setItem(LAST_OPENED, JSON.stringify({ view, id }))
+    navigate(`/pos/customers/${id}`, { state: { fromList: true } })
+  }
+
+  useEffect(() => {
+    if (!data || !lastOpened) return
+    // The table and the phone cards are both in the page; only one of them is visible.
+    const matches = [...document.querySelectorAll<HTMLElement>(`[data-customer-id="${lastOpened}"]`)]
+    ;(matches.find((el) => el.offsetParent !== null) ?? matches[0])?.scrollIntoView?.({ block: 'center' })
+    sessionStorage.removeItem(LAST_OPENED)
+  }, [data, lastOpened])
+
+  const download = async () => {
+    setDownloading(true)
+    try {
+      const count = await downloadCustomersCsv({ search: search || undefined, balance: owingOnly ? 'owing' : undefined })
+      posthog.capture('pos_customers_downloaded', { count })
+    } catch {
+      toast.error('Download failed', { description: 'Please try again.' })
+    } finally {
+      setDownloading(false)
+    }
   }
 
   const form = useForm<CustomerFormData>({ resolver: zodResolver(customerSchema) })
@@ -119,6 +163,11 @@ export function CustomersListPage() {
             {canQuickAdd && (
               <Button variant="outline" size="sm" onClick={() => setQuickAddOpen(true)}>
                 <UserPlus className="mr-1.5 h-4 w-4" /> Quick add
+              </Button>
+            )}
+            {can(user, 'CUSTOMER_EXPORT') && (
+              <Button variant="outline" size="sm" onClick={download} isLoading={downloading}>
+                <Download className="mr-1.5 h-4 w-4" /> Download CSV
               </Button>
             )}
             <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
@@ -164,10 +213,7 @@ export function CustomersListPage() {
           <Input
             placeholder="Search name, phone, email..."
             value={search}
-            onChange={(e) => {
-              setSearch(e.target.value)
-              setPage(1)
-            }}
+            onChange={(e) => show({ q: e.target.value, page: 1 })}
             className="pl-9"
           />
         </div>
@@ -210,8 +256,9 @@ export function CustomersListPage() {
                     {data.data.map((customer) => (
                       <tr
                         key={customer.id}
-                        onClick={() => navigate(`/pos/customers/${customer.id}`)}
-                        className="cursor-pointer hover:bg-muted/40"
+                        data-customer-id={customer.id}
+                        onClick={() => openCustomer(customer.id)}
+                        className={cn('cursor-pointer hover:bg-muted/40', customer.id === lastOpened && 'bg-primary/5')}
                       >
                         <td className="px-4 py-3 font-semibold text-foreground">
                           {customer.name}
@@ -239,8 +286,9 @@ export function CustomersListPage() {
               {data.data.map((customer) => (
                 <Card
                   key={customer.id}
-                  onClick={() => navigate(`/pos/customers/${customer.id}`)}
-                  className="cursor-pointer p-4"
+                  data-customer-id={customer.id}
+                  onClick={() => openCustomer(customer.id)}
+                  className={cn('cursor-pointer p-4', customer.id === lastOpened && 'bg-primary/5')}
                 >
                   <CardContent className="p-0">
                     <div className="flex items-center justify-between">
@@ -267,7 +315,7 @@ export function CustomersListPage() {
 
             {data.meta.totalPages > 1 && (
               <div className="mt-4 flex items-center justify-between border-t border-border pt-4">
-                <Button variant="outline" size="sm" disabled={page === 1} onClick={() => setPage(page - 1)}>
+                <Button variant="outline" size="sm" disabled={page === 1} onClick={() => show({ page: page - 1 })}>
                   Previous
                 </Button>
                 <span className="text-xs text-muted-foreground">
@@ -277,7 +325,7 @@ export function CustomersListPage() {
                   variant="outline"
                   size="sm"
                   disabled={page === data.meta.totalPages}
-                  onClick={() => setPage(page + 1)}
+                  onClick={() => show({ page: page + 1 })}
                 >
                   Next
                 </Button>

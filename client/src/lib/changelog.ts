@@ -13,6 +13,24 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.25.6': {
+    version: '1.25.6',
+    date: '2026-12-31',
+    title: 'Easier Customer Lists',
+    type: 'patch',
+    features: [
+      {
+        title: 'Back Keeps Your Place',
+        description: 'Going back from a customer now returns you to the same page, search and name in the list.',
+        tag: 'UI Polish',
+      },
+      {
+        title: 'Download Your Customers',
+        description: 'Managers and admins can download the customer list, with phone numbers and emails, as a spreadsheet file.',
+        tag: 'New Feature',
+      },
+    ],
+  },
   '1.25.5': {
     version: '1.25.5',
     date: '2026-12-31',
