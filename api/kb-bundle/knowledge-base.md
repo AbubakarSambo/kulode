@@ -262,6 +262,12 @@ Loyalty membership and message consent are covered in `loyalty.md`; collecting p
 | **Link to existing customer** (a customer tagged Auto from transfer) | Supervisor and up |
 | Move a wallet payment to the right customer | Supervisor and up, Accountant |
 
+## Finding your place and downloading the list
+
+- **Back** from a customer returns to the same page, search and filter in the list, at the name you opened.
+- **Download CSV** (Manager and up) saves the customers as a spreadsheet file: name, phone, email, number of
+  orders and date added. It includes every page, and follows the search and **Owing** filter on screen.
+
 ## Adding customers
 
 - **New Customer** on the Customers page, or from the Sell screen / order.
@@ -3791,6 +3797,7 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 | `LEADERBOARD_CONFIGURE` |  | ✓ | ✓ |  |  |  |  |  |  |  |  |  |  |
 | `PHONE_CAPTURE` | Phone-number collection. Anyone on the floor can save a number (and earns the credit); only a supervisor+ can key in paper/QR-form numbers on someone else's behalf ("Collected by"); a manager+ can revoke a credit; only an admin sets up collection periods and targets. | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |
 | `PHONE_QUICK_ADD` |  | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |
+| `CUSTOMER_EXPORT` | Downloading the whole customer list as a file. | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
 | `PHONE_CREDIT_REVOKE` |  | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
 | `COLLECTION_VIEW` |  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |
 | `COLLECTION_CONFIGURE` |  | ✓ | ✓ |  |  |  |  |  |  |  |  |  |  |

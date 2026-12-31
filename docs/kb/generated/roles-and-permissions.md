@@ -47,6 +47,7 @@ Role abbreviations: SA = SUPER_ADMIN, Adm = ADMIN, Mgr = MANAGER, Sup = SUPERVIS
 | `LEADERBOARD_CONFIGURE` | NEEDS REVIEW: no comment in the source | ✓ | ✓ |  |  |  |  |  |  |  |  |  |  |
 | `PHONE_CAPTURE` | Phone-number collection. Anyone on the floor can save a number (and earns the credit); only a supervisor+ can key in paper/QR-form numbers on someone else's behalf ("Collected by"); a manager+ can revoke a credit; only an admin sets up collection periods and targets. | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |
 | `PHONE_QUICK_ADD` | NEEDS REVIEW: no comment in the source | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |
+| `CUSTOMER_EXPORT` | Downloading the whole customer list as a file. | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
 | `PHONE_CREDIT_REVOKE` | NEEDS REVIEW: no comment in the source | ✓ | ✓ | ✓ |  |  |  |  |  |  |  |  |  |
 | `COLLECTION_VIEW` | NEEDS REVIEW: no comment in the source | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |
 | `COLLECTION_CONFIGURE` | NEEDS REVIEW: no comment in the source | ✓ | ✓ |  |  |  |  |  |  |  |  |  |  |

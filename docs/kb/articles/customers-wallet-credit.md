@@ -40,6 +40,12 @@ Loyalty membership and message consent are covered in `loyalty.md`; collecting p
 | **Link to existing customer** (a customer tagged Auto from transfer) | Supervisor and up |
 | Move a wallet payment to the right customer | Supervisor and up, Accountant |
 
+## Finding your place and downloading the list
+
+- **Back** from a customer returns to the same page, search and filter in the list, at the name you opened.
+- **Download CSV** (Manager and up) saves the customers as a spreadsheet file: name, phone, email, number of
+  orders and date added. It includes every page, and follows the search and **Owing** filter on screen.
+
 ## Adding customers
 
 - **New Customer** on the Customers page, or from the Sell screen / order.
