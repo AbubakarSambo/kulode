@@ -251,7 +251,7 @@ describe('SupportAgentService', () => {
     expect(prisma.agentTurn.create.mock.calls[0][0].data.kbCommit).toMatch(/^kb:[0-9a-f]{12}$/);
     expect(prisma.agentTurn.create.mock.calls[0][0].data.questionRedacted).not.toContain('08031234567');
     const steps = prisma.agentStep.create.mock.calls.map((c) => [c[0].data.seq, c[0].data.kind, c[0].data.name]);
-    expect(steps).toEqual([[1, 'model', 'deepseek-v4-pro'], [2, 'tool', 'diagnose_item_printing'], [3, 'model', 'deepseek-v4-pro']]);
+    expect(steps).toEqual([[1, 'model', 'deepseek-flash'], [2, 'tool', 'diagnose_item_printing'], [3, 'model', 'deepseek-flash']]);
     const done = prisma.agentTurn.updateMany.mock.calls[0][0];
     expect(done.where).toEqual({ id: 'turn-1', organizationId: 'org-1' });
     expect(done.data).toMatchObject({ handoff: false, tokensIn: 200, tokensOut: 25 });
