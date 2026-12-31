@@ -48,7 +48,8 @@ The floor shows every table with its status:
 
 **Setting up tables** (Manager and up): name (unique), section, capacity and **sort order** (the position on
 the floor grid, so it can match the room). Each table can have a default **order type**, so tapping it
-skips the order type question. Several tables can be given an order type at once.
+skips the order type question. To give a whole section the same order type at once, press
+**Order type: … · Change** above that section on the Tables page, choose it and press **Apply**.
 
 **Adding and editing**: **Add Table** on the Tables page. To change one, press the **pencil icon** on its card
 (tapping the card itself starts or opens an order).

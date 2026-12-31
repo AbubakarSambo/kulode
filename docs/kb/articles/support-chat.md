@@ -45,8 +45,12 @@ It isn't switched on for the business yet. It's also hidden on the
 **"You have reached the number of support questions for today"**
 The business has used its 30 questions. Email support@tarione.com, or try again later.
 
+**"Couldn't reach Tarione. Check this device's Wi-Fi or internet, then try again."**
+The question never got to us. Check that the device is online (other devices can be online when this one
+isn't), then send it again.
+
 **"That didn't go through"**
-Check the internet connection and try again. If it keeps happening, email support@tarione.com.
+Try again. If it keeps happening, email support@tarione.com.
 
 ## Internal notes (not for customers)
 
@@ -58,4 +62,4 @@ Check the internet connection and try again. If it keeps happening, email suppor
 - `SUPPORT_CHAT_DAILY_LIMIT` counts `agent_turns` with channel `in_app` in the last 24 hours. There is also a
   limit of 10 questions a minute.
 - PostHog events: `support_chat_opened` (app), `support_chat_answered`, `support_chat_feedback` and
-  `support_chat_limit_reached` (API), with the person's roles and never the question or answer.
+  `support_chat_limit_reached` (API), `support_chat_failed` (app, a send that got no answer), with the person's roles and never the question or answer.
