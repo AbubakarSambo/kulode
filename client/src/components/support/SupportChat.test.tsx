@@ -130,4 +130,12 @@ describe('SupportChat', () => {
     expect(await screen.findByText(/That didn't go through/)).toBeInTheDocument()
     expect(screen.queryByText(/prisma/)).not.toBeInTheDocument()
   })
+
+  it('says to check the connection when the question never arrived, and records it', async () => {
+    ask.mockRejectedValue(new Error('Network Error'))
+    show()
+    await send('am stuck')
+    expect(await screen.findByRole('alert')).toHaveTextContent("Check this device's Wi-Fi or internet")
+    expect(capture).toHaveBeenCalledWith('support_chat_failed', { status: null, reached_server: false })
+  })
 })

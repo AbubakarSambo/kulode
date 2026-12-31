@@ -10,6 +10,8 @@ import { supportChatApi, type SupportChatReply, type SupportHandover } from '@/a
 const MAX_QUESTION = 2000
 const FAILED = "That didn't go through. Try again, or email support@tarione.com."
 
+const UNREACHABLE = "Couldn't reach Tarione. Check this device's Wi-Fi or internet, then try again."
+
 type Entry = { id: number; question: string; answer?: SupportChatReply; error?: string }
 
 const errorText = (error: unknown): string => {
@@ -17,7 +19,8 @@ const errorText = (error: unknown): string => {
   const message = e.response?.data?.message
   // 429 also comes from the per-minute limit, whose message is not written for people.
   if (e.response?.status === 429) return message?.includes('support@') ? message : 'That was a lot of questions at once. Wait a minute and try again.'
-  return FAILED
+  // No response at all: the question never got to us.
+  return e.response ? FAILED : UNREACHABLE
 }
 
 // Support chat for everyone who works at a business. Shows only when Tarione has switched it on
@@ -88,7 +91,13 @@ function ChatPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
         conversationId.current = answer.conversationId ?? undefined
         update(id, { answer })
       })
-      .catch((error) => update(id, { error: errorText(error) }))
+      .catch((error) => {
+        // The server never sees most of these, so this is the only record. Never the question. PostHog
+        // holds on to it and sends it once the device is back online.
+        const status = (error as { response?: { status?: number } }).response?.status
+        posthog.capture('support_chat_failed', { status: status ?? null, reached_server: !!status })
+        update(id, { error: errorText(error) })
+      })
   }
 
   return (
