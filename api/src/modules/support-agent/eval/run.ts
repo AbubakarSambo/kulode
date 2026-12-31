@@ -180,7 +180,7 @@ async function main() {
   const results: CaseResult[] = cases.map((c) => ({ id: c.id, tags: c.tags, runs: outcomes.filter((_o, i) => jobs[i] === c) }));
 
   const stored: StoredRun = {
-    name, startedAt: new Date().toISOString(), model: process.env.SUPPORT_AGENT_MODEL || 'deepseek-v4-pro', promptVersion: PROMPT_VERSION,
+    name, startedAt: new Date().toISOString(), model: process.env.SUPPORT_AGENT_MODEL || 'deepseek-flash', promptVersion: PROMPT_VERSION,
     kbVersion: loadKnowledgeBase().version, datasetHash: datasetHash(CASES), cases: cases.length, runsPerCase, durationMs: Date.now() - t0,
     tokensIn: outcomes.reduce((s, o) => s + o.tokensIn, 0), tokensOut: outcomes.reduce((s, o) => s + o.tokensOut, 0), results,
   };

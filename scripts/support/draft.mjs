@@ -20,7 +20,7 @@ import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 
-const MODEL = 'deepseek-v4-pro';
+const MODEL = 'deepseek-flash';
 const KEY_NAME = 'DEEPSEEK_API_KEY';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '../..');
