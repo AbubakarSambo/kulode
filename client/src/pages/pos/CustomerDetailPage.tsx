@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate, useParams, Link } from 'react-router-dom'
+import { useNavigate, useParams, Link, useLocation } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -607,6 +607,7 @@ function WalletSection({
 export function CustomerDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const location = useLocation()
   const queryClient = useQueryClient()
   const [editOpen, setEditOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
@@ -656,7 +657,7 @@ export function CustomerDetailPage() {
         title={customer.name}
         description={customer.phone}
         action={
-          <Button variant="ghost" size="sm" onClick={() => navigate('/pos/customers')}>
+          <Button variant="ghost" size="sm" onClick={() => (location.state?.fromList ? navigate(-1) : navigate('/pos/customers'))}>
             <ArrowLeft className="mr-1.5 h-4 w-4" /> Back
           </Button>
         }

@@ -1,10 +1,12 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { CustomersListPage } from './CustomersListPage'
 import { customersApi } from '@/api'
+import * as csvLib from '@/lib/csv'
+import { useAuthStore } from '@/stores/auth'
 import type { Customer } from '@/types'
 
 vi.mock('@/api', () => ({
@@ -108,3 +110,53 @@ describe('CustomersListPage wallet debt', () => {
     expect(await screen.findByText('Nobody owes anything')).toBeInTheDocument()
   })
 })
+
+describe('CustomersListPage coming back, and the download', () => {
+  beforeEach(() => {
+    cleanup()
+    vi.clearAllMocks()
+    sessionStorage.clear()
+    vi.mocked(customersApi.getWalletSummary).mockResolvedValue({ owingCount: 0, totalOwed: 0, overLimitCount: 0 })
+  })
+
+  const at = (entry: string) =>
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={[entry]}>
+          <CustomersListPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+  it('opens on the page and search in the address', async () => {
+    vi.mocked(customersApi.list).mockResolvedValue({ data: [customer({})], meta: { total: 201, page: 2, limit: 100, totalPages: 3 } })
+    at('/pos/customers?page=2&q=tun')
+    expect(await screen.findByText('Page 2 of 3')).toBeInTheDocument()
+    expect(customersApi.list).toHaveBeenCalledWith(expect.objectContaining({ page: 2, search: 'tun' }))
+  })
+
+  it('offers the download to a manager, fetching every page, and not to a waiter', async () => {
+    vi.mocked(customersApi.list).mockImplementation(async (f) => ({
+      data: [customer({ id: `c${f?.page}`, name: f?.page === 2 ? '=HYPERLINK(1)' : 'Ada', phone: '+234 801', email: 'ada@example.com' })],
+      meta: { total: 2, page: f?.page ?? 1, limit: 100, totalPages: 2 },
+    }))
+    const csv = vi.spyOn(csvLib, 'downloadCsv').mockImplementation(() => {})
+    useAuthStore.setState({ user: { id: 'u', organizationId: 'o', roles: ['WAITER'] } as never })
+    const waiter = at('/pos/customers')
+    await screen.findAllByText('Ada')
+    expect(screen.queryByRole('button', { name: /Download CSV/ })).not.toBeInTheDocument()
+    waiter.unmount()
+
+    useAuthStore.setState({ user: { id: 'u', organizationId: 'o', roles: ['MANAGER'] } as never })
+    at('/pos/customers')
+    // The header puts its actions on the page twice, for wide and narrow screens
+    await userEvent.click((await screen.findAllByRole('button', { name: /Download CSV/ }))[0])
+    await waitFor(() => expect(csv).toHaveBeenCalled())
+    const rows = csv.mock.calls[0][1]
+    expect(rows.slice(1).map((r) => r.slice(0, 3))).toEqual([
+      ['Ada', '+234 801', 'ada@example.com'],
+      ["'=HYPERLINK(1)", '+234 801', 'ada@example.com'],
+    ])
+  })
+})
+

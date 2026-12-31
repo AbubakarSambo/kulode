@@ -110,6 +110,8 @@ export const PERMISSIONS = {
   // manager+ can revoke a credit; only an admin sets up collection periods and targets.
   PHONE_CAPTURE: WAITER_UP,
   PHONE_QUICK_ADD: SUPERVISOR_UP,
+  // Downloading the whole customer list as a file.
+  CUSTOMER_EXPORT: MANAGER_UP,
   PHONE_CREDIT_REVOKE: MANAGER_UP,
   COLLECTION_VIEW: WAITER_UP,
   COLLECTION_CONFIGURE: ADMINS,
