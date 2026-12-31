@@ -14,7 +14,7 @@ import { DiagnoseOrderClosingTool, summarizeOrderClosing } from './tools/diagnos
 import { DiagnoseStockDeductionTool, summarizeStockDiagnosis } from './tools/diagnose-stock-deduction';
 import { GetAccountContextTool, summarizeAccountContext } from './tools/get-account-context';
 
-const DEFAULT_MODEL = 'deepseek-v4-pro';
+const DEFAULT_MODEL = 'deepseek-flash';
 const MAX_ROUNDS = 4;
 const MAX_QUESTION_LENGTH = 2000;
 const UNPARSED_TOPIC = 'Unknown'; // the model never gave the JSON answer; its raw text is for a person only
