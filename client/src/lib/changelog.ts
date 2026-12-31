@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 }
 
 export const changelogData: Record<string, ChangelogEntry> = {
+  '1.25.5': {
+    version: '1.25.5',
+    date: '2026-12-31',
+    title: 'Clearer Help Chat Errors',
+    type: 'patch',
+    features: [
+      {
+        title: 'Know When It Is the Connection',
+        description: 'If a Help chat question cannot be sent, the chat now tells you to check the device\'s Wi-Fi or internet.',
+        tag: 'UI Polish',
+      },
+    ],
+  },
   '1.25.4': {
     version: '1.25.4',
     date: '2026-12-30',
